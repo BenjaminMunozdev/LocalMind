@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reglas de backup para API <= 30.
+
+  Los .gguf viven en files/models y pesan varios GB: no deben subir nunca
+  a Google Drive ni viajar en un backup. Se reinstalan eligiendo el archivo
+  de nuevo desde el selector.
+-->
+<full-backup-content>
+    <exclude domain="file" path="models" />
+    <exclude domain="file" path="mmkv" />
+</full-backup-content>

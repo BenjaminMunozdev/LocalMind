@@ -328,6 +328,42 @@ describe('flujo RAG', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('cierra el turno si el modelo se libera durante la búsqueda', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['Miro. ', '[BUSCAR:', 'clima', ']'], text: '', evaluated: 7},
+      // Un segundo guión que no debe llegar a usarse.
+      {tokens: ['no debería verse'], text: ''},
+    ];
+
+    // Borrar el modelo cargado libera el contexto en el acto. Aquí ocurre
+    // justo mientras corre la búsqueda, que es lo único del turno que pasa
+    // fuera del contexto nativo.
+    (ejecutarBusqueda as jest.Mock).mockImplementationOnce(async () => {
+      await llm.releaseModel();
+      return '[RESULTADO WEB] da igual';
+    });
+
+    const parts: string[] = [];
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('¿qué clima hace?', t => parts.push(t));
+    });
+
+    // Ni excepción ni segunda completion contra un contexto liberado.
+    expect(mockCompletionCalls).toHaveLength(1);
+    expect(out).toContain('Miro. ');
+    expect(out).toContain('Modelo liberado durante la búsqueda');
+    expect(parts.join('')).toBe(out);
+
+    // La métrica que queda es la de la primera completion, marcada parcial.
+    expect(llm.lastStats?.partial).toBe(true);
+    expect(llm.status).toBe('idle');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('una respuesta sin comando termina en una sola completion', async () => {
     const tree = await mountAndLoadModel();
 

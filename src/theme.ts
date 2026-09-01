@@ -157,6 +157,94 @@ export const space = {
 /** Grosor único de trazo. No hay otros. */
 export const hairline = 1;
 
+/* ─── Medidas de los artboards ─── */
+
+/**
+ * Valores que los artboards fijan de forma explícita.
+ *
+ * El ritmo de 4 gobierna la separación vertical entre elementos; estas son
+ * sangrías internas, huecos horizontales y anchos, donde el diseño manda con
+ * su propio número. Están aquí, y no en los componentes, para que ninguna
+ * pantalla necesite un literal y para que cada valor siga siendo rastreable
+ * hasta el artboard del que sale.
+ */
+export const metric = {
+  header: {
+    /** Hueco sobre el título, bajo la barra del sistema. */
+    top: 6,
+    /** Subtítulo de metadatos bajo el título. */
+    metaTop: 7,
+    /** Cierre de la cabecera antes del trazo. */
+    bottom: 12,
+    /** Cabecera del selector: cierra más abajo que la de conversación. */
+    bottomLoose: 14,
+  },
+  turn: {
+    /** Hueco superior del primer turno. */
+    top: 20,
+    /** Hueco superior de los turnos siguientes. */
+    topLoose: 24,
+    /** Etiqueta de sección → contenido. */
+    labelGap: 9,
+  },
+  code: {
+    /** Hueco sobre la franja. */
+    top: 14,
+    padTop: 11,
+    padBottom: 13,
+    /** Cabecera de lenguaje → primera línea. */
+    headGap: 10,
+    /** Numeración → código. */
+    numberGap: 14,
+  },
+  status: {
+    /** Hueco sobre la fila de estado. */
+    top: 14,
+    /** Separación entre datos de la fila. */
+    gap: 18,
+  },
+  footer: {
+    /** Alto de la fila de modelo. */
+    rowY: 9,
+    /** Fila de entrada. */
+    inputTop: 15,
+    inputGap: 11,
+    inputBottom: 26,
+  },
+  empty: {
+    bottom: 30,
+    leadTop: 12,
+    /** Ancho máximo del párrafo de apoyo. */
+    leadWidth: 300,
+    labelTop: 34,
+    listTop: 4,
+    /** Fila de arranque sugerido. */
+    rowY: 15,
+    rowGap: 11,
+  },
+  models: {
+    /** Fila de modelo: sangría interna. */
+    rowTop: 16,
+    rowBottom: 15,
+    /** Marca de activo → nombre. */
+    markGap: 9,
+    /** Ancho de la columna de marca. */
+    markWidth: 8,
+    /** Sangría de los metadatos, alineados bajo el nombre. */
+    metaIndent: 17,
+    metaTop: 7,
+    /** Barra de memoria. */
+    barTop: 9,
+    barGap: 11,
+    /** Alto del nombre del modelo en la fila. */
+    nameLineHeight: 22,
+    /** Pie del selector. */
+    actionY: 15,
+    noteTop: 13,
+    noteBottom: 26,
+  },
+} as const;
+
 /**
  * Reglas sin expresión numérica, aquí para que queden junto a las demás:
  *

@@ -20,6 +20,8 @@ interface Script {
   text: string;
   /** tok/s que reporta esta completion, para distinguirla de la otra. */
   perSecond?: number;
+  /** tokens_evaluated: llena el numerador de la ranura de contexto. */
+  evaluated?: number;
 }
 
 const mockCompletionCalls: Array<{messages: Array<{role: string; content: string}>}> =
@@ -49,6 +51,7 @@ const mockContext = {
       text: mockStopped ? emitted : script.text,
       interrupted: mockStopped,
       tokens_predicted: script.tokens.length,
+      tokens_evaluated: script.evaluated ?? 0,
       timings: {
         predicted_per_second: script.perSecond ?? 0,
         predicted_per_token_ms: 1000 / (script.perSecond ?? 1),
@@ -276,6 +279,41 @@ describe('flujo RAG', () => {
     expect(llm.lastStats).not.toBeNull();
     expect(llm.lastStats!.partial).toBe(true);
     expect(llm.lastStats!.tokensPerSecond).toBe(15);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('llena la ranura de contexto con tokens_evaluated y el n_ctx efectivo', async () => {
+    const tree = await mountAndLoadModel();
+
+    // Sin generar todavía: hay ventana, pero nada evaluado.
+    expect(llm.contextUsage).not.toBeNull();
+    expect(llm.contextUsage!.used).toBe(0);
+    expect(llm.contextUsage!.total).toBeGreaterThan(0);
+
+    mockScripts = [{tokens: ['hola'], text: '', evaluated: 1234}];
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('hola', () => {});
+    });
+
+    expect(llm.contextUsage!.used).toBe(1234);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('en un turno con RAG cuenta el contexto de la segunda completion', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['[BUSCAR:', 'algo', ']'], text: '', evaluated: 100},
+      {tokens: ['ya'], text: '', evaluated: 900},
+    ];
+
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('pregunta', () => {});
+    });
+
+    expect(llm.contextUsage!.used).toBe(900);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

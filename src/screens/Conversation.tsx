@@ -15,7 +15,7 @@ import {useLlamaModel, type ModelStatus} from '../hooks/useLlamaModel';
 import type {StoredBlock} from '../lib/storage';
 import {splitSegments} from '../lib/segments';
 import CodeBlock from '../components/CodeBlock';
-import {color, hairline, space, type} from '../theme';
+import {color, hairline, metric, space, type} from '../theme';
 
 const r = space.rhythm;
 
@@ -116,6 +116,11 @@ function RenderBlock({block}: {block: Block}) {
     default:
       return null;
   }
+}
+
+/** "3.2k / 32k" — miles con una decimal, como el artboard. */
+function formatTokens(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
 function getPlaceholder(status: ModelStatus): string {
@@ -416,8 +421,18 @@ export default function Conversation() {
                 {llm.modelName ?? 'ninguno'}
               </Text> ▸
             </Text>
+            {llm.contextUsage && (
+              <Text style={s.footerText}>
+                {formatTokens(llm.contextUsage.used)} /{' '}
+                {formatTokens(llm.contextUsage.total)}
+              </Text>
+            )}
           </View>
-          <View style={[s.inputRow, {paddingBottom: insets.bottom + r * 4}]}>
+          <View
+            style={[
+              s.inputRow,
+              {paddingBottom: insets.bottom + metric.footer.inputBottom},
+            ]}>
             <Text style={s.caretMark}>›</Text>
             <TextInput
               value={input}
@@ -453,7 +468,8 @@ const s = StyleSheet.create({
   /* Cabecera */
   header: {
     paddingHorizontal: space.gutter,
-    paddingBottom: r * 3,
+    paddingTop: metric.header.top,
+    paddingBottom: metric.header.bottom,
     borderBottomWidth: hairline,
     borderBottomColor: color.rule.hair,
   },
@@ -469,16 +485,20 @@ const s = StyleSheet.create({
   },
   title: {...type.lead, color: color.fg.hi},
   action: {...type.meta, color: color.fg.dim},
-  headerMeta: {...type.meta, color: color.fg.mute},
+  headerMeta: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.header.metaTop,
+  },
 
   /* Turnos */
-  stream: {paddingTop: r * 5, paddingBottom: r * 6},
-  turn: {marginBottom: space.blockLoose},
+  stream: {paddingTop: metric.turn.top, paddingBottom: space.blockLoose},
+  turn: {marginBottom: metric.turn.topLoose},
   label: {
     ...type.nano,
     color: color.fg.mute,
     paddingHorizontal: space.gutter,
-    marginBottom: r * 2,
+    marginBottom: metric.turn.labelGap,
   },
   gutter: {paddingHorizontal: space.gutter},
   quote: {
@@ -496,21 +516,30 @@ const s = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     paddingHorizontal: space.gutter,
-    paddingBottom: r * 7,
+    paddingBottom: metric.empty.bottom,
   },
   display: {...type.display, color: color.fg.hi},
   emptyLead: {
     ...type.ui,
     color: color.fg.mute,
-    marginTop: r * 3,
-    maxWidth: space.gutter * 19,
+    marginTop: metric.empty.leadTop,
+    maxWidth: metric.empty.leadWidth,
   },
-  emptyLabel: {...type.nano, color: color.fg.mute, marginTop: r * 8},
-  starters: {marginTop: r, borderTopWidth: hairline, borderTopColor: color.rule.hair},
+  emptyLabel: {
+    ...type.nano,
+    color: color.fg.mute,
+    marginTop: metric.empty.labelTop,
+  },
+  starters: {
+    marginTop: metric.empty.listTop,
+    borderTopWidth: hairline,
+    borderTopColor: color.rule.hair,
+  },
   starter: {
     flexDirection: 'row',
-    gap: r * 3,
+    gap: metric.empty.rowGap,
     alignItems: 'center',
+    paddingVertical: metric.empty.rowY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
     borderBottomColor: color.rule.hair,
@@ -523,9 +552,10 @@ const s = StyleSheet.create({
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gutter,
+    gap: metric.status.gap,
     paddingHorizontal: space.gutter,
-    paddingVertical: r * 3,
+    paddingTop: metric.status.top,
+    paddingBottom: space.rhythm * 2,
   },
   statusLive: {...type.meta, color: color.accent},
   statusItem: {...type.meta, color: color.fg.mute},
@@ -537,7 +567,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: space.gutter,
-    paddingVertical: r * 2,
+    paddingVertical: metric.footer.rowY,
     borderBottomWidth: hairline,
     borderBottomColor: color.rule.hair,
   },
@@ -546,9 +576,9 @@ const s = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: r * 3,
+    gap: metric.footer.inputGap,
     paddingHorizontal: space.gutter,
-    paddingTop: r * 4,
+    paddingTop: metric.footer.inputTop,
     minHeight: space.touch,
   },
   input: {

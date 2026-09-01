@@ -53,12 +53,18 @@ function ModelRow({
       ? bar(memory.usedBytes / memory.totalBytes, BAR_CELLS)
       : ['', ''];
 
+  // El borrado por pulsación larga no se descubre solo: al tocar la fila se
+  // anuncia en la línea de metadatos, que ya existe y no desplaza nada.
+  const [touched, setTouched] = useState(false);
+
   return (
     <Pressable
       testID={`model-${model.fileName}`}
       onPress={onPick}
       onLongPress={onDelete}
-      style={({pressed}) => [s.row, pressed && s.pressed]}>
+      onPressIn={() => setTouched(true)}
+      onPressOut={() => setTouched(false)}
+      style={[s.row, touched && s.pressed]}>
       <View style={s.rowHead}>
         <Text style={s.mark}>{model.isLoaded ? '›' : ''}</Text>
         <Text style={s.name} numberOfLines={1}>
@@ -66,7 +72,10 @@ function ModelRow({
         </Text>
         {model.isLoaded && <Text style={s.resident}>EN MEMORIA</Text>}
       </View>
-      <Text style={s.meta}>{meta}</Text>
+      <View style={s.metaRow}>
+        <Text style={s.meta}>{meta}</Text>
+        {touched && <Text style={s.hint}>mantener para borrar</Text>}
+      </View>
       {model.isLoaded && memory && (
         <View style={s.barRow}>
           <Text style={s.barText}>
@@ -254,12 +263,17 @@ const s = StyleSheet.create({
     flex: 1,
   },
   resident: {...type.nano, color: color.accent},
-  meta: {
-    ...type.meta,
-    color: color.fg.mute,
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: metric.models.barGap,
     marginTop: metric.models.metaTop,
     paddingLeft: metric.models.metaIndent,
   },
+  meta: {...type.meta, color: color.fg.mute},
+  // El acento queda para el estado vivo; una acción disponible no lo es.
+  hint: {...type.meta, color: color.fg.dim},
   barRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -5,6 +5,13 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import Conversation from '../src/screens/Conversation';
+import {useLlamaModel} from '../src/hooks/useLlamaModel';
+
+/** La pantalla recibe el hook desde el shell, que es donde vive. */
+function Harness() {
+  const llm = useLlamaModel();
+  return <Conversation llm={llm} onOpenModels={() => {}} />;
+}
 
 /** Recoge todos los strings renderizados en el árbol. */
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
@@ -29,7 +36,7 @@ describe('Conversación', () => {
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await ReactTestRenderer.act(() => {
-      tree = ReactTestRenderer.create(<Conversation />);
+      tree = ReactTestRenderer.create(<Harness />);
     });
 
     const text = textOf(tree);
@@ -46,7 +53,7 @@ describe('Conversación', () => {
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await ReactTestRenderer.act(() => {
-      tree = ReactTestRenderer.create(<Conversation />);
+      tree = ReactTestRenderer.create(<Harness />);
     });
 
     const input = tree.root.findByType(

@@ -200,3 +200,98 @@ describe('storage · migración', () => {
     expect(s.loadModelRef()).toBeNull();
   });
 });
+
+describe('storage · migración 1 → 2', () => {
+  it('conserva chat y modelo, y siembra los ajustes por defecto', () => {
+    const store = rawStore();
+    store.set('schemaVersion', 1);
+    store.set(
+      'chat.state',
+      JSON.stringify({blocks: [block('u-1', 'hola')], messages}),
+    );
+    store.set('model.name', 'qwen.gguf');
+    store.set('model.path', '/models/qwen.gguf');
+    store.set('model.sizeBytes', 42);
+
+    const s = bootApp();
+    const defaults: StorageModule.Settings = {
+      temperature: 0.7,
+      contextTokens: null,
+      systemPrompt: 'por defecto',
+    };
+
+    expect(s.loadModelRef()).toEqual({
+      path: '/models/qwen.gguf',
+      name: 'qwen.gguf',
+      sizeBytes: 42,
+    });
+    expect(s.loadChatState()!.blocks).toHaveLength(1);
+    expect(s.loadSettings(defaults)).toEqual(defaults);
+    expect(rawStore().getNumber('schemaVersion')).toBe(2);
+  });
+});
+
+describe('storage · ajustes', () => {
+  const defaults: StorageModule.Settings = {
+    temperature: 0.7,
+    contextTokens: null,
+    systemPrompt: 'por defecto',
+  };
+
+  it('sin nada guardado devuelve los valores del llamante', () => {
+    expect(bootApp().loadSettings(defaults)).toEqual(defaults);
+  });
+
+  it('sobrevive a un reinicio de la app', () => {
+    bootApp().saveSettings({
+      temperature: 1.2,
+      contextTokens: 8192,
+      systemPrompt: 'seco y en español',
+    });
+
+    expect(bootApp().loadSettings(defaults)).toEqual({
+      temperature: 1.2,
+      contextTokens: 8192,
+      systemPrompt: 'seco y en español',
+    });
+  });
+
+  it('volver a automático borra la clave en vez de guardar un cero', () => {
+    const s = bootApp();
+    s.saveSettings({...defaults, contextTokens: 16384});
+    s.saveSettings({...defaults, contextTokens: null});
+
+    expect(rawStore().contains('settings.contextTokens')).toBe(false);
+    expect(bootApp().loadSettings(defaults).contextTokens).toBeNull();
+  });
+
+  it('ignora una ventana de contexto que no esté en la escalera', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set('settings.contextTokens', 3000);
+
+    expect(bootApp().loadSettings(defaults).contextTokens).toBeNull();
+  });
+
+  it('recorta la temperatura al rango y al paso de 0.1', () => {
+    const s = bootApp();
+    expect(s.clampTemperature(-3, 0.7)).toBe(0);
+    expect(s.clampTemperature(9, 0.7)).toBe(2);
+    expect(s.clampTemperature(0.44, 0.7)).toBe(0.4);
+    expect(s.clampTemperature(Number.NaN, 0.7)).toBe(0.7);
+    expect(s.clampTemperature('caliente' as unknown, 0.7)).toBe(0.7);
+  });
+
+  it('una temperatura corrupta en disco cae al valor por defecto', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set('settings.temperature', Number.NaN);
+
+    expect(bootApp().loadSettings(defaults).temperature).toBe(0.7);
+  });
+
+  it('recorta el system prompt al máximo de caracteres', () => {
+    const long = 'a'.repeat(5000);
+    bootApp().saveSettings({...defaults, systemPrompt: long});
+
+    expect(bootApp().loadSettings(defaults).systemPrompt).toHaveLength(2048);
+  });
+});

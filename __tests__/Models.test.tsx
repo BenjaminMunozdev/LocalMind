@@ -8,7 +8,11 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import Models from '../src/screens/Models';
-import type {InstalledModel, UseLlamaModel} from '../src/hooks/useLlamaModel';
+import {
+  DEFAULT_SETTINGS,
+  type InstalledModel,
+  type UseLlamaModel,
+} from '../src/hooks/useLlamaModel';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {
@@ -69,6 +73,8 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     modelsVersion: 0,
     deleteModel: jest.fn(async () => {}),
     loadModelByPath: jest.fn(async () => {}),
+    settings: DEFAULT_SETTINGS,
+    updateSettings: jest.fn(),
     initialBlocks: [],
     persistChat: jest.fn(),
     isInputBlocked: false,

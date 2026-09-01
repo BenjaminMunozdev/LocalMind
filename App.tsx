@@ -4,12 +4,12 @@
  */
 
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import Chat from './src/components/Chat';
+import Conversation from './src/screens/Conversation';
 
 function App() {
   return (
     <SafeAreaProvider>
-      <Chat />
+      <Conversation />
     </SafeAreaProvider>
   );
 }

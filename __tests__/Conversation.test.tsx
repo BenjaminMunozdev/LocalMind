@@ -4,7 +4,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import Chat from '../src/components/Chat';
+import Conversation from '../src/screens/Conversation';
 
 /** Recoge todos los strings renderizados en el árbol. */
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
@@ -24,18 +24,18 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   return walk(json);
 }
 
-describe('Chat', () => {
+describe('Conversación', () => {
   it('monta sin modelo cargado y muestra el estado vacío', async () => {
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await ReactTestRenderer.act(() => {
-      tree = ReactTestRenderer.create(<Chat />);
+      tree = ReactTestRenderer.create(<Conversation />);
     });
 
     const text = textOf(tree);
-    expect(text).toContain('Local Mind');
-    expect(text).toContain('toca para cargar modelo');
-    expect(text).toContain('sin modelo');
+    expect(text).toContain('conversación');
+    expect(text).toContain('sin mensajes');
+    expect(text).toContain('EMPEZAR POR');
 
     await ReactTestRenderer.act(() => {
       tree.unmount();
@@ -46,14 +46,14 @@ describe('Chat', () => {
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await ReactTestRenderer.act(() => {
-      tree = ReactTestRenderer.create(<Chat />);
+      tree = ReactTestRenderer.create(<Conversation />);
     });
 
     const input = tree.root.findByType(
       require('react-native').TextInput as any,
     );
     expect(input.props.editable).toBe(true);
-    expect(input.props.placeholder).toBe('Carga un modelo para comenzar…');
+    expect(input.props.placeholder).toBe('carga un modelo para empezar');
 
     await ReactTestRenderer.act(() => {
       tree.unmount();

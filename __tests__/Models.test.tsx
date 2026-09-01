@@ -198,6 +198,25 @@ describe('Modelos', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('anuncia el borrado en la fila al tocarla, no solo en el pie', async () => {
+    const tree = await mount(makeLlm());
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+
+    expect(textOf(tree)).not.toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(async () => {
+      row.props.onPressIn();
+    });
+    expect(textOf(tree)).toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(async () => {
+      row.props.onPressOut();
+    });
+    expect(textOf(tree)).not.toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('etiqueta la barra como memoria del proceso, no del modelo', async () => {
     const tree = await mount(makeLlm());
     const labels = tree.root

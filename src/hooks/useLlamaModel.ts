@@ -17,8 +17,11 @@ import {
   clearModelRef,
   loadChatState,
   loadModelRef,
+  loadSettings,
   saveChatState,
   saveModelRef,
+  saveSettings,
+  type Settings,
   type StoredBlock,
   type StoredMessage,
 } from '../lib/storage';
@@ -121,6 +124,14 @@ export interface UseLlamaModel {
   deleteModel: (fileName: string) => Promise<void>;
   loadModelByPath: (path: string, name: string) => Promise<void>;
 
+  /** Ajustes vivos: temperatura, ventana de contexto y system prompt. */
+  settings: Settings;
+  /**
+   * Escribe y persiste. La temperatura y el prompt entran en la siguiente
+   * generación; la ventana de contexto, en la siguiente carga de modelo.
+   */
+  updateSettings: (patch: Partial<Settings>) => void;
+
   /** Transcript restaurado del almacén, para el primer render de la UI. */
   initialBlocks: StoredBlock[];
   /** Escribe blocks + messages juntos en una sola clave. */
@@ -139,6 +150,16 @@ const SYSTEM_PROMPT =
   'prefijo [RESULTADO WEB]. Usa esos resultados para continuar tu respuesta ' +
   'de forma natural.';
 
+/**
+ * Valores de fábrica. El contexto en null es "automático": lo decide la RAM
+ * del dispositivo en getInitParams, como hasta ahora.
+ */
+export const DEFAULT_SETTINGS: Settings = {
+  temperature: 0.7,
+  contextTokens: null,
+  systemPrompt: SYSTEM_PROMPT,
+};
+
 const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
 
 const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
@@ -152,17 +173,20 @@ const STOP_WORDS = [
 const COMPLETION_PARAMS = {
   n_predict: 1024,
   stop: STOP_WORDS,
-  temperature: 0.7,
   top_p: 0.9,
   top_k: 40,
   min_p: 0.05,
 };
 
-/** Memory-tier–dependent init params. */
-function getInitParams(isLowMemory: boolean) {
+/**
+ * Init params por nivel de memoria. `contextTokens` es la preferencia del
+ * usuario: si la hay manda sobre el automático, y si el contexto no cabe en
+ * RAM sigue existiendo el intento de reserva.
+ */
+function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
   return {
     primary: {
-      n_ctx: isLowMemory ? 2048 : 4096,
+      n_ctx: contextTokens ?? (isLowMemory ? 2048 : 4096),
       n_batch: isLowMemory ? 512 : 1024,
       n_gpu_layers: 99,
       use_mlock: false,
@@ -395,6 +419,14 @@ export function useLlamaModel(): UseLlamaModel {
   // Señal para que la UI recompute listModels(); isLoaded no se cachea.
   const [modelsVersion, setModelsVersion] = useState(0);
 
+  // Ajustes: se leen una vez al montar y viven en estado + ref, porque los
+  // consumen callbacks que no deben recrearse en cada cambio.
+  const [settings, setSettings] = useState<Settings>(() =>
+    loadSettings(DEFAULT_SETTINGS),
+  );
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
   const contextRef = useRef<LlamaContext | null>(null);
   /** Ruta del modelo que está ahora en memoria. */
   const currentModelPathRef = useRef<string | null>(
@@ -403,7 +435,9 @@ export function useLlamaModel(): UseLlamaModel {
   const messagesRef = useRef<RNLlamaOAICompatibleMessage[] | null>(null);
   if (messagesRef.current === null) {
     messagesRef.current = [
-      {role: 'system', content: SYSTEM_PROMPT},
+      // El prompt de sistema no se persiste con el chat: se reinyecta aquí
+      // desde los ajustes, así editarlo no toca las conversaciones guardadas.
+      {role: 'system', content: settingsRef.current.systemPrompt},
       ...((restoredRef.current?.messages ??
         []) as RNLlamaOAICompatibleMessage[]),
     ];
@@ -440,7 +474,10 @@ export function useLlamaModel(): UseLlamaModel {
       setModelName(name);
       setError(null);
 
-      const {primary, fallback} = getInitParams(lowMemoryRef.current);
+      const {primary, fallback} = getInitParams(
+        lowMemoryRef.current,
+        settingsRef.current.contextTokens,
+      );
       let context: LlamaContext;
       let effectiveCtx = primary.n_ctx;
       try {
@@ -735,6 +772,23 @@ export function useLlamaModel(): UseLlamaModel {
     [releaseModel],
   );
 
+  // ── Ajustes ──
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings(prev => {
+      const next = {...prev, ...patch};
+      settingsRef.current = next;
+      saveSettings(next);
+      // El system prompt vive en la posición 0 del historial: se sustituye en
+      // sitio para que el cambio valga ya en la siguiente generación, sin
+      // tocar los turnos que hay debajo.
+      const head = messagesRef.current?.[0];
+      if (head?.role === 'system') {
+        head.content = next.systemPrompt;
+      }
+      return next;
+    });
+  }, []);
+
   // ── Send message (streaming) ──
   const sendMessage = useCallback(
     async (
@@ -788,6 +842,7 @@ export function useLlamaModel(): UseLlamaModel {
           {
             messages: [...(messagesRef.current ?? [])],
             ...COMPLETION_PARAMS,
+            temperature: settingsRef.current.temperature,
           },
           (data: TokenData) => {
             if (data.token) {
@@ -831,6 +886,7 @@ export function useLlamaModel(): UseLlamaModel {
           {
             messages: [...(messagesRef.current ?? [])],
             ...COMPLETION_PARAMS,
+            temperature: settingsRef.current.temperature,
           },
           (data: TokenData) => {
             if (data.token) {
@@ -896,6 +952,9 @@ export function useLlamaModel(): UseLlamaModel {
     modelsVersion,
     deleteModel,
     loadModelByPath,
+    settings,
+    updateSettings,
+
     initialBlocks: restoredRef.current?.blocks ?? [],
     persistChat,
     isInputBlocked,

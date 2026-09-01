@@ -7,8 +7,9 @@
  * Reglas:
  * - Nada de aquí lanza nunca. Si el almacén no abre, si falta el esquema o si
  *   el JSON no valida, se devuelve el estado por defecto y se arranca limpio.
- * - El system prompt NO se persiste: se reinyecta desde la constante del hook,
- *   así se puede cambiar sin migrar datos guardados.
+ * - El system prompt no se persiste dentro del chat: se reinyecta al arrancar
+ *   desde los ajustes, y estos caen en la constante del hook si no hay nada
+ *   guardado. Así cambiar el prompt no obliga a migrar conversaciones.
  * - `blocks` (transcript de UI) y `messages` (contexto del LLM) viven en una
  *   sola clave y se escriben juntos, para que no puedan desincronizarse.
  */
@@ -17,7 +18,7 @@ import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const KEYS = {
   schemaVersion: 'schemaVersion',
@@ -26,6 +27,9 @@ const KEYS = {
   modelSizeBytes: 'model.sizeBytes',
   chatState: 'chat.state',
   chatUpdatedAt: 'chat.updatedAt',
+  settingsTemperature: 'settings.temperature',
+  settingsContextTokens: 'settings.contextTokens',
+  settingsSystemPrompt: 'settings.systemPrompt',
 } as const;
 
 /** Tope híbrido: se descartan los bloques más antiguos hasta cumplir ambos. */
@@ -57,6 +61,21 @@ export interface ModelRef {
   sizeBytes: number;
 }
 
+export interface Settings {
+  /** 0.0–2.0 en pasos de 0.1. */
+  temperature: number;
+  /** null = automático: lo decide el hook según la RAM del dispositivo. */
+  contextTokens: number | null;
+  systemPrompt: string;
+}
+
+/** Pasos del stepper de contexto, como en el artboard. */
+export const CONTEXT_STEPS = [2048, 4096, 8192, 16384, 32768] as const;
+export const TEMPERATURE_MIN = 0;
+export const TEMPERATURE_MAX = 2;
+export const TEMPERATURE_STEP = 0.1;
+export const MAX_PROMPT_CHARS = 2048;
+
 /* ─── Instancia ─── */
 
 type Store = ReturnType<typeof createMMKV>;
@@ -79,8 +98,15 @@ function getStore(): Store | null {
 }
 
 /**
- * Migración. Solo existe la versión 1, así que cualquier otra cosa
- * (ausente, o de una versión desconocida) se descarta y se arranca limpio.
+ * Migración.
+ *
+ * 1 → 2 añade los ajustes. La versión 1 no los tenía, así que no hay nada que
+ * convertir: el chat y el modelo se conservan y los ajustes simplemente nacen
+ * ausentes, con lo que cada lectura cae en su valor por defecto.
+ *
+ * El descarte total queda para versiones desconocidas: datos de un esquema
+ * que no sabemos leer, o de una versión posterior tras instalar una app más
+ * vieja. Ahí arrancar limpio es lo único honesto.
  */
 function ensureSchema(s: Store): void {
   if (schemaChecked) {
@@ -90,6 +116,10 @@ function ensureSchema(s: Store): void {
 
   const version = s.getNumber(KEYS.schemaVersion);
   if (version === SCHEMA_VERSION) {
+    return;
+  }
+  if (version === 1) {
+    s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
   if (version !== undefined || s.getAllKeys().length > 0) {
@@ -308,6 +338,79 @@ export function clearModelRef(): void {
     s.remove(KEYS.modelPath);
     s.remove(KEYS.modelName);
     s.remove(KEYS.modelSizeBytes);
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/* ─── Ajustes ─── */
+
+/** Redondea al paso de 0.1 y recorta al rango. Un valor basura cae al defecto. */
+export function clampTemperature(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  const stepped = Math.round(value / TEMPERATURE_STEP) * TEMPERATURE_STEP;
+  const bounded = Math.min(TEMPERATURE_MAX, Math.max(TEMPERATURE_MIN, stepped));
+  // El paso de 0.1 en coma flotante deja cola; se corta a un decimal.
+  return Math.round(bounded * 10) / 10;
+}
+
+/** Solo se acepta un valor de la escalera; cualquier otro se ignora. */
+function readContextTokens(value: number | undefined): number | null {
+  if (value === undefined) {
+    return null;
+  }
+  return (CONTEXT_STEPS as readonly number[]).includes(value) ? value : null;
+}
+
+/**
+ * Ajustes guardados, con los defaults del llamante donde no haya nada.
+ * Los defaults viven en el hook: la temperatura y el system prompt son suyos,
+ * no del almacén.
+ */
+export function loadSettings(defaults: Settings): Settings {
+  const s = ready();
+  if (!s) {
+    return defaults;
+  }
+  try {
+    const prompt = s.getString(KEYS.settingsSystemPrompt);
+    return {
+      temperature: s.contains(KEYS.settingsTemperature)
+        ? clampTemperature(
+            s.getNumber(KEYS.settingsTemperature),
+            defaults.temperature,
+          )
+        : defaults.temperature,
+      contextTokens: readContextTokens(s.getNumber(KEYS.settingsContextTokens)),
+      systemPrompt:
+        typeof prompt === 'string' && prompt.length > 0
+          ? prompt.slice(0, MAX_PROMPT_CHARS)
+          : defaults.systemPrompt,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+/** Escribe los tres ajustes juntos. Nunca lanza. */
+export function saveSettings(settings: Settings): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.set(KEYS.settingsTemperature, settings.temperature);
+    s.set(
+      KEYS.settingsSystemPrompt,
+      settings.systemPrompt.slice(0, MAX_PROMPT_CHARS),
+    );
+    if (settings.contextTokens === null) {
+      s.remove(KEYS.settingsContextTokens);
+    } else {
+      s.set(KEYS.settingsContextTokens, settings.contextTokens);
+    }
   } catch {
     // Nada que hacer.
   }

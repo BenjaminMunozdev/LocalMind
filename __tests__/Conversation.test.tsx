@@ -10,7 +10,7 @@ import {useLlamaModel} from '../src/hooks/useLlamaModel';
 /** La pantalla recibe el hook desde el shell, que es donde vive. */
 function Harness() {
   const llm = useLlamaModel();
-  return <Conversation llm={llm} onOpenModels={() => {}} />;
+  return <Conversation llm={llm} onOpenModels={() => {}} onOpenSettings={() => {}} />;
 }
 
 /** Recoge todos los strings renderizados en el árbol. */

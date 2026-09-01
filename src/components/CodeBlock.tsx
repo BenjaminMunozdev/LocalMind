@@ -1,8 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {color, hairline, space, type} from '../theme';
-
-const r = space.rhythm;
+import {color, hairline, metric, space, type} from '../theme';
 
 /**
  * Bloque de código: franja llena de bg.inset, con trazo arriba y abajo, y
@@ -26,7 +24,9 @@ export default function CodeBlock({lang, code}: {lang: string; code: string}) {
       <View>
         {lines.map((line, i) => (
           <View key={i} style={s.line}>
-            <Text style={[s.number, {minWidth: width * r * 2}]}>{i + 1}</Text>
+            <Text style={[s.number, {minWidth: width * space.rhythm * 2}]}>
+              {i + 1}
+            </Text>
             <Text style={s.code}>{line || ' '}</Text>
           </View>
         ))}
@@ -37,17 +37,17 @@ export default function CodeBlock({lang, code}: {lang: string; code: string}) {
 
 const s = StyleSheet.create({
   block: {
-    marginTop: r * 4,
+    marginTop: metric.code.top,
     backgroundColor: color.bg.inset,
     borderTopWidth: hairline,
     borderBottomWidth: hairline,
     borderColor: color.rule.hair,
-    paddingTop: r * 3,
-    paddingBottom: r * 3,
+    paddingTop: metric.code.padTop,
+    paddingBottom: metric.code.padBottom,
   },
   head: {
     paddingHorizontal: space.gutter,
-    marginBottom: r * 2,
+    marginBottom: metric.code.headGap,
   },
   headText: {
     ...type.nano,
@@ -61,7 +61,7 @@ const s = StyleSheet.create({
     ...type.code,
     color: color.fg.ghost,
     textAlign: 'right',
-    marginRight: r * 3,
+    marginRight: metric.code.numberGap,
   },
   code: {
     ...type.code,

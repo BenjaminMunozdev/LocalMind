@@ -1,0 +1,238 @@
+/**
+ * Pantalla de selector de modelos.
+ *
+ * @format
+ */
+
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import {Text} from 'react-native';
+import Models from '../src/screens/Models';
+import {
+  DEFAULT_SETTINGS,
+  type InstalledModel,
+  type UseLlamaModel,
+} from '../src/hooks/useLlamaModel';
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  const walk = (node: any): string => {
+    if (node == null) {
+      return '';
+    }
+    if (typeof node === 'string') {
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map(walk).join(' ');
+    }
+    return walk(node.children);
+  };
+  return walk(tree.toJSON());
+}
+
+const GB = 1024 ** 3;
+
+const CATALOG: InstalledModel[] = [
+  {
+    name: 'qwen2.5-coder-7b.gguf',
+    fileName: 'qwen2.5-coder-7b.abc.gguf',
+    path: '/models/qwen2.5-coder-7b.abc.gguf',
+    sizeBytes: 4.1 * GB,
+    isLoaded: true,
+    contextLength: 32768,
+    quantization: 'Q4_K_M',
+  },
+  {
+    name: 'phi-3.5-mini.gguf',
+    fileName: 'phi-3.5-mini.def.gguf',
+    path: '/models/phi-3.5-mini.def.gguf',
+    sizeBytes: 2.2 * GB,
+    isLoaded: false,
+    contextLength: 4096,
+    quantization: 'Q4_K_M',
+  },
+];
+
+function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
+  return {
+    status: 'ready',
+    modelName: 'qwen2.5-coder-7b.gguf',
+    error: null,
+    loadProgress: 100,
+    gpuEnabled: false,
+    lowMemory: false,
+    pickAndLoadModel: jest.fn(async () => {}),
+    sendMessage: jest.fn(async () => ''),
+    stopGeneration: jest.fn(async () => {}),
+    releaseModel: jest.fn(async () => {}),
+    lastStats: null,
+    contextUsage: null,
+    processMemory: {usedBytes: 5.2 * GB, totalBytes: 16 * GB},
+    refreshProcessMemory: jest.fn(async () => {}),
+    listModels: jest.fn(async () => CATALOG),
+    modelsVersion: 0,
+    deleteModel: jest.fn(async () => {}),
+    loadModelByPath: jest.fn(async () => {}),
+    settings: DEFAULT_SETTINGS,
+    updateSettings: jest.fn(),
+    initialBlocks: [],
+    persistChat: jest.fn(),
+    isInputBlocked: false,
+    ...over,
+  };
+}
+
+async function mount(llm: UseLlamaModel, onClose = () => {}) {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<Models llm={llm} onClose={onClose} />);
+  });
+  return tree;
+}
+
+describe('Modelos', () => {
+  it('resume el catálogo en la cabecera', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('modelos');
+    expect(text).toContain('2 instalados');
+    expect(text).toContain('6.3 GB en disco');
+    expect(text).toContain('1 en memoria');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('marca EN MEMORIA solo el modelo cargado', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('EN MEMORIA');
+    expect(text.match(/EN MEMORIA/g)).toHaveLength(1);
+    // El que no está cargado se anota como tal.
+    expect(text).toContain('en disco');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('muestra los metadatos leídos del .gguf', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('4.1 GB');
+    expect(text).toContain('Q4_K_M');
+    expect(text).toContain('ctx 32.768');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('omite el metadato que no se pudo leer, sin dejar hueco', async () => {
+    const llm = makeLlm({
+      listModels: jest.fn(async () => [
+        {...CATALOG[1], contextLength: undefined, quantization: undefined},
+      ]),
+    });
+    const tree = await mount(llm);
+    const text = textOf(tree);
+
+    expect(text).toContain('2.2 GB');
+    expect(text).not.toContain('ctx ');
+    expect(text).not.toContain('· ·');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('carga por ruta el modelo que se toca y cierra', async () => {
+    const onClose = jest.fn();
+    const llm = makeLlm();
+    const tree = await mount(llm, onClose);
+
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(
+      CATALOG[1].path,
+      CATALOG[1].name,
+    );
+    expect(onClose).toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('no recarga el modelo que ya está en memoria', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+
+    const row = tree.root.findByProps({testID: `model-${CATALOG[0].fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+
+    expect(llm.loadModelByPath).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('vuelve a pedir la lista cuando cambia modelsVersion', async () => {
+    const llm = makeLlm();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(<Models llm={llm} onClose={() => {}} />);
+    });
+    expect(llm.listModels).toHaveBeenCalledTimes(1);
+
+    await ReactTestRenderer.act(async () => {
+      tree.update(
+        <Models llm={{...llm, modelsVersion: 1}} onClose={() => {}} />,
+      );
+    });
+    expect(llm.listModels).toHaveBeenCalledTimes(2);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('dice qué hacer cuando no hay ningún modelo importado', async () => {
+    const tree = await mount(makeLlm({listModels: jest.fn(async () => [])}));
+    const text = textOf(tree);
+
+    expect(text).toContain('Ningún .gguf importado');
+    expect(text).toContain('importar .gguf');
+    expect(text).not.toContain('EN MEMORIA');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('anuncia el borrado en la fila al tocarla, no solo en el pie', async () => {
+    const tree = await mount(makeLlm());
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+
+    expect(textOf(tree)).not.toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(async () => {
+      row.props.onPressIn();
+    });
+    expect(textOf(tree)).toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(async () => {
+      row.props.onPressOut();
+    });
+    expect(textOf(tree)).not.toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('etiqueta la barra como memoria del proceso, no del modelo', async () => {
+    const tree = await mount(makeLlm());
+    const labels = tree.root
+      .findAllByType(Text)
+      .map(n => (typeof n.props.children === 'string' ? n.props.children : ''))
+      .join(' ');
+
+    expect(textOf(tree)).toContain('del proceso');
+    expect(labels).not.toContain('del modelo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});

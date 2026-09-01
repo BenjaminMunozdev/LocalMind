@@ -1,0 +1,309 @@
+/**
+ * Flujo RAG de useLlamaModel.
+ *
+ * llama.rn se sustituye por un contexto falso porque el punto a verificar es
+ * nuestro control de flujo, no la librería: al detectar [BUSCAR:…] se llama a
+ * stopCompletion() y la completion RESUELVE con `interrupted: true` en vez de
+ * rechazar. Ese era exactamente el motivo por el que la búsqueda nunca corría.
+ *
+ * @format
+ */
+
+import React, {useEffect} from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+
+/* ─── Contexto llama.rn falso y programable ─── */
+
+interface Script {
+  tokens: string[];
+  /** Texto final que devuelve la completion. */
+  text: string;
+  /** tok/s que reporta esta completion, para distinguirla de la otra. */
+  perSecond?: number;
+}
+
+const mockCompletionCalls: Array<{messages: Array<{role: string; content: string}>}> =
+  [];
+let mockScripts: Script[] = [];
+let mockStopped = false;
+
+const mockContext = {
+  gpu: false,
+  completion: jest.fn(async (params: any, onToken: (d: any) => void) => {
+    mockCompletionCalls.push({messages: params.messages});
+    const script = mockScripts.shift();
+    if (!script) {
+      throw new Error('completion() llamada más veces de las previstas');
+    }
+    mockStopped = false;
+    let emitted = '';
+    for (const token of script.tokens) {
+      if (mockStopped) {
+        break;
+      }
+      emitted += token;
+      onToken({token});
+    }
+    // Fiel al nativo: una generación abortada resuelve, no rechaza.
+    return {
+      text: mockStopped ? emitted : script.text,
+      interrupted: mockStopped,
+      tokens_predicted: script.tokens.length,
+      timings: {
+        predicted_per_second: script.perSecond ?? 0,
+        predicted_per_token_ms: 1000 / (script.perSecond ?? 1),
+        prompt_ms: 42,
+      },
+    };
+  }),
+  stopCompletion: jest.fn(async () => {
+    mockStopped = true;
+  }),
+  release: jest.fn(async () => {}),
+};
+
+jest.mock('llama.rn', () => ({
+  __esModule: true,
+  initLlama: jest.fn(async (_params: any, onProgress?: (p: number) => void) => {
+    onProgress?.(100);
+    return mockContext;
+  }),
+  releaseAllLlama: jest.fn(async () => {}),
+}));
+
+jest.mock('../src/lib/WebSearchService', () => ({
+  ejecutarBusqueda: jest.fn(
+    async () => '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
+  ),
+}));
+
+import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
+import {ejecutarBusqueda} from '../src/lib/WebSearchService';
+import {pickSingle} from 'react-native-document-picker';
+import {resetAll} from '../src/lib/storage';
+
+/* ─── Harness ─── */
+
+let llm!: UseLlamaModel;
+
+function Harness() {
+  const hook = useLlamaModel();
+  useEffect(() => {
+    llm = hook;
+  });
+  llm = hook;
+  return null;
+}
+
+async function mountAndLoadModel() {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(<Harness />);
+  });
+  await ReactTestRenderer.act(async () => {
+    await llm.pickAndLoadModel();
+  });
+  expect(llm.status).toBe('ready');
+  return tree;
+}
+
+/** Une lo que ve la UI, token a token. */
+function collector() {
+  const parts: string[] = [];
+  return {parts, onToken: (t: string) => parts.push(t)};
+}
+
+beforeEach(() => {
+  resetAll();
+  mockCompletionCalls.length = 0;
+  mockScripts = [];
+  mockStopped = false;
+  jest.clearAllMocks();
+  (pickSingle as jest.Mock).mockResolvedValue({
+    uri: 'content://downloads/1',
+    name: 'modelo.gguf',
+    fileCopyUri: null,
+    size: 1024,
+  });
+});
+
+describe('flujo RAG', () => {
+  it('ejecuta la búsqueda al detectar [BUSCAR:…] y continúa la respuesta', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['Déjame ', 'ver. ', '[BUSCAR:', 'noticias hoy', ']'], text: ''},
+      {tokens: ['Según ', 'la ', 'búsqueda, ', 'pasó algo.'], text: ''},
+    ];
+
+    const {parts} = collector();
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('¿qué pasó hoy?', t => parts.push(t));
+    });
+
+    // Dos completions: la interrumpida y la de seguimiento.
+    expect(mockCompletionCalls).toHaveLength(2);
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy');
+
+    const ui = parts.join('');
+    expect(ui).toContain('Déjame ver. ');
+    expect(ui).toContain('[Buscando información web...]');
+    expect(ui).toContain('Según la búsqueda, pasó algo.');
+    expect(out).toBe(ui);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('nunca mete [BUSCAR:…] en el contexto del LLM', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['Miro. ', '[BUSCAR:', 'clima', ']'], text: ''},
+      {tokens: ['Hace sol.'], text: ''},
+    ];
+
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('¿qué clima hace?', () => {});
+    });
+
+    const followUpMessages = mockCompletionCalls[1].messages;
+    // El system prompt sí menciona [BUSCAR:…]: es la instrucción. Lo que no
+    // puede aparecer es el comando que generó el modelo.
+    const conversation = JSON.stringify(
+      followUpMessages.filter(m => m.role !== 'system'),
+    );
+    expect(conversation).not.toContain('BUSCAR');
+    expect(conversation).not.toContain('Buscando información web');
+
+    // El turno del asistente guarda solo la prosa.
+    expect(followUpMessages).toContainEqual({
+      role: 'assistant',
+      content: 'Miro. ',
+    });
+    // Los resultados entran como turno de usuario.
+    expect(followUpMessages[followUpMessages.length - 1]).toEqual({
+      role: 'user',
+      content: '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
+    });
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('como mucho una búsqueda por turno: el seguimiento no vuelve a disparar', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['[BUSCAR:', 'uno', ']'], text: ''},
+      // El modelo reincide en el seguimiento: debe quedar como texto normal.
+      {tokens: ['No sé, ', '[BUSCAR:', 'dos', ']'], text: ''},
+    ];
+
+    const {parts} = collector();
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('pregunta', t => parts.push(t));
+    });
+
+    expect(mockCompletionCalls).toHaveLength(2);
+    expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno');
+    // El segundo patrón se muestra literal, no se intercepta.
+    expect(parts.join('')).toContain('[BUSCAR:dos]');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('distingue el stop del usuario de una interrupción por búsqueda', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [{tokens: ['Voy ', 'escribiendo', ' y sigo'], text: ''}];
+
+    const parts: string[] = [];
+    await ReactTestRenderer.act(async () => {
+      const pending = llm.sendMessage('hola', t => {
+        parts.push(t);
+        if (t === 'escribiendo') {
+          // El usuario pulsa detener a mitad de la generación.
+          llm.stopGeneration();
+        }
+      });
+      await pending;
+    });
+
+    // Una sola completion y ninguna búsqueda.
+    expect(mockCompletionCalls).toHaveLength(1);
+    expect(ejecutarBusqueda).not.toHaveBeenCalled();
+    expect(parts.join('')).toBe('Voy escribiendo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('reporta los timings de la segunda completion en un turno con RAG', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['[BUSCAR:', 'algo', ']'], text: '', perSecond: 11},
+      {tokens: ['La ', 'respuesta.'], text: '', perSecond: 22},
+    ];
+
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('pregunta', () => {});
+    });
+
+    // 22, no 11: es la respuesta que el usuario está leyendo.
+    expect(llm.lastStats).not.toBeNull();
+    expect(llm.lastStats!.tokensPerSecond).toBe(22);
+    expect(llm.lastStats!.partial).toBe(false);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('marca el dato como parcial si el usuario detuvo, sin ocultarlo', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [
+      {tokens: ['Voy ', 'escribiendo', ' y sigo'], text: '', perSecond: 15},
+    ];
+
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('hola', t => {
+        if (t === 'escribiendo') {
+          llm.stopGeneration();
+        }
+      });
+    });
+
+    expect(llm.lastStats).not.toBeNull();
+    expect(llm.lastStats!.partial).toBe(true);
+    expect(llm.lastStats!.tokensPerSecond).toBe(15);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('expone memoria del proceso, no del modelo', async () => {
+    const tree = await mountAndLoadModel();
+
+    expect(llm.processMemory).not.toBeNull();
+    expect(typeof llm.processMemory!.usedBytes).toBe('number');
+    expect(typeof llm.processMemory!.totalBytes).toBe('number');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('una respuesta sin comando termina en una sola completion', async () => {
+    const tree = await mountAndLoadModel();
+
+    mockScripts = [{tokens: ['Respuesta ', 'directa.'], text: ''}];
+
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('hola', () => {});
+    });
+
+    expect(mockCompletionCalls).toHaveLength(1);
+    expect(ejecutarBusqueda).not.toHaveBeenCalled();
+    expect(out).toBe('Respuesta directa.');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});

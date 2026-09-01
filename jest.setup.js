@@ -1,0 +1,74 @@
+/**
+ * Mocks de módulos nativos.
+ *
+ * Todo lo que toca TurboModuleRegistry revienta fuera del binario nativo,
+ * así que cada dependencia nativa se sustituye aquí antes de cargar los tests.
+ */
+
+// llama.rn trae su propio mock, que instala las funciones JSI en global
+// y reexporta la implementación real de src/.
+jest.mock('llama.rn', () => require('llama.rn/jest/mock'));
+
+jest.mock('react-native-device-info', () =>
+  require('react-native-device-info/jest/react-native-device-info-mock'),
+);
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default,
+);
+
+jest.mock('react-native-document-picker', () => ({
+  __esModule: true,
+  default: {pickSingle: jest.fn(), pick: jest.fn()},
+  pickSingle: jest.fn(),
+  isCancel: jest.fn(() => false),
+  types: {allFiles: '*/*'},
+}));
+
+jest.mock('react-native-blob-util', () => ({
+  __esModule: true,
+  default: {
+    fs: {
+      dirs: {CacheDir: '/mock/cache', DocumentDir: '/mock/documents'},
+      exists: jest.fn(async () => false),
+      ls: jest.fn(async () => []),
+      unlink: jest.fn(async () => {}),
+      mkdir: jest.fn(async () => {}),
+      cp: jest.fn(async () => {}),
+      stat: jest.fn(async () => ({size: 0})),
+    },
+  },
+}));
+
+// react-native-mmkv importa react-native-nitro-modules de forma estática, y
+// nitro lanza al cargarse fuera del binario nativo. El propio paquete publica
+// una implementación en memoria para tests; se enchufa aquí para que el árbol
+// de imports no llegue nunca a nitro.
+jest.mock('react-native-mmkv', () => {
+  const {
+    createMockMMKV,
+  } = require('react-native-mmkv/lib/createMMKV/createMockMMKV');
+  // Colgado de globalThis para que sobreviva a jest.resetModules() y los
+  // tests puedan simular un reinicio de la app sin perder lo persistido.
+  const g = globalThis;
+  if (g.__mmkvInstances == null) {
+    g.__mmkvInstances = new Map();
+  }
+  const instances = g.__mmkvInstances;
+  return {
+    __esModule: true,
+    createMMKV: (config = {id: 'mmkv.default'}) => {
+      // Misma instancia por id, como en producción: dos llamadas con el mismo
+      // id deben ver los mismos datos.
+      if (!instances.has(config.id)) {
+        instances.set(config.id, createMockMMKV(config));
+      }
+      return instances.get(config.id);
+    },
+    existsMMKV: (id) => instances.has(id),
+    deleteMMKV: (id) => {
+      instances.delete(id);
+    },
+  };
+});

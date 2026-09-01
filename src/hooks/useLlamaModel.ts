@@ -2,16 +2,25 @@ import {useState, useRef, useEffect, useCallback} from 'react';
 import {Platform} from 'react-native';
 import {
   initLlama,
-  releaseAllLlama,
   type LlamaContext,
   type TokenData,
   type RNLlamaOAICompatibleMessage,
+  type NativeCompletionResult,
 } from 'llama.rn';
 import {pickSingle, isCancel} from 'react-native-document-picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
+import {
+  clearModelRef,
+  loadChatState,
+  loadModelRef,
+  saveChatState,
+  saveModelRef,
+  type StoredBlock,
+  type StoredMessage,
+} from '../lib/storage';
 
 /* ─── Types ─── */
 
@@ -22,6 +31,42 @@ export type ModelStatus =
   | 'ready'
   | 'generating'
   | 'error';
+
+export interface InstalledModel {
+  /** Nombre original, para mostrar. */
+  name: string;
+  /** Nombre real en disco, con discriminante. Es lo que espera deleteModel. */
+  fileName: string;
+  path: string;
+  sizeBytes: number;
+  /** Si este modelo es el que está mapeado ahora mismo en memoria. */
+  isLoaded: boolean;
+}
+
+/** Métricas de la última completion. Nunca son medias de sesión. */
+export interface GenerationStats {
+  /** Tokens por segundo de generación. */
+  tokensPerSecond: number;
+  /** Milisegundos por token generado. */
+  msPerToken: number;
+  /** Latencia del prefill; lo más cercano a time-to-first-token. */
+  promptMs: number;
+  tokensPredicted: number;
+  /** La generación se cortó antes de terminar: el dato está incompleto. */
+  partial: boolean;
+}
+
+/**
+ * Memoria del PROCESO, no del modelo.
+ *
+ * No existe forma honesta de medir la RAM residente de un .gguf: con
+ * use_mmap sus páginas entran en RSS solo al tocarse, y llama.rn 0.12.5 no
+ * expone uso de memoria del contexto. Esto es el proceso entero.
+ */
+export interface ProcessMemory {
+  usedBytes: number;
+  totalBytes: number;
+}
 
 export interface UseLlamaModel {
   status: ModelStatus;
@@ -40,6 +85,32 @@ export interface UseLlamaModel {
   stopGeneration: () => Promise<void>;
   releaseModel: () => Promise<void>;
 
+  /** Métricas de la última completion, o null si aún no hubo ninguna. */
+  lastStats: GenerationStats | null;
+  /** Uso de memoria del proceso, no del modelo. */
+  processMemory: ProcessMemory | null;
+  refreshProcessMemory: () => Promise<void>;
+
+  /**
+   * Modelos instalados en DocumentDir/models. Lee del disco en cada llamada:
+   * `isLoaded` es estado vivo y no debe cachearse. Vuelve a llamarla cuando
+   * cambie modelsVersion.
+   */
+  listModels: () => Promise<InstalledModel[]>;
+  /** Cambia al cargar, liberar o borrar un modelo. Señal para recomputar. */
+  modelsVersion: number;
+  /**
+   * Borrado explícito por nombre de archivo en disco (InstalledModel.fileName).
+   * Nunca ocurre como efecto secundario de cargar otro modelo.
+   */
+  deleteModel: (fileName: string) => Promise<void>;
+  loadModelByPath: (path: string, name: string) => Promise<void>;
+
+  /** Transcript restaurado del almacén, para el primer render de la UI. */
+  initialBlocks: StoredBlock[];
+  /** Escribe blocks + messages juntos en una sola clave. */
+  persistChat: (blocks: StoredBlock[]) => void;
+
   isInputBlocked: boolean;
 }
 
@@ -54,6 +125,8 @@ const SYSTEM_PROMPT =
   'de forma natural.';
 
 const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
+
+const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
@@ -90,68 +163,158 @@ function getInitParams(isLowMemory: boolean) {
   };
 }
 
+/**
+ * Traduce los timings crudos de llama.rn a las métricas que ve la UI.
+ * `partial` viene de si la generación se cortó, no de los timings.
+ */
+function toStats(result: NativeCompletionResult, partial: boolean): GenerationStats {
+  const {timings} = result;
+  return {
+    tokensPerSecond: timings?.predicted_per_second ?? 0,
+    msPerToken: timings?.predicted_per_token_ms ?? 0,
+    promptMs: timings?.prompt_ms ?? 0,
+    tokensPredicted: result.tokens_predicted ?? 0,
+    partial,
+  };
+}
+
 /** Max interaction pairs to retain in the sliding window. */
 function getMaxInteractions(isLowMemory: boolean): number {
   return isLowMemory ? 2 : 8;
 }
 
-/* ─── Helpers ─── */
+/* ─── Almacenamiento de modelos ─── */
 
 const {fs} = ReactNativeBlobUtil;
-const cacheDir = fs.dirs.CacheDir;
-const modelCacheDir = `${cacheDir}/llm_models`;
 
 /**
- * On-boot cleanup: wipe stale model copies left by LMKD kills.
- * Runs once when the hook mounts.
+ * Los .gguf viven en almacenamiento propio, no en caché: el sistema puede
+ * vaciar CacheDir en cualquier momento y la ruta persistida quedaría muerta.
+ * Este directorio está excluido del backup y de la transferencia entre
+ * dispositivos (ver res/xml/backup_rules.xml y data_extraction_rules.xml).
  */
-async function purgeModelCache(): Promise<void> {
+const MODELS_DIR = `${fs.dirs.DocumentDir}/models`;
+
+/** Directorio de la implementación anterior, que sí vivía en caché. */
+const LEGACY_MODEL_CACHE_DIR = `${fs.dirs.CacheDir}/llm_models`;
+
+/** FNV-1a de 32 bits. Barato y suficiente para discriminar nombres. */
+function shortHash(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    /* eslint-disable no-bitwise -- FNV-1a se define sobre operaciones de bits */
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+    /* eslint-enable no-bitwise */
+  }
+  return h.toString(36);
+}
+
+/**
+ * Nombre determinista en disco, derivado del original más un discriminante.
+ *
+ * Dos .gguf distintos pueden llamarse igual ("model.gguf" es habitual), así
+ * que el nombre a secas se pisaría. El discriminante es el tamaño en base36
+ * —gratis, lo da el picker— y cae al hash de la URI de origen cuando el
+ * picker no informa del tamaño. No se hashea el contenido: son varios GB.
+ *
+ * "qwen2.5-3b.gguf" + 4123456789 bytes → "qwen2.5-3b.1uzjq1d.gguf"
+ */
+export function modelFileName(
+  originalName: string,
+  sizeBytes: number | null,
+  sourceUri: string,
+): string {
+  const safe = originalName.replace(/[^A-Za-z0-9._-]/g, '_');
+  const base = safe.toLowerCase().endsWith('.gguf')
+    ? safe.slice(0, -'.gguf'.length)
+    : safe;
+  const discriminator =
+    sizeBytes != null && sizeBytes > 0
+      ? sizeBytes.toString(36)
+      : shortHash(sourceUri);
+  return `${base}.${discriminator}.gguf`;
+}
+
+/** Deshace modelFileName para mostrar el nombre original al usuario. */
+export function displayNameFromFileName(fileName: string): string {
+  const match = fileName.match(/^(.*)\.[a-z0-9]+\.gguf$/i);
+  return match ? `${match[1]}.gguf` : fileName;
+}
+
+/**
+ * Limpieza única al arrancar: la versión anterior copiaba cada .gguf a
+ * CacheDir, tanto por su cuenta como vía `copyTo: 'cachesDirectory'` del
+ * document picker, que deja el archivo en un subdirectorio aleatorio.
+ * Esas copias pueden ocupar varios GB y ya nadie las referencia.
+ */
+async function purgeLegacyModelCache(): Promise<void> {
   try {
-    const exists = await fs.exists(modelCacheDir);
-    if (!exists) {
-      return;
+    if (await fs.exists(LEGACY_MODEL_CACHE_DIR)) {
+      const files = await fs.ls(LEGACY_MODEL_CACHE_DIR);
+      for (const file of files) {
+        await fs.unlink(`${LEGACY_MODEL_CACHE_DIR}/${file}`).catch(() => {});
+      }
+      await fs.unlink(LEGACY_MODEL_CACHE_DIR).catch(() => {});
     }
-    const files = await fs.ls(modelCacheDir);
-    for (const file of files) {
+  } catch {
+    // No existe o no es accesible.
+  }
+
+  // Copias sueltas del picker: CacheDir/<uuid>/<algo>.gguf
+  try {
+    const entries = await fs.ls(fs.dirs.CacheDir);
+    for (const entry of entries) {
+      const entryPath = `${fs.dirs.CacheDir}/${entry}`;
+      if (entry.toLowerCase().endsWith('.gguf')) {
+        await fs.unlink(entryPath).catch(() => {});
+        continue;
+      }
       try {
-        await fs.unlink(`${modelCacheDir}/${file}`);
+        const nested = await fs.ls(entryPath);
+        for (const file of nested) {
+          if (file.toLowerCase().endsWith('.gguf')) {
+            await fs.unlink(`${entryPath}/${file}`).catch(() => {});
+          }
+        }
       } catch {
-        // File already gone or locked — skip silently.
+        // No es un directorio legible.
       }
     }
   } catch {
-    // Directory doesn't exist or inaccessible — nothing to clean.
+    // CacheDir inaccesible.
   }
 }
 
 /**
- * Resolve a content:// URI or fileCopyUri to an absolute filesystem path.
+ * Copia el .gguf elegido a MODELS_DIR una sola vez, con nombre determinista.
  *
- * Strategy:
- * 1. If fileCopyUri is a real path (starts with /), use it directly.
- * 2. Otherwise, copy the content:// URI into our managed cache dir
- *    via ReactNativeBlobUtil.fs.cp, which handles the ContentResolver.
+ * El picker se usa SIN `copyTo`, que duplicaba el archivo entero en caché
+ * antes de que llegásemos a copiarlo otra vez. Si ya existe una copia del
+ * mismo tamaño se reutiliza y no se copia nada.
  */
-async function resolveModelPath(
+async function ensureModelCopy(
   uri: string,
-  fileCopyUri: string | null,
-  fileName: string,
+  originalName: string,
+  sizeBytes: number | null,
 ): Promise<string> {
-  // 1. fileCopyUri from document-picker's copyTo: 'cachesDirectory'
-  if (fileCopyUri) {
-    const cleanPath = fileCopyUri.replace(/^file:\/\//, '');
-    if (cleanPath.startsWith('/')) {
-      return cleanPath;
+  await fs.mkdir(MODELS_DIR).catch(() => {});
+  const dest = `${MODELS_DIR}/${modelFileName(originalName, sizeBytes, uri)}`;
+
+  if (await fs.exists(dest)) {
+    if (sizeBytes != null) {
+      try {
+        const stat = await fs.stat(dest);
+        if (Number(stat.size) === sizeBytes) {
+          return dest; // Ya instalado e íntegro.
+        }
+      } catch {
+        // Sin stat fiable: se rehace la copia.
+      }
     }
+    await fs.unlink(dest).catch(() => {});
   }
 
-  // 2. Fallback: manual copy via blob-util
-  await fs.mkdir(modelCacheDir).catch(() => {});
-  const dest = `${modelCacheDir}/${fileName}`;
-  const destExists = await fs.exists(dest);
-  if (destExists) {
-    await fs.unlink(dest);
-  }
   await fs.cp(uri, dest);
   return dest;
 }
@@ -180,51 +343,186 @@ function trimHistory(
 /* ─── Hook ─── */
 
 export function useLlamaModel(): UseLlamaModel {
-  const [status, setStatus] = useState<ModelStatus>('idle');
-  const [modelName, setModelName] = useState<string | null>(null);
+  // Lectura síncrona del almacén en el primer render, para que la UI pueda
+  // pintar el transcript y el nombre del modelo sin un frame en blanco.
+  const restoredRef = useRef<ReturnType<typeof loadChatState> | undefined>(
+    undefined,
+  );
+  if (restoredRef.current === undefined) {
+    restoredRef.current = loadChatState();
+  }
+  // Snapshot inmutable del arranque: solo sirve para pintar el primer render
+  // y decidir si hay que recargar. La verdad de qué modelo está en memoria es
+  // currentModelPathRef; la del modelo persistido, loadModelRef().
+  const bootModelRef = useRef<ReturnType<typeof loadModelRef> | undefined>(
+    undefined,
+  );
+  if (bootModelRef.current === undefined) {
+    bootModelRef.current = loadModelRef();
+  }
+
+  const [status, setStatus] = useState<ModelStatus>(
+    bootModelRef.current ? 'loading' : 'idle',
+  );
+  const [modelName, setModelName] = useState<string | null>(
+    bootModelRef.current?.name ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [gpuEnabled, setGpuEnabled] = useState(false);
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
+  const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
+  const [processMemory, setProcessMemory] = useState<ProcessMemory | null>(null);
+  // Señal para que la UI recompute listModels(); isLoaded no se cachea.
+  const [modelsVersion, setModelsVersion] = useState(0);
 
   const contextRef = useRef<LlamaContext | null>(null);
-  const cachedFileRef = useRef<string | null>(null);
-  const messagesRef = useRef<RNLlamaOAICompatibleMessage[]>([
-    {role: 'system', content: SYSTEM_PROMPT},
-  ]);
+  /** Ruta del modelo que está ahora en memoria. */
+  const currentModelPathRef = useRef<string | null>(
+    bootModelRef.current?.path ?? null,
+  );
+  const messagesRef = useRef<RNLlamaOAICompatibleMessage[] | null>(null);
+  if (messagesRef.current === null) {
+    messagesRef.current = [
+      {role: 'system', content: SYSTEM_PROMPT},
+      ...((restoredRef.current?.messages ??
+        []) as RNLlamaOAICompatibleMessage[]),
+    ];
+  }
   const generatingRef = useRef(false);
   const lowMemoryRef = useRef(true);
 
-  // ── On-boot: detect RAM + purge orphaned model files ──
+  /* ── Memoria del proceso ── */
+
+  const refreshProcessMemory = useCallback(async () => {
+    try {
+      const [usedBytes, totalBytes] = await Promise.all([
+        DeviceInfo.getUsedMemory(),
+        DeviceInfo.getTotalMemory(),
+      ]);
+      setProcessMemory({usedBytes, totalBytes});
+    } catch {
+      // Sin lectura fiable: se deja el valor anterior.
+    }
+  }, []);
+
+  /* ── Persistencia del chat ── */
+
+  const persistChat = useCallback((blocks: StoredBlock[]) => {
+    saveChatState(blocks, (messagesRef.current ?? []) as StoredMessage[]);
+  }, []);
+
+  /* ── Carga de un modelo ya instalado ── */
+
+  const loadModelFromPath = useCallback(
+    async (path: string, name: string): Promise<void> => {
+      setStatus('loading');
+      setLoadProgress(0);
+      setModelName(name);
+      setError(null);
+
+      const {primary, fallback} = getInitParams(lowMemoryRef.current);
+      let context: LlamaContext;
+      try {
+        context = await initLlama({model: path, ...primary}, progress =>
+          setLoadProgress(Math.round(progress)),
+        );
+      } catch (initError: any) {
+        const msg = initError?.message?.toLowerCase() || '';
+        const isOom =
+          msg.includes('memory') ||
+          msg.includes('alloc') ||
+          msg.includes('mmap') ||
+          msg.includes('oom');
+
+        if (!isOom) {
+          throw initError;
+        }
+        try {
+          context = await initLlama({model: path, ...fallback}, progress =>
+            setLoadProgress(Math.round(progress)),
+          );
+        } catch (retryError: any) {
+          throw new Error(
+            'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
+              'Prueba con un modelo más pequeño (Q2_K, Q3_K_S). ' +
+              `Detalle: ${retryError?.message || retryError}`,
+          );
+        }
+      }
+
+      contextRef.current = context;
+      currentModelPathRef.current = path;
+      setGpuEnabled(context.gpu);
+      setLoadProgress(100);
+      setStatus('ready');
+      setModelsVersion(v => v + 1);
+      refreshProcessMemory();
+    },
+    [refreshProcessMemory],
+  );
+
+  // ── On-boot: RAM, limpieza de copias huérfanas y restauración del modelo ──
   useEffect(() => {
+    let cancelled = false;
+
     (async () => {
       try {
         const totalRam = await DeviceInfo.getTotalMemory();
-        const isLow = totalRam < RAM_THRESHOLD;
-        lowMemoryRef.current = isLow;
-        setLowMemory(isLow);
+        lowMemoryRef.current = totalRam < RAM_THRESHOLD;
+        if (!cancelled) {
+          setLowMemory(lowMemoryRef.current);
+        }
       } catch {
         // Detection failed — keep pessimistic default.
       }
+
+      await purgeLegacyModelCache();
+
+      const saved = bootModelRef.current;
+      if (!saved || cancelled) {
+        return;
+      }
+
+      // La ruta persistida puede haber muerto: modelo borrado, app reinstalada,
+      // almacenamiento liberado. Arranque limpio, sin crash.
+      let exists = false;
+      try {
+        exists = await fs.exists(saved.path);
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        clearModelRef();
+        if (!cancelled) {
+          setModelName(null);
+          setStatus('idle');
+        }
+        return;
+      }
+
+      try {
+        await loadModelFromPath(saved.path, saved.name);
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || 'No se pudo recargar el último modelo');
+          setStatus('error');
+        }
+      }
     })();
 
-    purgeModelCache();
-
     return () => {
+      cancelled = true;
       const ctx = contextRef.current;
-      const cachedFile = cachedFileRef.current;
       if (ctx) {
+        // El archivo del modelo se conserva: el borrado es explícito.
         ctx.release().catch(() => {});
       }
-      if (cachedFile) {
-        fs.unlink(cachedFile).catch(() => {});
-      }
     };
-  }, []);
+  }, [loadModelFromPath]);
 
-  // ── Release model + delete cached copy ──
+  // ── Liberar el contexto (el .gguf permanece en disco) ──
   const releaseModel = useCallback(async () => {
-    // Stop any ongoing generation
     if (contextRef.current && generatingRef.current) {
       try {
         await contextRef.current.stopCompletion();
@@ -233,7 +531,6 @@ export function useLlamaModel(): UseLlamaModel {
       }
     }
 
-    // Release llama.rn context
     if (contextRef.current) {
       try {
         await contextRef.current.release();
@@ -243,45 +540,63 @@ export function useLlamaModel(): UseLlamaModel {
       contextRef.current = null;
     }
 
-    // Delete the cached model file
-    if (cachedFileRef.current) {
-      try {
-        await fs.unlink(cachedFileRef.current);
-      } catch {
-        // File already gone.
-      }
-      cachedFileRef.current = null;
-    }
-
-    // Reset all state
-    messagesRef.current = [{role: 'system', content: SYSTEM_PROMPT}];
+    // Liberar el modelo no borra la conversación: el transcript y el contexto
+    // siguen siendo del usuario y se reaprovechan si vuelve a cargar uno.
     generatingRef.current = false;
+    currentModelPathRef.current = null;
+    clearModelRef();
+    setModelsVersion(v => v + 1);
+    refreshProcessMemory();
     setModelName(null);
     setGpuEnabled(false);
     setLoadProgress(0);
     setError(null);
     setStatus('idle');
-  }, []);
+  }, [refreshProcessMemory]);
 
-  // ── Pick and load model ──
+  // ── Cargar un modelo instalado por su ruta ──
+  const loadModelByPath = useCallback(
+    async (path: string, name: string) => {
+      if (contextRef.current) {
+        try {
+          await contextRef.current.release();
+        } catch {
+          // Ya liberado.
+        }
+        contextRef.current = null;
+      }
+      try {
+        await loadModelFromPath(path, name);
+        let sizeBytes = 0;
+        try {
+          sizeBytes = Number((await fs.stat(path)).size) || 0;
+        } catch {
+          // Sin tamaño fiable; la referencia sirve igual.
+        }
+        saveModelRef({path, name, sizeBytes});
+      } catch (err: any) {
+        setError(err?.message || 'Error desconocido al cargar el modelo');
+        setStatus('error');
+      }
+    },
+    [loadModelFromPath],
+  );
+
+  // ── Elegir e instalar un modelo ──
   const pickAndLoadModel = useCallback(async () => {
     if (status === 'picking' || status === 'loading') {
       return;
     }
 
-    // If a model is already loaded, release it first
-    if (contextRef.current) {
-      await releaseModel();
-    }
-
+    const hadContext = contextRef.current !== null;
     setStatus('picking');
     setError(null);
 
     try {
-      // 1. Pick .gguf file
+      // Sin `copyTo`: el picker duplicaba el .gguf entero en caché antes de
+      // que nosotros lo copiásemos otra vez. Copiamos una sola vez, nosotros.
       const result = await pickSingle({
         type: Platform.OS === 'android' ? ['*/*'] : ['public.data'],
-        copyTo: 'cachesDirectory',
       });
 
       const fileName = result.name || 'model.gguf';
@@ -295,52 +610,29 @@ export function useLlamaModel(): UseLlamaModel {
       setLoadProgress(0);
       setModelName(fileName);
 
-      // 2. Resolve content:// → absolute path
-      const modelPath = await resolveModelPath(
+      const modelPath = await ensureModelCopy(
         result.uri,
-        result.fileCopyUri,
         fileName,
+        result.size ?? null,
       );
-      cachedFileRef.current = modelPath;
 
-      // 3. Init llama.rn — params based on detected RAM tier
-      const {primary, fallback} = getInitParams(lowMemoryRef.current);
-      let context: LlamaContext;
-      try {
-        context = await initLlama(
-          {model: modelPath, ...primary},
-          progress => setLoadProgress(Math.round(progress)),
-        );
-      } catch (initError: any) {
-        const msg = initError?.message?.toLowerCase() || '';
-        const isOom =
-          msg.includes('memory') ||
-          msg.includes('alloc') ||
-          msg.includes('mmap') ||
-          msg.includes('oom');
-
-        if (isOom) {
-          try {
-            context = await initLlama(
-              {model: modelPath, ...fallback},
-              progress => setLoadProgress(Math.round(progress)),
-            );
-          } catch (retryError: any) {
-            throw new Error(
-              `Sin RAM suficiente para este modelo, incluso en modo reducido. ` +
-                `Prueba con un modelo más pequeño (Q2_K, Q3_K_S). ` +
-                `Detalle: ${retryError?.message || retryError}`,
-            );
-          }
-        } else {
-          throw initError;
+      // Solo ahora se suelta el modelo anterior: si la copia falla,
+      // la sesión en curso sigue viva.
+      if (hadContext && contextRef.current) {
+        try {
+          await contextRef.current.release();
+        } catch {
+          // Ya liberado.
         }
+        contextRef.current = null;
       }
 
-      contextRef.current = context;
-      setGpuEnabled(context.gpu);
-      setLoadProgress(100);
-      setStatus('ready');
+      await loadModelFromPath(modelPath, fileName);
+      saveModelRef({
+        path: modelPath,
+        name: fileName,
+        sizeBytes: result.size ?? 0,
+      });
     } catch (err: any) {
       if (isCancel(err)) {
         setStatus(contextRef.current ? 'ready' : 'idle');
@@ -350,13 +642,67 @@ export function useLlamaModel(): UseLlamaModel {
       setError(err?.message || 'Error desconocido al cargar el modelo');
       setStatus('error');
     }
-  }, [status, modelName, releaseModel]);
+  }, [status, modelName, loadModelFromPath]);
 
-  // ── Search interrupt state ──
-  const searchInterruptRef = useRef({
-    isInterrupted: false,
-    query: null as string | null,
-  });
+  // ── Gestión de modelos instalados ──
+  const listModels = useCallback(async (): Promise<InstalledModel[]> => {
+    try {
+      if (!(await fs.exists(MODELS_DIR))) {
+        return [];
+      }
+      const files = await fs.ls(MODELS_DIR);
+      const models: InstalledModel[] = [];
+      for (const fileName of files) {
+        if (!fileName.toLowerCase().endsWith('.gguf')) {
+          continue;
+        }
+        const path = `${MODELS_DIR}/${fileName}`;
+        let sizeBytes = 0;
+        try {
+          sizeBytes = Number((await fs.stat(path)).size) || 0;
+        } catch {
+          // Sin tamaño fiable.
+        }
+        models.push({
+          name: displayNameFromFileName(fileName),
+          fileName,
+          path,
+          sizeBytes,
+          // Estado vivo, leído en el momento de la llamada.
+          isLoaded: currentModelPathRef.current === path,
+        });
+      }
+      return models;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const deleteModel = useCallback(
+    async (fileName: string) => {
+      // fileName llega tal cual está en disco (InstalledModel.fileName): no se
+      // reconstruye a partir del nombre visible, que perdió el discriminante.
+      const path = `${MODELS_DIR}/${fileName}`;
+
+      // Se consulta el almacén, no una ref que pueda haber quedado obsoleta
+      // tras cambiar de modelo.
+      if (currentModelPathRef.current === path) {
+        await releaseModel();
+      } else if (loadModelRef()?.path === path) {
+        // No está en memoria pero sí es el modelo que se recargaría al
+        // arrancar: hay que soltar la referencia o apuntaría a un hueco.
+        clearModelRef();
+      }
+
+      try {
+        await fs.unlink(path);
+      } catch {
+        // Ya no estaba.
+      }
+      setModelsVersion(v => v + 1);
+    },
+    [releaseModel],
+  );
 
   // ── Send message (streaming) ──
   const sendMessage = useCallback(
@@ -375,35 +721,41 @@ export function useLlamaModel(): UseLlamaModel {
       generatingRef.current = true;
       setStatus('generating');
 
+      const maxInteractions = getMaxInteractions(lowMemoryRef.current);
+      const pushMessage = (message: RNLlamaOAICompatibleMessage) => {
+        if (!message.content) {
+          return;
+        }
+        messagesRef.current = trimHistory(
+          [...(messagesRef.current ?? []), message],
+          maxInteractions,
+        );
+      };
+
+      // Una sola búsqueda por turno: en cuanto se captura una consulta,
+      // esta referencia queda puesta y la completion de seguimiento corre
+      // con la intercepción desactivada.
+      let pendingQuery: string | null = null;
       const useBuiltInSearch = !onSearchCommand;
 
       const interceptor = new CommandInterceptor(
         onToken,
         useBuiltInSearch
           ? query => {
-              // 1. Flag the interrupt with the captured query
-              searchInterruptRef.current = {isInterrupted: true, query};
-              // 2. Abort the current generation immediately
+              pendingQuery = query;
+              // Aborta la generación: llama.rn RESUELVE la promesa con
+              // `interrupted: true`, no la rechaza.
               contextRef.current?.stopCompletion();
             }
           : onSearchCommand,
       );
 
-      // Append user message
-      messagesRef.current.push({role: 'user', content: text});
-      messagesRef.current = trimHistory(
-        messagesRef.current,
-        getMaxInteractions(lowMemoryRef.current),
-      );
-
-      // Reset interrupt state before starting completion
-      searchInterruptRef.current = {isInterrupted: false, query: null};
+      pushMessage({role: 'user', content: text});
 
       try {
-        // ── First completion ──
         const result = await contextRef.current!.completion(
           {
-            messages: [...messagesRef.current],
+            messages: [...(messagesRef.current ?? [])],
             ...COMPLETION_PARAMS,
           },
           (data: TokenData) => {
@@ -412,102 +764,73 @@ export function useLlamaModel(): UseLlamaModel {
             }
           },
         );
-
-        // Completion finished naturally (no interrupt)
         interceptor.flush();
 
-        messagesRef.current.push({
-          role: 'assistant',
-          content: interceptor.getRawEmittedText(),
-        });
-        messagesRef.current = trimHistory(
-          messagesRef.current,
-          getMaxInteractions(lowMemoryRef.current),
-        );
+        // `interrupted` sin consulta pendiente = el usuario pulsó detener.
+        const stoppedByUser = result.interrupted && pendingQuery === null;
 
-        return interceptor.getEmittedText();
-      } catch (err: any) {
-        interceptor.flush();
+        // Solo prosa: [BUSCAR:…] nunca entra en messagesRef.
+        pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
 
-        // ── Search-initiated interrupt → RAG follow-up ──
-        if (searchInterruptRef.current.isInterrupted) {
-          const query = searchInterruptRef.current.query!;
-          searchInterruptRef.current = {isInterrupted: false, query: null};
-
-          // Save the partial response (with the raw [BUSCAR:] command) to history
-          messagesRef.current.push({
-            role: 'assistant',
-            content: interceptor.getRawEmittedText(),
-          });
-          messagesRef.current = trimHistory(
-            messagesRef.current,
-            getMaxInteractions(lowMemoryRef.current),
-          );
-
-          let emittedText = interceptor.getEmittedText();
-
-          // Execute the web search
-          const searchResult = await ejecutarBusqueda(query);
-
-          // Inject search results as context
-          messagesRef.current.push({role: 'user', content: searchResult});
-          messagesRef.current = trimHistory(
-            messagesRef.current,
-            getMaxInteractions(lowMemoryRef.current),
-          );
-
-          // Follow-up completion — no-op interceptor prevents infinite loops
-          const followUp = new CommandInterceptor(onToken, () => {});
-
-          const followResult = await contextRef.current!.completion(
-            {
-              messages: [...messagesRef.current],
-              ...COMPLETION_PARAMS,
-            },
-            (data: TokenData) => {
-              if (data.token) {
-                followUp.feed(data.token);
-              }
-            },
-          );
-
-          followUp.flush();
-
-          messagesRef.current.push({
-            role: 'assistant',
-            content: followResult.text,
-          });
-          messagesRef.current = trimHistory(
-            messagesRef.current,
-            getMaxInteractions(lowMemoryRef.current),
-          );
-
-          emittedText += followUp.getEmittedText();
-          return emittedText;
-        }
-
-        // ── User cancellation or genuine error ──
-        messagesRef.current.push({
-          role: 'assistant',
-          content: interceptor.getRawEmittedText(),
-        });
-        messagesRef.current = trimHistory(
-          messagesRef.current,
-          getMaxInteractions(lowMemoryRef.current),
-        );
-
-        if (err?.message?.includes('interrupted')) {
+        if (pendingQuery === null || stoppedByUser) {
+          // Sin RAG la primera completion ES la respuesta que se está leyendo.
+          // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
+          setLastStats(toStats(result, result.interrupted));
           return interceptor.getEmittedText();
         }
+
+        /* ── Rama RAG ── */
+
+        // El feedback visual lo emite quien llama, no el interceptor,
+        // para que no aparezca en la completion de seguimiento.
+        onToken(SEARCH_FEEDBACK);
+        let uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
+
+        const searchResult = await ejecutarBusqueda(pendingQuery);
+        pushMessage({role: 'user', content: searchResult});
+
+        // Intercepción desactivada: si el modelo vuelve a escribir
+        // [BUSCAR:…] se trata como texto normal y no dispara nada.
+        const followUp = new CommandInterceptor(onToken, () => {}, {
+          interceptCommands: false,
+        });
+
+        const followResult = await contextRef.current!.completion(
+          {
+            messages: [...(messagesRef.current ?? [])],
+            ...COMPLETION_PARAMS,
+          },
+          (data: TokenData) => {
+            if (data.token) {
+              followUp.feed(data.token);
+            }
+          },
+        );
+        followUp.flush();
+
+        // En un turno con RAG se reportan los timings de la segunda
+        // completion: es la respuesta que el usuario tiene delante.
+        setLastStats(toStats(followResult, followResult.interrupted));
+
+        pushMessage({role: 'assistant', content: followUp.getHistoryText()});
+        uiText += followUp.getEmittedText();
+        return uiText;
+      } catch (err: any) {
+        // Solo errores reales: la interrupción ya no pasa por aquí.
+        // Una generación fallida no deja métrica válida que mostrar.
+        setLastStats(null);
+        interceptor.flush();
+        pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
         throw err;
       } finally {
         generatingRef.current = false;
         if (contextRef.current) {
           setStatus('ready');
         }
+        refreshProcessMemory();
       }
     },
-    [],
+    [refreshProcessMemory],
   );
 
   // ── Stop generation ──
@@ -532,6 +855,15 @@ export function useLlamaModel(): UseLlamaModel {
     sendMessage,
     stopGeneration,
     releaseModel,
+    lastStats,
+    processMemory,
+    refreshProcessMemory,
+    listModels,
+    modelsVersion,
+    deleteModel,
+    loadModelByPath,
+    initialBlocks: restoredRef.current?.blocks ?? [],
+    persistChat,
     isInputBlocked,
   };
 }

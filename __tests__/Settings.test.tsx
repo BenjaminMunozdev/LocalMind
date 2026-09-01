@@ -1,0 +1,247 @@
+/**
+ * Pantalla de ajustes.
+ *
+ * @format
+ */
+
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import Settings from '../src/screens/Settings';
+import {
+  DEFAULT_SETTINGS,
+  type UseLlamaModel,
+} from '../src/hooks/useLlamaModel';
+import {CONTEXT_STEPS, MAX_PROMPT_CHARS} from '../src/lib/storage';
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  const walk = (node: any): string => {
+    if (node == null) {
+      return '';
+    }
+    if (typeof node === 'string') {
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map(walk).join(' ');
+    }
+    return walk(node.children);
+  };
+  return walk(tree.toJSON());
+}
+
+function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
+  return {
+    status: 'ready',
+    modelName: 'qwen2.5-coder-7b.gguf',
+    error: null,
+    loadProgress: 100,
+    gpuEnabled: false,
+    lowMemory: false,
+    pickAndLoadModel: jest.fn(async () => {}),
+    sendMessage: jest.fn(async () => ''),
+    stopGeneration: jest.fn(async () => {}),
+    releaseModel: jest.fn(async () => {}),
+    lastStats: null,
+    contextUsage: null,
+    processMemory: null,
+    refreshProcessMemory: jest.fn(async () => {}),
+    listModels: jest.fn(async () => []),
+    modelsVersion: 0,
+    deleteModel: jest.fn(async () => {}),
+    loadModelByPath: jest.fn(async () => {}),
+    settings: DEFAULT_SETTINGS,
+    updateSettings: jest.fn(),
+    initialBlocks: [],
+    persistChat: jest.fn(),
+    isInputBlocked: false,
+    ...over,
+  };
+}
+
+async function mount(llm: UseLlamaModel, onClose = () => {}) {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<Settings llm={llm} onClose={onClose} />);
+  });
+  return tree;
+}
+
+/** Da ancho al slider, que sin layout no sabe traducir el toque. */
+async function layoutSlider(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  width: number,
+) {
+  const slider = tree.root.findByProps({testID: 'temp-slider'});
+  await ReactTestRenderer.act(async () => {
+    slider.props.onLayout({nativeEvent: {layout: {width, height: 26}}});
+  });
+  return slider;
+}
+
+describe('Ajustes', () => {
+  it('muestra los tres ajustes y ningún bloque de servidor', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('ajustes');
+    expect(text).toContain('temperatura');
+    expect(text).toContain('ventana de contexto');
+    expect(text).toContain('SYSTEM PROMPT');
+    // El artboard traía un servidor HTTP que esta app no tiene.
+    expect(text).not.toContain('SERVIDOR LOCAL');
+    expect(text).not.toContain('127.0.0.1');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('no promete cifrado que el almacén no hace', async () => {
+    const tree = await mount(makeLlm());
+    expect(textOf(tree)).not.toContain('cifrado');
+    expect(textOf(tree)).toContain('sin cifrar');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('traduce el toque en la barra a una temperatura del paso 0.1', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+    const slider = await layoutSlider(tree, 200);
+
+    await ReactTestRenderer.act(async () => {
+      slider.props.onPress({nativeEvent: {locationX: 100}});
+    });
+    expect(llm.updateSettings).toHaveBeenCalledWith({temperature: 1});
+
+    await ReactTestRenderer.act(async () => {
+      slider.props.onPress({nativeEvent: {locationX: 37}});
+    });
+    // 37/200 · 2 = 0.37 → 0.4
+    expect(llm.updateSettings).toHaveBeenLastCalledWith({temperature: 0.4});
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('recorta el toque fuera de la barra al rango de la hoja', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+    const slider = await layoutSlider(tree, 200);
+
+    // El hitSlop deja tocar fuera del ancho: el valor se recorta, no se sale.
+    await ReactTestRenderer.act(async () => {
+      slider.props.onPress({nativeEvent: {locationX: -20}});
+    });
+    expect(llm.updateSettings).toHaveBeenCalledWith({temperature: 0});
+
+    await ReactTestRenderer.act(async () => {
+      slider.props.onPress({nativeEvent: {locationX: 260}});
+    });
+    expect(llm.updateSettings).toHaveBeenLastCalledWith({temperature: 2});
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('sin valor guardado muestra la ventana automática y lo dice', async () => {
+    const tree = await mount(makeLlm({lowMemory: false}));
+    const text = textOf(tree);
+
+    expect(text).toContain('4k');
+    expect(text).toContain('automático según la RAM');
+    expect(text).toContain('se aplica al cargar');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el stepper recorre la escalera y se para en los extremos', async () => {
+    const llm = makeLlm({
+      settings: {...DEFAULT_SETTINGS, contextTokens: CONTEXT_STEPS[0]},
+    });
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'ctx-down'}).props.onPress();
+    });
+    expect(llm.updateSettings).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'ctx-up'}).props.onPress();
+    });
+    expect(llm.updateSettings).toHaveBeenCalledWith({
+      contextTokens: CONTEXT_STEPS[1],
+    });
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el tope superior de la escalera no se pasa', async () => {
+    const last = CONTEXT_STEPS[CONTEXT_STEPS.length - 1];
+    const llm = makeLlm({settings: {...DEFAULT_SETTINGS, contextTokens: last}});
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'ctx-up'}).props.onPress();
+    });
+    expect(llm.updateSettings).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('edita el system prompt y lo guarda al terminar', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+
+    expect(tree.root.findAllByProps({testID: 'prompt-input'})).toHaveLength(0);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'prompt-edit'}).props.onPress();
+    });
+    const input = tree.root.findByProps({testID: 'prompt-input'});
+    expect(input.props.value).toBe(DEFAULT_SETTINGS.systemPrompt);
+    expect(input.props.maxLength).toBe(MAX_PROMPT_CHARS);
+    expect(textOf(tree)).toContain('listo');
+
+    await ReactTestRenderer.act(async () => {
+      input.props.onChangeText('Responde seco y en español.');
+    });
+    // El recorrido del árbol separa los fragmentos de un mismo Text.
+    expect(textOf(tree).replace(/\s+/g, ' ')).toContain(
+      `27 / ${MAX_PROMPT_CHARS} car.`,
+    );
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'prompt-edit'}).props.onPress();
+    });
+    expect(llm.updateSettings).toHaveBeenCalledWith({
+      systemPrompt: 'Responde seco y en español.',
+    });
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un prompt vaciado vuelve al de fábrica en vez de quedarse en nada', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'prompt-edit'}).props.onPress();
+    });
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'prompt-input'}).props.onChangeText('   ');
+    });
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'prompt-edit'}).props.onPress();
+    });
+
+    expect(llm.updateSettings).toHaveBeenCalledWith({
+      systemPrompt: DEFAULT_SETTINGS.systemPrompt,
+    });
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('avisa de que los ajustes esperan a que haya modelo', async () => {
+    const tree = await mount(makeLlm({modelName: null}));
+    expect(textOf(tree)).toContain('sin modelo cargado');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});

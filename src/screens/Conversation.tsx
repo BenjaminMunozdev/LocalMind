@@ -144,9 +144,11 @@ function getPlaceholder(status: ModelStatus): string {
 export default function Conversation({
   llm,
   onOpenModels,
+  onOpenSettings,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
+  onOpenSettings: () => void;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -335,10 +337,11 @@ export default function Conversation({
           <View style={s.headerRow}>
             <Text style={s.title}>conversación</Text>
             <Pressable
-              onPress={onOpenModels}
+              testID="open-settings"
+              onPress={onOpenSettings}
               hitSlop={r * 3}
               style={s.headerAction}>
-              <Text style={s.action}>modelos</Text>
+              <Text style={s.action}>ajustes</Text>
             </Pressable>
           </View>
           <Text style={s.headerMeta} numberOfLines={1}>

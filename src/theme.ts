@@ -222,6 +222,38 @@ export const metric = {
     rowY: 15,
     rowGap: 11,
   },
+  settings: {
+    /** Etiqueta de sección: la primera abre más arriba que las siguientes. */
+    sectionTop: 22,
+    sectionTopLoose: 26,
+    sectionGap: 4,
+    /** Bloque de temperatura. */
+    tempTop: 14,
+    tempBottom: 16,
+    sliderTop: 12,
+    sliderPadY: 4,
+    sliderLineHeight: 18,
+    /** +.02em sobre 15px, para que las casillas no se peguen. */
+    sliderTracking: 0.3,
+    /** 26 de alto + 9 arriba y abajo = los 44 de zona táctil de la hoja. */
+    sliderHitSlop: 9,
+    rangeTop: 8,
+    /** Bloque de ventana de contexto. */
+    ctxTop: 16,
+    ctxBottom: 17,
+    ctxNoteTop: 10,
+    /** Ancho de los pasos − y +, y del valor entre ellos. */
+    stepWidth: 22,
+    stepGap: 16,
+    valueWidth: 52,
+    /** Bloque de system prompt. */
+    promptTop: 12,
+    promptBottom: 16,
+    promptMetaTop: 10,
+    /** Nota de cierre. */
+    noteTop: 18,
+    noteLineHeight: 18,
+  },
   models: {
     /** Fila de modelo: sangría interna. */
     rowTop: 16,

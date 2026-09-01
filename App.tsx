@@ -9,9 +9,10 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {useLlamaModel} from './src/hooks/useLlamaModel';
 import Conversation from './src/screens/Conversation';
 import Models from './src/screens/Models';
+import Settings from './src/screens/Settings';
 import {color} from './src/theme';
 
-export type Screen = 'conversation' | 'models';
+export type Screen = 'conversation' | 'models' | 'settings';
 
 /**
  * Navegación propia: cuatro destinos como mucho, todos hermanos, sin
@@ -41,9 +42,14 @@ function Shell() {
   return (
     <View style={s.root}>
       {screen === 'conversation' && (
-        <Conversation llm={llm} onOpenModels={() => setScreen('models')} />
+        <Conversation
+          llm={llm}
+          onOpenModels={() => setScreen('models')}
+          onOpenSettings={() => setScreen('settings')}
+        />
       )}
       {screen === 'models' && <Models llm={llm} onClose={goBack} />}
+      {screen === 'settings' && <Settings llm={llm} onClose={goBack} />}
     </View>
   );
 }

@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import {useLlamaModel, type ModelStatus} from '../hooks/useLlamaModel';
+import type {StoredBlock} from '../lib/storage';
 
 /* ─── Design tokens ─── */
 
@@ -141,7 +142,10 @@ function getPlaceholder(status: ModelStatus): string {
 export default function Chat() {
   const llm = useLlamaModel();
 
-  const [blocks, setBlocks] = useState<Block[]>([]);
+  // Transcript restaurado por el hook con una lectura sincrona de MMKV.
+  const [blocks, setBlocks] = useState<Block[]>(
+    () => llm.initialBlocks as Block[],
+  );
   const [input, setInput] = useState('');
 
   // Streaming state (kept separate for performance — only StreamBlock re-renders per token)
@@ -153,7 +157,7 @@ export default function Chat() {
   const [spinIdx, setSpinIdx] = useState(0);
 
   const scrollRef = useRef<ScrollView | null>(null);
-  const idRef = useRef(0);
+  const idRef = useRef(llm.initialBlocks.length);
   const prevStatusRef = useRef<ModelStatus>('idle');
 
   /* ─── Helpers ─── */
@@ -174,6 +178,18 @@ export default function Chat() {
   useEffect(() => {
     scrollToEnd();
   }, [blocks, streamText, llm.status, scrollToEnd]);
+
+  /* ─── Persistencia ─── */
+
+  // Se escribe al cerrar turno, nunca por token. El hook combina estos
+  // bloques con messagesRef en una sola clave para que no se desincronicen.
+  const persistChat = llm.persistChat;
+  useEffect(() => {
+    if (isStreaming) {
+      return;
+    }
+    persistChat(blocks as StoredBlock[]);
+  }, [blocks, isStreaming, persistChat]);
 
   /* ─── Spinner tick during loading or generating ─── */
 

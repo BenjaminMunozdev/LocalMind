@@ -7,7 +7,11 @@ import {
   type RNLlamaOAICompatibleMessage,
   type NativeCompletionResult,
 } from 'llama.rn';
-import {pickSingle, isCancel} from 'react-native-document-picker';
+import {
+  errorCodes,
+  isErrorWithCode,
+  pick,
+} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
@@ -665,7 +669,8 @@ export function useLlamaModel(): UseLlamaModel {
     try {
       // Sin `copyTo`: el picker duplicaba el .gguf entero en caché antes de
       // que nosotros lo copiásemos otra vez. Copiamos una sola vez, nosotros.
-      const result = await pickSingle({
+      // pick() devuelve siempre un array; sin allowMultiSelection trae uno.
+      const [result] = await pick({
         type: Platform.OS === 'android' ? ['*/*'] : ['public.data'],
       });
 
@@ -704,7 +709,7 @@ export function useLlamaModel(): UseLlamaModel {
         sizeBytes: result.size ?? 0,
       });
     } catch (err: any) {
-      if (isCancel(err)) {
+      if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) {
         setStatus(contextRef.current ? 'ready' : 'idle');
         setModelName(contextRef.current ? modelName : null);
         return;

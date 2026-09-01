@@ -31,7 +31,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {pickSingle} from 'react-native-document-picker';
+import {pick as pickDocument} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {loadModelRef, resetAll} from '../src/lib/storage';
 
@@ -62,7 +62,7 @@ const pathOf = (m: typeof MODEL_A) =>
   )}`;
 
 async function pick(model: typeof MODEL_A) {
-  (pickSingle as jest.Mock).mockResolvedValue({...model, fileCopyUri: null});
+  (pickDocument as jest.Mock).mockResolvedValue([model]);
   await ReactTestRenderer.act(async () => {
     await llm.pickAndLoadModel();
   });

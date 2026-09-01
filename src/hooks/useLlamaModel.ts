@@ -164,6 +164,14 @@ const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
 
 const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 
+/**
+ * La búsqueda es lo único del turno que ocurre fuera del contexto nativo, y
+ * dura lo que dure la red. Si el modelo se libera o se borra mientras tanto,
+ * no hay a quién pedirle la continuación: el turno se cierra diciéndolo.
+ */
+const RELEASED_FEEDBACK =
+  '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
+
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
   '<|im_end|>', '<|EOT|>', '<|END_OF_TURN_TOKEN|>',
@@ -874,6 +882,20 @@ export function useLlamaModel(): UseLlamaModel {
         let uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
 
         const searchResult = await ejecutarBusqueda(pendingQuery);
+
+        // El contexto puede haberse liberado durante la búsqueda: borrar el
+        // modelo cargado libera de inmediato. Se sale con lo ya escrito y sin
+        // meter los resultados en el historial, que se quedarían sin respuesta.
+        const ctx = contextRef.current;
+        if (!ctx) {
+          onToken(RELEASED_FEEDBACK);
+          // La métrica que queda es la de la primera completion, y está
+          // incompleta: se marca parcial en vez de ocultarse.
+          setLastStats(toStats(result, true));
+          setContextUsed(result.tokens_evaluated ?? 0);
+          return uiText + RELEASED_FEEDBACK;
+        }
+
         pushMessage({role: 'user', content: searchResult});
 
         // Intercepción desactivada: si el modelo vuelve a escribir
@@ -882,7 +904,7 @@ export function useLlamaModel(): UseLlamaModel {
           interceptCommands: false,
         });
 
-        const followResult = await contextRef.current!.completion(
+        const followResult = await ctx.completion(
           {
             messages: [...(messagesRef.current ?? [])],
             ...COMPLETION_PARAMS,

@@ -69,7 +69,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {pickSingle} from 'react-native-document-picker';
+import {pick} from '@react-native-documents/picker';
 import DeviceInfo from 'react-native-device-info';
 import {resetAll, saveSettings} from '../src/lib/storage';
 
@@ -113,12 +113,9 @@ beforeEach(() => {
   resetAll();
   mockCompletionCalls.length = 0;
   jest.clearAllMocks();
-  (pickSingle as jest.Mock).mockResolvedValue({
-    uri: 'content://downloads/1',
-    name: 'modelo.gguf',
-    fileCopyUri: null,
-    size: 1024,
-  });
+  (pick as jest.Mock).mockResolvedValue([
+    {uri: 'content://downloads/1', name: 'modelo.gguf', size: 1024},
+  ]);
 });
 
 describe('system prompt', () => {

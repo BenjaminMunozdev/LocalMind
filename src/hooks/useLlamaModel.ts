@@ -56,6 +56,14 @@ export interface GenerationStats {
   partial: boolean;
 }
 
+/** Ocupación de la ventana de contexto del modelo cargado. */
+export interface ContextUsage {
+  /** Tokens evaluados en la última completion. */
+  used: number;
+  /** n_ctx con el que se inicializó el contexto, primario o de reserva. */
+  total: number;
+}
+
 /**
  * Memoria del PROCESO, no del modelo.
  *
@@ -87,6 +95,8 @@ export interface UseLlamaModel {
 
   /** Métricas de la última completion, o null si aún no hubo ninguna. */
   lastStats: GenerationStats | null;
+  /** Ocupación del contexto, o null si no hay modelo cargado. */
+  contextUsage: ContextUsage | null;
   /** Uso de memoria del proceso, no del modelo. */
   processMemory: ProcessMemory | null;
   refreshProcessMemory: () => Promise<void>;
@@ -372,6 +382,10 @@ export function useLlamaModel(): UseLlamaModel {
   const [gpuEnabled, setGpuEnabled] = useState(false);
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
+  // El denominador es el n_ctx efectivo de la carga, que puede ser el de
+  // reserva si el primario se quedó sin memoria.
+  const [contextTotal, setContextTotal] = useState(0);
+  const [contextUsed, setContextUsed] = useState(0);
   const [processMemory, setProcessMemory] = useState<ProcessMemory | null>(null);
   // Señal para que la UI recompute listModels(); isLoaded no se cachea.
   const [modelsVersion, setModelsVersion] = useState(0);
@@ -423,6 +437,7 @@ export function useLlamaModel(): UseLlamaModel {
 
       const {primary, fallback} = getInitParams(lowMemoryRef.current);
       let context: LlamaContext;
+      let effectiveCtx = primary.n_ctx;
       try {
         context = await initLlama({model: path, ...primary}, progress =>
           setLoadProgress(Math.round(progress)),
@@ -442,6 +457,7 @@ export function useLlamaModel(): UseLlamaModel {
           context = await initLlama({model: path, ...fallback}, progress =>
             setLoadProgress(Math.round(progress)),
           );
+          effectiveCtx = fallback.n_ctx;
         } catch (retryError: any) {
           throw new Error(
             'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
@@ -453,6 +469,8 @@ export function useLlamaModel(): UseLlamaModel {
 
       contextRef.current = context;
       currentModelPathRef.current = path;
+      setContextTotal(effectiveCtx);
+      setContextUsed(0);
       setGpuEnabled(context.gpu);
       setLoadProgress(100);
       setStatus('ready');
@@ -544,6 +562,8 @@ export function useLlamaModel(): UseLlamaModel {
     // siguen siendo del usuario y se reaprovechan si vuelve a cargar uno.
     generatingRef.current = false;
     currentModelPathRef.current = null;
+    setContextTotal(0);
+    setContextUsed(0);
     clearModelRef();
     setModelsVersion(v => v + 1);
     refreshProcessMemory();
@@ -776,6 +796,7 @@ export function useLlamaModel(): UseLlamaModel {
           // Sin RAG la primera completion ES la respuesta que se está leyendo.
           // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
           setLastStats(toStats(result, result.interrupted));
+          setContextUsed(result.tokens_evaluated ?? 0);
           return interceptor.getEmittedText();
         }
 
@@ -811,6 +832,7 @@ export function useLlamaModel(): UseLlamaModel {
         // En un turno con RAG se reportan los timings de la segunda
         // completion: es la respuesta que el usuario tiene delante.
         setLastStats(toStats(followResult, followResult.interrupted));
+        setContextUsed(followResult.tokens_evaluated ?? 0);
 
         pushMessage({role: 'assistant', content: followUp.getHistoryText()});
         uiText += followUp.getEmittedText();
@@ -856,6 +878,7 @@ export function useLlamaModel(): UseLlamaModel {
     stopGeneration,
     releaseModel,
     lastStats,
+    contextUsage: contextTotal > 0 ? {used: contextUsed, total: contextTotal} : null,
     processMemory,
     refreshProcessMemory,
     listModels,

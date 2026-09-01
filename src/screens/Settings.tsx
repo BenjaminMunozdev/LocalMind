@@ -1,0 +1,389 @@
+import React, {useCallback, useState} from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {DEFAULT_SETTINGS, type UseLlamaModel} from '../hooks/useLlamaModel';
+import {
+  clampTemperature,
+  CONTEXT_STEPS,
+  MAX_PROMPT_CHARS,
+  TEMPERATURE_MAX,
+} from '../lib/storage';
+import {color, fontFamily, hairline, metric, space, type} from '../theme';
+
+/** Casillas de la barra de temperatura del artboard. */
+const TEMP_CELLS = 18;
+const STEPS: readonly number[] = CONTEXT_STEPS;
+
+function bar(fraction: number, cells: number): [string, string] {
+  const filled = Math.max(0, Math.min(cells, Math.round(fraction * cells)));
+  return ['█'.repeat(filled), '█'.repeat(cells - filled)];
+}
+
+/** 4096 → «4k». La ventana siempre es múltiplo de 1024. */
+function tokensLabel(tokens: number): string {
+  return `${Math.round(tokens / 1024)}k`;
+}
+
+/* ─── Piezas ─── */
+
+function SectionLabel({children, first}: {children: string; first?: boolean}) {
+  return (
+    <Text style={[s.section, first ? s.sectionFirst : s.sectionNext]}>
+      {children}
+    </Text>
+  );
+}
+
+/* ─── Pantalla ─── */
+
+export default function Settings({
+  llm,
+  onClose,
+}: {
+  llm: UseLlamaModel;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const {settings, updateSettings} = llm;
+
+  // null = no se está editando el prompt; una cadena = borrador en curso.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [sliderWidth, setSliderWidth] = useState(0);
+
+  /* ── Temperatura ── */
+
+  const [tempOn, tempOff] = bar(settings.temperature / TEMPERATURE_MAX, TEMP_CELLS);
+
+  const onSliderLayout = useCallback((e: LayoutChangeEvent) => {
+    setSliderWidth(e.nativeEvent.layout.width);
+  }, []);
+
+  const onSliderPress = useCallback(
+    (e: GestureResponderEvent) => {
+      if (sliderWidth <= 0) {
+        return;
+      }
+      const fraction = e.nativeEvent.locationX / sliderWidth;
+      updateSettings({
+        temperature: clampTemperature(
+          fraction * TEMPERATURE_MAX,
+          settings.temperature,
+        ),
+      });
+    },
+    [sliderWidth, settings.temperature, updateSettings],
+  );
+
+  /* ── Ventana de contexto ── */
+
+  // Sin valor guardado la ventana es automática: la misma que elige el hook
+  // según la RAM. Se muestra la efectiva, no un hueco.
+  const autoTokens = llm.lowMemory ? STEPS[0] : STEPS[1];
+  const isAuto = settings.contextTokens === null;
+  const contextTokens = settings.contextTokens ?? autoTokens;
+  const stepIndex = Math.max(0, STEPS.indexOf(contextTokens));
+
+  const stepContext = useCallback(
+    (delta: number) => {
+      const next = Math.min(STEPS.length - 1, Math.max(0, stepIndex + delta));
+      if (STEPS[next] !== contextTokens || isAuto) {
+        updateSettings({contextTokens: STEPS[next]});
+      }
+    },
+    [stepIndex, contextTokens, isAuto, updateSettings],
+  );
+
+  /* ── System prompt ── */
+
+  const editing = draft !== null;
+  const promptText = draft ?? settings.systemPrompt;
+
+  const togglePrompt = useCallback(() => {
+    if (draft === null) {
+      setDraft(settings.systemPrompt);
+      return;
+    }
+    const next = draft.trim();
+    updateSettings({
+      systemPrompt: next.length > 0 ? next : DEFAULT_SETTINGS.systemPrompt,
+    });
+    setDraft(null);
+  }, [draft, settings.systemPrompt, updateSettings]);
+
+  const headerMeta = llm.modelName
+    ? `aplican a ${llm.modelName}`
+    : 'sin modelo cargado · se aplican al cargar uno';
+
+  return (
+    <View style={[s.root, {paddingTop: insets.top}]}>
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+
+      <View style={s.header}>
+        <View style={s.headerRow}>
+          <Text style={s.title}>ajustes</Text>
+          <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+            <Text style={s.actionText}>cerrar</Text>
+          </Pressable>
+        </View>
+        <Text style={s.headerMeta} numberOfLines={1}>
+          {headerMeta}
+        </Text>
+      </View>
+
+      <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
+        <SectionLabel first>GENERACIÓN</SectionLabel>
+
+        {/* ── Temperatura ── */}
+        <View style={s.tempBlock}>
+          <View style={s.controlRow}>
+            <Text style={s.controlLabel}>temperatura</Text>
+            <Text style={s.value} testID="temp-value">
+              {settings.temperature.toFixed(2)}
+            </Text>
+          </View>
+          <Pressable
+            testID="temp-slider"
+            onPress={onSliderPress}
+            onLayout={onSliderLayout}
+            hitSlop={metric.settings.sliderHitSlop}
+            style={s.slider}>
+            <Text style={s.sliderText}>
+              <Text style={s.sliderOn}>{tempOn}</Text>
+              <Text style={s.sliderOff}>{tempOff}</Text>
+            </Text>
+          </Pressable>
+          <View style={s.rangeRow}>
+            <Text style={s.meta}>0.0 determinista</Text>
+            <Text style={s.meta}>2.0 caótico</Text>
+          </View>
+        </View>
+
+        {/* ── Ventana de contexto ── */}
+        <View style={s.ctxBlock}>
+          <View style={s.controlRowCenter}>
+            <Text style={s.controlLabel}>ventana de contexto</Text>
+            <View style={s.stepper}>
+              <Pressable
+                testID="ctx-down"
+                onPress={() => stepContext(-1)}
+                hitSlop={space.rhythm * 3}>
+                <Text style={s.step}>−</Text>
+              </Pressable>
+              <Text style={s.stepValue} testID="ctx-value">
+                {tokensLabel(contextTokens)}
+              </Text>
+              <Pressable
+                testID="ctx-up"
+                onPress={() => stepContext(1)}
+                hitSlop={space.rhythm * 3}>
+                <Text style={s.step}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={s.ctxNote}>
+            {contextTokens} tokens
+            {isAuto ? ' · automático según la RAM' : ''} · se aplica al cargar
+            el modelo
+          </Text>
+        </View>
+
+        {/* ── System prompt ── */}
+        <SectionLabel>SYSTEM PROMPT</SectionLabel>
+        <View style={s.promptBlock}>
+          {editing ? (
+            <TextInput
+              testID="prompt-input"
+              style={[s.quote, s.quoteEditing]}
+              value={promptText}
+              onChangeText={setDraft}
+              maxLength={MAX_PROMPT_CHARS}
+              multiline
+              autoFocus
+              selectionColor={color.accent}
+              textAlignVertical="top"
+            />
+          ) : (
+            <Text style={s.quote}>{promptText}</Text>
+          )}
+          <View style={s.promptMeta}>
+            <Text style={s.meta}>
+              {promptText.length} / {MAX_PROMPT_CHARS} car.
+            </Text>
+            <Pressable
+              testID="prompt-edit"
+              onPress={togglePrompt}
+              hitSlop={space.rhythm * 3}
+              style={s.action}>
+              <Text style={s.actionText}>{editing ? 'listo' : 'editar'}</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Text style={[s.note, {paddingBottom: insets.bottom + space.blockLoose}]}>
+          La inferencia ocurre en el dispositivo. Solo las búsquedas web que
+          pida el modelo salen a la red. La conversación se guarda en disco
+          local, sin cifrar.
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+/* ─── Estilos ─── */
+
+const s = StyleSheet.create({
+  root: {flex: 1, backgroundColor: color.bg.base},
+  fill: {flex: 1},
+
+  header: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.header.top,
+    paddingBottom: metric.header.bottomLoose,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.strong,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    minHeight: space.touch,
+  },
+  title: {...type.lead, color: color.fg.hi},
+  action: {justifyContent: 'center', minHeight: space.touch},
+  actionText: {...type.meta, color: color.fg.dim},
+  headerMeta: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.header.metaTop,
+  },
+
+  section: {
+    ...type.nano,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingBottom: metric.settings.sectionGap,
+  },
+  sectionFirst: {paddingTop: metric.settings.sectionTop},
+  sectionNext: {paddingTop: metric.settings.sectionTopLoose},
+
+  controlRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  controlRowCenter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  controlLabel: {...type.body, color: color.fg.hi},
+  meta: {...type.meta, color: color.fg.mute},
+
+  tempBlock: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.tempTop,
+    paddingBottom: metric.settings.tempBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  // Valor editable: el acento sí manda aquí.
+  value: {
+    ...type.body,
+    fontFamily: fontFamily.semibold,
+    color: color.accent,
+  },
+  slider: {
+    marginTop: metric.settings.sliderTop,
+    paddingVertical: metric.settings.sliderPadY,
+  },
+  sliderText: {
+    ...type.body,
+    lineHeight: metric.settings.sliderLineHeight,
+    letterSpacing: metric.settings.sliderTracking,
+  },
+  sliderOn: {color: color.accent},
+  sliderOff: {color: color.rule.strong},
+  rangeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: metric.settings.rangeTop,
+  },
+
+  ctxBlock: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.ctxTop,
+    paddingBottom: metric.settings.ctxBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: metric.settings.stepGap,
+  },
+  step: {
+    // El artboard pide 17px con peso normal: la escala solo tiene 17 en
+    // `lead`, que es 600. Se toman sus métricas con la familia regular.
+    ...type.lead,
+    fontFamily: fontFamily.regular,
+    color: color.fg.dim,
+    width: metric.settings.stepWidth,
+    textAlign: 'center',
+  },
+  stepValue: {
+    ...type.body,
+    fontFamily: fontFamily.semibold,
+    color: color.fg.hi,
+    minWidth: metric.settings.valueWidth,
+    textAlign: 'right',
+  },
+  ctxNote: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.settings.ctxNoteTop,
+  },
+
+  promptBlock: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.promptTop,
+    paddingBottom: metric.settings.promptBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  quote: {
+    ...type.ui,
+    color: color.fg.base,
+    borderLeftWidth: hairline,
+    borderLeftColor: color.rule.strong,
+    paddingLeft: space.quote,
+    // El TextInput trae relleno propio en Android; se anula para que la cita
+    // caiga sobre el mismo trazo esté o no en edición.
+    paddingVertical: 0,
+    paddingRight: 0,
+  },
+  quoteEditing: {borderLeftColor: color.accent},
+  promptMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginTop: metric.settings.promptMetaTop,
+  },
+
+  note: {
+    ...type.meta,
+    lineHeight: metric.settings.noteLineHeight,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.noteTop,
+  },
+});

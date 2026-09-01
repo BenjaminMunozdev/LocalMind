@@ -18,11 +18,18 @@ jest.mock(
   () => require('react-native-safe-area-context/jest/mock').default,
 );
 
-jest.mock('react-native-document-picker', () => ({
+jest.mock('@react-native-documents/picker', () => ({
   __esModule: true,
-  default: {pickSingle: jest.fn(), pick: jest.fn()},
-  pickSingle: jest.fn(),
-  isCancel: jest.fn(() => false),
+  pick: jest.fn(),
+  isErrorWithCode: jest.fn(
+    (e) => e != null && typeof e === 'object' && 'code' in e,
+  ),
+  errorCodes: {
+    OPERATION_CANCELED: 'OPERATION_CANCELED',
+    IN_PROGRESS: 'ASYNC_OP_IN_PROGRESS',
+    UNABLE_TO_OPEN_FILE_TYPE: 'UNABLE_TO_OPEN_FILE_TYPE',
+    NULL_PRESENTER: 'NULL_PRESENTER',
+  },
   types: {allFiles: '*/*'},
 }));
 

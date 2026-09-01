@@ -12,6 +12,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
+import {readGgufInfo} from '../lib/ggufInfo';
 import {
   clearModelRef,
   loadChatState,
@@ -41,6 +42,10 @@ export interface InstalledModel {
   sizeBytes: number;
   /** Si este modelo es el que está mapeado ahora mismo en memoria. */
   isLoaded: boolean;
+  /** Ventana de contexto que declara el .gguf, si se pudo leer. */
+  contextLength?: number;
+  /** Cuantización del .gguf, si se pudo leer. */
+  quantization?: string;
 }
 
 /** Métricas de la última completion. Nunca son medias de sesión. */
@@ -683,6 +688,10 @@ export function useLlamaModel(): UseLlamaModel {
         } catch {
           // Sin tamaño fiable.
         }
+        // Metadatos del archivo, no estado de la app: se leen de la cabecera
+        // del .gguf sin cargarlo en memoria.
+        const info = await readGgufInfo(path);
+
         models.push({
           name: displayNameFromFileName(fileName),
           fileName,
@@ -690,6 +699,8 @@ export function useLlamaModel(): UseLlamaModel {
           sizeBytes,
           // Estado vivo, leído en el momento de la llamada.
           isLoaded: currentModelPathRef.current === path,
+          contextLength: info.contextLength,
+          quantization: info.quantization,
         });
       }
       return models;

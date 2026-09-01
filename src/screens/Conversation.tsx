@@ -11,7 +11,7 @@ import {
   Pressable,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useLlamaModel, type ModelStatus} from '../hooks/useLlamaModel';
+import type {ModelStatus, UseLlamaModel} from '../hooks/useLlamaModel';
 import type {StoredBlock} from '../lib/storage';
 import {splitSegments} from '../lib/segments';
 import CodeBlock from '../components/CodeBlock';
@@ -141,8 +141,13 @@ function getPlaceholder(status: ModelStatus): string {
 
 /* ─── Pantalla ─── */
 
-export default function Conversation() {
-  const llm = useLlamaModel();
+export default function Conversation({
+  llm,
+  onOpenModels,
+}: {
+  llm: UseLlamaModel;
+  onOpenModels: () => void;
+}) {
   const insets = useSafeAreaInsets();
 
   // Transcript restaurado por el hook con una lectura sincrona de MMKV.
@@ -330,7 +335,7 @@ export default function Conversation() {
           <View style={s.headerRow}>
             <Text style={s.title}>conversación</Text>
             <Pressable
-              onPress={() => llm.pickAndLoadModel()}
+              onPress={onOpenModels}
               hitSlop={r * 3}
               style={s.headerAction}>
               <Text style={s.action}>modelos</Text>
@@ -415,7 +420,9 @@ export default function Conversation() {
 
         {/* ── Pie ── */}
         <View style={s.footer}>
-          <View style={s.footerRow}>
+          <Pressable
+            onPress={onOpenModels}
+            style={({pressed}) => [s.footerRow, pressed && s.pressedRow]}>
             <Text style={s.footerText} numberOfLines={1}>
               modelo · <Text style={s.footerStrong}>
                 {llm.modelName ?? 'ninguno'}
@@ -427,7 +434,7 @@ export default function Conversation() {
                 {formatTokens(llm.contextUsage.total)}
               </Text>
             )}
-          </View>
+          </Pressable>
           <View
             style={[
               s.inputRow,
@@ -545,6 +552,7 @@ const s = StyleSheet.create({
     borderBottomColor: color.rule.hair,
   },
   pressed: {backgroundColor: color.bg.press},
+  pressedRow: {backgroundColor: color.bg.press},
   starterText: {...type.body, color: color.fg.base, flex: 1},
   caretMark: {...type.body, color: color.accent},
 

@@ -210,6 +210,21 @@ export const metric = {
     inputTop: 15,
     inputGap: 11,
     inputBottom: 26,
+    /**
+     * Tope al que deja de crecer la entrada de varias líneas: cinco líneas de
+     * cuerpo. El artboard dibuja la entrada de una sola línea y no fija este
+     * valor; sale de 5 × el interlineado de `type.body`.
+     */
+    inputMaxHeight: 120,
+  },
+  stream: {
+    /**
+     * Holgura para dar por bueno que la vista sigue pegada al fondo. El
+     * artboard no dibuja el desplazamiento, así que este valor no sale de la
+     * hoja: es la mitad de un turno, lo justo para que un rebote no suelte el
+     * seguimiento.
+     */
+    bottomSlack: 12,
   },
   empty: {
     bottom: 30,

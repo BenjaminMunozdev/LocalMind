@@ -7,18 +7,23 @@ import {
   ScrollView,
   StyleSheet,
   StatusBar,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
 } from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ModelStatus, UseLlamaModel} from '../hooks/useLlamaModel';
 import type {StoredBlock} from '../lib/storage';
 import {splitSegments} from '../lib/segments';
 import CodeBlock from '../components/CodeBlock';
+import CopyAction from '../components/CopyAction';
 import {color, hairline, metric, space, type} from '../theme';
 
 const r = space.rhythm;
+
+/** Margen para que el desplazamiento cierre antes de medir el fondo. */
+const SETTLE_MS = 60;
 
 /* ─── Block types ─── */
 
@@ -60,7 +65,15 @@ function ModelBlock({text, cursor}: {text: string; cursor?: boolean}) {
 
   return (
     <View style={s.turn}>
-      <Label>MODELO</Label>
+      {/* Mientras genera no hay nada cerrado que copiar. */}
+      {cursor ? (
+        <Label>MODELO</Label>
+      ) : (
+        <View style={s.blockHead}>
+          <Label>MODELO</Label>
+          <CopyAction text={text} testID="copy-answer" />
+        </View>
+      )}
       {segments.map((segment, i) =>
         segment.kind === 'code' ? (
           <CodeBlock key={i} lang={segment.lang} code={segment.code} />
@@ -203,6 +216,22 @@ export default function Conversation({
   const startedAtRef = useRef(0);
   const [streamReasoning, setStreamReasoning] = useState('');
 
+  // Con el teclado fuera, la barra de gestos queda debajo de él: reservarle
+  // sitio otra vez dejaba un hueco muerto entre la entrada y las teclas.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () =>
+      setKeyboardUp(true),
+    );
+    const hidden = Keyboard.addListener('keyboardDidHide', () =>
+      setKeyboardUp(false),
+    );
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
   const scrollRef = useRef<ScrollView | null>(null);
   const idRef = useRef(llm.initialBlocks.length);
   const prevStatusRef = useRef<ModelStatus>('idle');
@@ -214,16 +243,53 @@ export default function Conversation({
     return `${prefix}-${idRef.current}`;
   }
 
+  /* ─── Desplazamiento ─── */
+
+  // El seguimiento se suelta al subir y no vuelve hasta que el usuario baja.
+  // Pegarse al fondo en cada token hacía imposible releer lo anterior sin
+  // esperar a que la respuesta terminara.
+  const atBottomRef = useRef(true);
+  const [pinned, setPinned] = useState(true);
+  const [pending, setPending] = useState(false);
+
   const scrollToEnd = useCallback(() => {
     setTimeout(() => {
+      // Se vuelve a mirar aquí: el usuario puede haber subido en estos 60 ms.
+      if (!atBottomRef.current) {
+        return;
+      }
       scrollRef.current?.scrollToEnd({animated: true});
-    }, 60);
+    }, SETTLE_MS);
   }, []);
 
-  /* ─── Auto-scroll ─── */
+  const jumpToEnd = useCallback(() => {
+    atBottomRef.current = true;
+    setPinned(true);
+    setPending(false);
+    scrollRef.current?.scrollToEnd({animated: true});
+  }, []);
+
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const {contentOffset, contentSize, layoutMeasurement} = e.nativeEvent;
+      const slack =
+        contentSize.height - layoutMeasurement.height - contentOffset.y;
+      const bottom = slack <= metric.stream.bottomSlack;
+      atBottomRef.current = bottom;
+      setPinned(bottom);
+      if (bottom) {
+        setPending(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    scrollToEnd();
+    if (atBottomRef.current) {
+      scrollToEnd();
+    } else {
+      setPending(true);
+    }
   }, [blocks, streamText, llm.status, scrollToEnd]);
 
   /* ─── Persistencia ─── */
@@ -325,6 +391,9 @@ export default function Conversation({
             setStreamText('');
             setStreamReasoning('');
             seenDropRef.current = 0;
+            atBottomRef.current = true;
+            setPinned(true);
+            setPending(false);
           },
         },
       ],
@@ -445,9 +514,15 @@ export default function Conversation({
     <View style={[s.root, {paddingTop: insets.top}]}>
       <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
 
-      <KeyboardAvoidingView
-        style={s.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/*
+        También en Android hace falta `padding`. Con targetSdk 36 el sistema
+        impone edge-to-edge, la ventana ya no se redimensiona sola y
+        `adjustResize` del manifiesto deja de tapar el hueco: el teclado se
+        comía la fila de entrada. React Native informa del alto del teclado ya
+        descontadas las barras del sistema, que es justo lo que este padding
+        necesita.
+      */}
+      <KeyboardAvoidingView style={s.fill} behavior="padding">
         {/* ── Cabecera ── */}
         <View style={s.header}>
           <View style={s.headerRow}>
@@ -476,7 +551,13 @@ export default function Conversation({
 
         {/* ── Cuerpo ── */}
         {showEmptyState ? (
-          <View style={s.empty}>
+          // Con el teclado abierto no cabe entero: desplaza en vez de
+          // derramarse por encima de la cabecera.
+          <ScrollView
+            style={s.fill}
+            contentContainerStyle={s.empty}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
             <Text style={s.display}>sin mensajes</Text>
             <Text style={s.emptyLead}>
               {llm.modelName
@@ -498,13 +579,15 @@ export default function Conversation({
                 </Pressable>
               ))}
             </View>
-          </View>
+          </ScrollView>
         ) : (
           <ScrollView
             ref={scrollRef}
             style={s.fill}
             contentContainerStyle={s.stream}
             keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            scrollEventThrottle={SETTLE_MS}
             showsVerticalScrollIndicator={false}>
             {blocks.map(b => (
               <RenderBlock key={b.id} block={b} />
@@ -514,6 +597,17 @@ export default function Conversation({
             )}
             {isStreaming && <ModelBlock text={streamText} cursor />}
           </ScrollView>
+        )}
+
+        {/* ── Contenido nuevo mientras se lee más arriba ── */}
+        {!pinned && pending && (
+          <Pressable
+            testID="jump-to-end"
+            onPress={jumpToEnd}
+            style={({pressed}) => [s.pendingRow, pressed && s.pressedRow]}>
+            <Text style={s.pendingText}>hay contenido nuevo abajo</Text>
+            <Text style={s.action}>bajar</Text>
+          </Pressable>
         )}
 
         {/* ── Estado de generación ── */}
@@ -573,21 +667,28 @@ export default function Conversation({
           <View
             style={[
               s.inputRow,
-              {paddingBottom: insets.bottom + metric.footer.inputBottom},
+              {
+                paddingBottom:
+                  (keyboardUp ? 0 : insets.bottom) + metric.footer.inputBottom,
+              },
             ]}>
             <Text style={s.caretMark}>›</Text>
+            {/*
+              Crece hacia arriba hasta cinco líneas y a partir de ahí
+              desplaza. Con varias líneas el retorno es un salto de línea, así
+              que enviar pasa a ser solo ENVIAR.
+            */}
             <TextInput
               value={input}
               onChangeText={setInput}
-              onSubmitEditing={handleSend}
               placeholder={getPlaceholder(llm.status)}
               placeholderTextColor={color.fg.mute}
               style={s.input}
-              returnKeyType="send"
-              blurOnSubmit={false}
+              multiline
               editable={!llm.isInputBlocked}
             />
             <Pressable
+              testID="send"
               onPress={handleSend}
               disabled={!canSend}
               hitSlop={r * 2}
@@ -662,12 +763,18 @@ const s = StyleSheet.create({
     minHeight: space.touch,
   },
   headerActions: {flexDirection: 'row', gap: metric.status.gap},
+  blockHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingRight: space.gutter,
+  },
   reasoningHint: {...type.meta, color: color.fg.ghost},
   reasoningText: {...type.ui, color: color.fg.mute},
 
   /* Estado vacío */
   empty: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'flex-end',
     paddingHorizontal: space.gutter,
     paddingBottom: metric.empty.bottom,
@@ -702,6 +809,19 @@ const s = StyleSheet.create({
   pressedRow: {backgroundColor: color.bg.press},
   starterText: {...type.body, color: color.fg.base, flex: 1},
   caretMark: {...type.body, color: color.accent},
+
+  /* Aviso de contenido nuevo: misma fila que la de modelo del pie. */
+  pendingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: space.gutter,
+    paddingVertical: metric.footer.rowY,
+    minHeight: space.touch,
+    borderTopWidth: hairline,
+    borderTopColor: color.rule.hair,
+  },
+  pendingText: {...type.meta, color: color.fg.mute},
 
   /* Estado de generación */
   statusRow: {
@@ -740,6 +860,7 @@ const s = StyleSheet.create({
     ...type.body,
     color: color.fg.base,
     flex: 1,
+    maxHeight: metric.footer.inputMaxHeight,
     padding: 0,
     margin: 0,
   },

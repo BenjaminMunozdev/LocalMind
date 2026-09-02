@@ -1,5 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import CopyAction from './CopyAction';
 import {color, hairline, metric, space, type} from '../theme';
 
 /**
@@ -16,11 +17,11 @@ export default function CodeBlock({lang, code}: {lang: string; code: string}) {
 
   return (
     <View style={s.block}>
-      {lang ? (
-        <View style={s.head}>
-          <Text style={s.headText}>{lang.toUpperCase()}</Text>
-        </View>
-      ) : null}
+      {/* La cabecera existe siempre: sin lenguaje sigue sosteniendo copiar. */}
+      <View style={s.head}>
+        <Text style={s.headText}>{lang ? lang.toUpperCase() : ''}</Text>
+        <CopyAction text={code} testID="copy-code" />
+      </View>
       <View>
         {lines.map((line, i) => (
           <View key={i} style={s.line}>
@@ -46,6 +47,9 @@ const s = StyleSheet.create({
     paddingBottom: metric.code.padBottom,
   },
   head: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
     paddingHorizontal: space.gutter,
     marginBottom: metric.code.headGap,
   },

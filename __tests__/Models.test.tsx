@@ -6,7 +6,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 import Models from '../src/screens/Models';
 import {
   DEFAULT_SETTINGS,
@@ -75,6 +75,10 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     loadModelByPath: jest.fn(async () => {}),
     settings: DEFAULT_SETTINGS,
     updateSettings: jest.fn(),
+    usingJinja: true,
+    droppedTurns: 0,
+    clearConversation: jest.fn(),
+    hasConversation: jest.fn(() => false),
     initialBlocks: [],
     persistChat: jest.fn(),
     isInputBlocked: false,
@@ -172,6 +176,57 @@ describe('Modelos', () => {
 
     expect(llm.loadModelByPath).not.toHaveBeenCalled();
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('pregunta qué hacer con la conversación antes de cambiar de modelo', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm({hasConversation: jest.fn(() => true)});
+    const tree = await mount(llm);
+
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+
+    // No carga nada hasta que el usuario decide.
+    expect(llm.loadModelByPath).not.toHaveBeenCalled();
+    const [, , buttons] = spy.mock.calls[0] as any;
+    expect(buttons.map((b: any) => b.text)).toEqual([
+      'cancelar',
+      'descartar',
+      'conservar',
+    ]);
+
+    // Descartar limpia antes de cargar; conservar no.
+    await ReactTestRenderer.act(async () => {
+      buttons[1].onPress();
+    });
+    expect(llm.clearConversation).toHaveBeenCalled();
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(
+      CATALOG[1].path,
+      CATALOG[1].name,
+    );
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('sin conversación que perder, cambia de modelo sin preguntar', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm({hasConversation: jest.fn(() => false)});
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root
+        .findByProps({testID: `model-${CATALOG[1].fileName}`})
+        .props.onPress();
+    });
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(llm.loadModelByPath).toHaveBeenCalled();
+
+    spy.mockRestore();
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

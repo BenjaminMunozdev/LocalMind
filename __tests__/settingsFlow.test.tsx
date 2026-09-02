@@ -22,6 +22,10 @@ interface CompletionCall {
 }
 
 const mockCompletionCalls: CompletionCall[] = [];
+/** Params completos de cada llamada, para lo que no cabe en CompletionCall. */
+const mockParams: any[] = [];
+/** Campos del resultado que cada test quiera moldear. */
+let mockResult: Record<string, unknown> = {};
 
 const mockContext = {
   gpu: false,
@@ -37,10 +41,12 @@ const mockContext = {
         }),
       ),
     );
+    mockParams.push(params);
     onToken({token: 'ok'});
     return {
       text: 'ok',
       interrupted: false,
+      ...mockResult,
       tokens_predicted: 1,
       tokens_evaluated: 5,
       timings: {
@@ -65,6 +71,8 @@ jest.mock('llama.rn', () => ({
 
 import {initLlama} from 'llama.rn';
 import {
+  AUTO_CTX,
+  AUTO_CTX_LOW,
   DEFAULT_SETTINGS,
   useLlamaModel,
   type UseLlamaModel,
@@ -112,6 +120,8 @@ const initParams = () =>
 beforeEach(() => {
   resetAll();
   mockCompletionCalls.length = 0;
+  mockParams.length = 0;
+  mockResult = {};
   jest.clearAllMocks();
   (pick as jest.Mock).mockResolvedValue([
     {uri: 'content://downloads/1', name: 'modelo.gguf', size: 1024},
@@ -196,6 +206,73 @@ describe('system prompt', () => {
   });
 });
 
+describe('generación sin tope', () => {
+  it('n_predict va en -1: hasta fin de secuencia o hasta agotar la ventana', async () => {
+    const tree = await mountAndLoadModel();
+    await send('hola');
+
+    expect(mockParams[0].n_predict).toBe(-1);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('reporta la ventana agotada como motivo del corte', async () => {
+    mockResult = {context_full: true, stopped_eos: false};
+    const tree = await mountAndLoadModel();
+    await send('hola');
+
+    expect(llm.lastStats?.stopReason).toBe('contextFull');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un final normal no se anuncia como corte', async () => {
+    mockResult = {stopped_eos: true};
+    const tree = await mountAndLoadModel();
+    await send('hola');
+
+    expect(llm.lastStats?.stopReason).toBe('eos');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('conversación', () => {
+  it('clearConversation deja solo el system prompt y vacía el almacén', async () => {
+    const tree = await mountAndLoadModel();
+    await send('uno');
+    expect(llm.hasConversation()).toBe(true);
+
+    await ReactTestRenderer.act(async () => {
+      llm.clearConversation();
+    });
+    expect(llm.hasConversation()).toBe(false);
+
+    // El turno siguiente arranca limpio, pero con instrucciones.
+    await send('dos');
+    expect(mockParams[1].messages).toEqual([
+      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'user', content: 'dos'},
+    ]);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('avisa cuando la ventana deslizante empieza a descartar turnos', async () => {
+    const tree = await mountAndLoadModel();
+
+    // El mock de RAM da memoria baja: la ventana son 2 pares de mensajes.
+    expect(llm.droppedTurns).toBe(0);
+    await send('uno');
+    await send('dos');
+    await send('tres');
+
+    expect(llm.droppedTurns).toBeGreaterThan(0);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
 describe('temperatura', () => {
   it('viaja en la completion, no se queda en la pantalla', async () => {
     const tree = await mountAndLoadModel();
@@ -232,7 +309,7 @@ describe('ventana de contexto', () => {
     const tree = await mountAndLoadModel();
 
     expect(llm.lowMemory).toBe(true);
-    expect(initParams()[0].n_ctx).toBe(2048);
+    expect(initParams()[0].n_ctx).toBe(AUTO_CTX_LOW);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -251,13 +328,13 @@ describe('ventana de contexto', () => {
 
   it('el cambio entra en la siguiente carga, no en la que ya está', async () => {
     const tree = await mountAndLoadModel();
-    expect(initParams()[0].n_ctx).toBe(2048);
+    expect(initParams()[0].n_ctx).toBe(AUTO_CTX_LOW);
 
     await ReactTestRenderer.act(async () => {
       llm.updateSettings({contextTokens: 8192});
     });
     // El contexto vivo sigue siendo el de la carga anterior.
-    expect(llm.contextUsage?.total).toBe(2048);
+    expect(llm.contextUsage?.total).toBe(AUTO_CTX_LOW);
 
     await ReactTestRenderer.act(async () => {
       await llm.pickAndLoadModel();
@@ -268,7 +345,7 @@ describe('ventana de contexto', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('en un equipo con RAM de sobra el automático sube a 4096', async () => {
+  it('en un equipo con RAM de sobra el automático sube a 8192', async () => {
     (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(
       16 * 1024 * 1024 * 1024,
     );
@@ -276,7 +353,7 @@ describe('ventana de contexto', () => {
     const tree = await mountAndLoadModel();
 
     expect(llm.lowMemory).toBe(false);
-    expect(initParams()[0].n_ctx).toBe(4096);
+    expect(initParams()[0].n_ctx).toBe(AUTO_CTX);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

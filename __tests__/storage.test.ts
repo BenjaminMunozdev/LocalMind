@@ -201,7 +201,7 @@ describe('storage · migración', () => {
   });
 });
 
-describe('storage · migración 1 → 2', () => {
+describe('storage · migración desde la versión 1', () => {
   it('conserva chat y modelo, y siembra los ajustes por defecto', () => {
     const store = rawStore();
     store.set('schemaVersion', 1);
@@ -218,6 +218,7 @@ describe('storage · migración 1 → 2', () => {
       temperature: 0.7,
       contextTokens: null,
       systemPrompt: 'por defecto',
+      enableThinking: false,
     };
 
     expect(s.loadModelRef()).toEqual({
@@ -227,7 +228,7 @@ describe('storage · migración 1 → 2', () => {
     });
     expect(s.loadChatState()!.blocks).toHaveLength(1);
     expect(s.loadSettings(defaults)).toEqual(defaults);
-    expect(rawStore().getNumber('schemaVersion')).toBe(2);
+    expect(rawStore().getNumber('schemaVersion')).toBe(s.SCHEMA_VERSION);
   });
 });
 
@@ -236,6 +237,7 @@ describe('storage · ajustes', () => {
     temperature: 0.7,
     contextTokens: null,
     systemPrompt: 'por defecto',
+    enableThinking: false,
   };
 
   it('sin nada guardado devuelve los valores del llamante', () => {
@@ -247,12 +249,14 @@ describe('storage · ajustes', () => {
       temperature: 1.2,
       contextTokens: 8192,
       systemPrompt: 'seco y en español',
+      enableThinking: true,
     });
 
     expect(bootApp().loadSettings(defaults)).toEqual({
       temperature: 1.2,
       contextTokens: 8192,
       systemPrompt: 'seco y en español',
+      enableThinking: true,
     });
   });
 

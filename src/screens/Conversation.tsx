@@ -1,5 +1,6 @@
 import React, {useState, useRef, useEffect, useCallback} from 'react';
 import {
+  Alert,
   View,
   Text,
   TextInput,
@@ -24,6 +25,7 @@ const r = space.rhythm;
 type Block =
   | {id: string; kind: 'user'; text: string}
   | {id: string; kind: 'text'; text: string}
+  | {id: string; kind: 'reasoning'; text: string}
   | {id: string; kind: 'system'; text: string; level: 'info' | 'error' | 'success'};
 
 /** Arranques sugeridos del estado vacío. */
@@ -89,6 +91,34 @@ function Caret() {
 }
 
 /**
+ * Razonamiento del modelo, colapsado.
+ *
+ * Va aparte de la respuesta porque no es la respuesta: es borrador. Se pliega
+ * por defecto y no gasta acento, que está reservado al estado vivo. El
+ * contador da la medida de lo que se está ocultando.
+ */
+function ReasoningBlock({text, live}: {text: string; live?: boolean}) {
+  const [open, setOpen] = useState(false);
+  const lines = text.trim().split('\n').length;
+
+  return (
+    <View style={s.turn}>
+      <Pressable
+        testID="reasoning-toggle"
+        onPress={() => setOpen(v => !v)}
+        hitSlop={r * 3}
+        style={s.reasoningHead}>
+        <Label>{live ? 'RAZONANDO' : 'RAZONAMIENTO'}</Label>
+        <Text style={s.reasoningHint}>
+          {open ? 'ocultar' : `${lines} líneas`}
+        </Text>
+      </Pressable>
+      {open ? <Text style={[s.reasoningText, s.gutter]}>{text}</Text> : null}
+    </View>
+  );
+}
+
+/**
  * Aviso del sistema: modelo cargado, error de carga o de generación.
  *
  * El handoff no define bloque de sistema, así que reutiliza la etiqueta de
@@ -111,6 +141,8 @@ function RenderBlock({block}: {block: Block}) {
       return <UserBlock text={block.text} />;
     case 'text':
       return <ModelBlock text={block.text} />;
+    case 'reasoning':
+      return <ReasoningBlock text={block.text} />;
     case 'system':
       return <SystemBlock text={block.text} level={block.level} />;
     default:
@@ -165,7 +197,11 @@ export default function Conversation({
   // Cronómetro del turno: el diseño muestra tok/s y segundos mientras genera,
   // y esos datos solo llegan del hook cuando la completion ya terminó.
   const [elapsed, setElapsed] = useState(0);
+  // El cronómetro arranca en el PRIMER TOKEN, no al pulsar enviar: el prefill
+  // del prompt son varios segundos sin generar nada, y meterlos en la división
+  // daba 0 tok/s durante toda la respuesta.
   const startedAtRef = useRef(0);
+  const [streamReasoning, setStreamReasoning] = useState('');
 
   const scrollRef = useRef<ScrollView | null>(null);
   const idRef = useRef(llm.initialBlocks.length);
@@ -209,6 +245,9 @@ export default function Conversation({
       return;
     }
     const iv = setInterval(() => {
+      if (startedAtRef.current === 0) {
+        return; // Aún evaluando el prompt: no hay generación que medir.
+      }
       setElapsed((Date.now() - startedAtRef.current) / 1000);
     }, 100);
     return () => clearInterval(iv);
@@ -242,6 +281,56 @@ export default function Conversation({
     }
   }, [llm.status, llm.error, llm.modelName, llm.gpuEnabled]);
 
+  /* ─── Aviso de recorte de historial ─── */
+
+  const seenDropRef = useRef(0);
+  useEffect(() => {
+    if (llm.droppedTurns <= seenDropRef.current) {
+      return;
+    }
+    const dropped = llm.droppedTurns - seenDropRef.current;
+    seenDropRef.current = llm.droppedTurns;
+    // Perder turnos en silencio es lo que hacía que el modelo olvidara el
+    // código que acababa de escribir. Queda dicho en el transcript.
+    setBlocks(p => [
+      ...p,
+      {
+        id: nextId('sys'),
+        kind: 'system',
+        text: `historial recortado · ${dropped} ${
+          dropped === 1 ? 'mensaje antiguo salió' : 'mensajes antiguos salieron'
+        } del contexto`,
+        level: 'info',
+      },
+    ]);
+  }, [llm.droppedTurns]);
+
+  /* ─── Nueva conversación ─── */
+
+  const startNew = useCallback(() => {
+    if (blocks.length === 0 && !llm.hasConversation()) {
+      return;
+    }
+    Alert.alert(
+      'nueva conversación',
+      'Se borra el transcript y el contexto del modelo. El modelo cargado se queda.',
+      [
+        {text: 'cancelar', style: 'cancel'},
+        {
+          text: 'borrar',
+          style: 'destructive',
+          onPress: () => {
+            llm.clearConversation();
+            setBlocks([]);
+            setStreamText('');
+            setStreamReasoning('');
+            seenDropRef.current = 0;
+          },
+        },
+      ],
+    );
+  }, [blocks.length, llm]);
+
   /* ─── Send message ─── */
 
   const send = useCallback(
@@ -265,30 +354,55 @@ export default function Conversation({
       setInput('');
       setBlocks(prev => [...prev, {id: nextId('u'), kind: 'user', text}]);
       setStreamText('');
+      setStreamReasoning('');
       setTokenCount(0);
       setElapsed(0);
-      startedAtRef.current = Date.now();
+      startedAtRef.current = 0;
       setIsStreaming(true);
 
+      let reasoning = '';
       llm
-        .sendMessage(text, token => {
-          setStreamText(prev => prev + token);
-          setTokenCount(prev => prev + 1);
-        })
+        .sendMessage(
+          text,
+          token => {
+            if (startedAtRef.current === 0) {
+              startedAtRef.current = Date.now();
+            }
+            setStreamText(prev => prev + token);
+            setTokenCount(prev => prev + 1);
+          },
+          undefined,
+          accumulated => {
+            // Llega acumulado, no en deltas: se sustituye, no se concatena.
+            reasoning = accumulated;
+            setStreamReasoning(accumulated);
+          },
+        )
         .then(fullText => {
           setIsStreaming(false);
           setStreamText('');
+          setStreamReasoning('');
           setTokenCount(0);
-          if (fullText) {
-            setBlocks(prev => [
-              ...prev,
-              {id: nextId('t'), kind: 'text', text: fullText},
-            ]);
-          }
+          setBlocks(prev => [
+            ...prev,
+            ...(reasoning
+              ? [
+                  {
+                    id: nextId('r'),
+                    kind: 'reasoning' as const,
+                    text: reasoning,
+                  },
+                ]
+              : []),
+            ...(fullText
+              ? [{id: nextId('t'), kind: 'text' as const, text: fullText}]
+              : []),
+          ]);
         })
         .catch(err => {
           setIsStreaming(false);
           setStreamText('');
+          setStreamReasoning('');
           setTokenCount(0);
           setBlocks(prev => [
             ...prev,
@@ -313,8 +427,10 @@ export default function Conversation({
     blocks.length === 0 && !isStreaming && llm.status !== 'loading';
   const canSend = llm.status === 'ready' && input.trim().length > 0;
 
-  const liveRate =
-    elapsed > 0 ? Math.round(tokenCount / elapsed) : 0;
+  // Por debajo de 10 tok/s el entero miente: 2,4 no es 2. Un decimal ahí,
+  // entero por encima, que es como se lee el dato final.
+  const rate = elapsed > 0 ? tokenCount / elapsed : 0;
+  const liveRate = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1);
   const stats = llm.lastStats;
 
   const headerMeta = [
@@ -336,13 +452,22 @@ export default function Conversation({
         <View style={s.header}>
           <View style={s.headerRow}>
             <Text style={s.title}>conversación</Text>
-            <Pressable
-              testID="open-settings"
-              onPress={onOpenSettings}
-              hitSlop={r * 3}
-              style={s.headerAction}>
-              <Text style={s.action}>ajustes</Text>
-            </Pressable>
+            <View style={s.headerActions}>
+              <Pressable
+                testID="new-conversation"
+                onPress={startNew}
+                hitSlop={r * 3}
+                style={s.headerAction}>
+                <Text style={s.action}>nueva</Text>
+              </Pressable>
+              <Pressable
+                testID="open-settings"
+                onPress={onOpenSettings}
+                hitSlop={r * 3}
+                style={s.headerAction}>
+                <Text style={s.action}>ajustes</Text>
+              </Pressable>
+            </View>
           </View>
           <Text style={s.headerMeta} numberOfLines={1}>
             {headerMeta}
@@ -384,6 +509,9 @@ export default function Conversation({
             {blocks.map(b => (
               <RenderBlock key={b.id} block={b} />
             ))}
+            {isStreaming && streamReasoning !== '' && (
+              <ReasoningBlock text={streamReasoning} live />
+            )}
             {isStreaming && <ModelBlock text={streamText} cursor />}
           </ScrollView>
         )}
@@ -418,6 +546,10 @@ export default function Conversation({
             </Text>
             <Text style={s.statusItem}>{stats.tokensPredicted} tok</Text>
             {stats.partial && <Text style={s.statusItem}>parcial</Text>}
+            {/* Sin tope de tokens, agotar la ventana es el límite real. */}
+            {stats.stopReason === 'contextFull' && (
+              <Text style={s.statusItem}>ventana agotada</Text>
+            )}
           </View>
         )}
 
@@ -520,6 +652,18 @@ const s = StyleSheet.create({
   body: {...type.body, color: color.fg.base},
   meta: {...type.meta, color: color.fg.mute},
   caret: {color: color.accent},
+
+  /* Razonamiento: borrador plegado, sin acento y en el tono más apagado. */
+  reasoningHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingRight: space.gutter,
+    minHeight: space.touch,
+  },
+  headerActions: {flexDirection: 'row', gap: metric.status.gap},
+  reasoningHint: {...type.meta, color: color.fg.ghost},
+  reasoningText: {...type.ui, color: color.fg.mute},
 
   /* Estado vacío */
   empty: {

@@ -18,6 +18,7 @@ import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
+  clearChatState,
   clearModelRef,
   loadChatState,
   loadModelRef,
@@ -66,7 +67,21 @@ export interface GenerationStats {
   tokensPredicted: number;
   /** La generación se cortó antes de terminar: el dato está incompleto. */
   partial: boolean;
+  /**
+   * Por qué paró. Con n_predict sin tope, 'contextFull' es el límite real y
+   * el único que el usuario necesita ver anunciado.
+   */
+  stopReason: StopReason;
 }
+
+/**
+ * 'eos'         terminó de hablar
+ * 'contextFull' se agotó la ventana a mitad de frase
+ * 'word'        chocó con una stop word
+ * 'limit'       agotó n_predict (no debería ocurrir con -1)
+ * 'stopped'     el usuario pulsó detener
+ */
+export type StopReason = 'eos' | 'contextFull' | 'word' | 'limit' | 'stopped';
 
 /** Ocupación de la ventana de contexto del modelo cargado. */
 export interface ContextUsage {
@@ -101,6 +116,8 @@ export interface UseLlamaModel {
     text: string,
     onToken: (token: string) => void,
     onSearchCommand?: (query: string) => void,
+    /** Razonamiento acumulado, si el modelo lo emite y hay parseo de chat. */
+    onReasoning?: (accumulated: string) => void,
   ) => Promise<string>;
   stopGeneration: () => Promise<void>;
   releaseModel: () => Promise<void>;
@@ -136,6 +153,18 @@ export interface UseLlamaModel {
    */
   updateSettings: (patch: Partial<Settings>) => void;
 
+  /**
+   * Si el modelo cargado acepta su propia plantilla jinja. Con false se usa
+   * la ruta heredada: sin razonamiento separado y con las stop words a mano.
+   */
+  usingJinja: boolean;
+  /** Turnos que la ventana deslizante ha descartado en esta sesión. */
+  droppedTurns: number;
+  /** Vacía transcript, contexto del LLM y almacén. No toca el modelo. */
+  clearConversation: () => void;
+  /** Si hay algo que perder antes de cambiar de modelo o empezar de cero. */
+  hasConversation: () => boolean;
+
   /** Transcript restaurado del almacén, para el primer render de la UI. */
   initialBlocks: StoredBlock[];
   /** Escribe blocks + messages juntos en una sola clave. */
@@ -162,9 +191,19 @@ export const DEFAULT_SETTINGS: Settings = {
   temperature: 0.7,
   contextTokens: null,
   systemPrompt: SYSTEM_PROMPT,
+  // Apagado por defecto: en un teléfono el razonamiento se come la ventana y
+  // el usuario espera por texto que no va a leer.
+  enableThinking: false,
 };
 
 const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
+
+/**
+ * Ventana por defecto. 2048 se llenaba en una docena de mensajes. El detector
+ * de RAM ya solo sirve para bajarla en equipos que no la aguantan.
+ */
+export const AUTO_CTX = 8192;
+export const AUTO_CTX_LOW = 4096;
 
 const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 
@@ -176,6 +215,15 @@ const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
+/**
+ * Con jinja los tokens de fin salen de los metadatos del modelo, así que esta
+ * lista solo actúa de red por si la plantilla no los declara. Era larga
+ * cuando formaábamos el prompt a mano; una stop word de más corta respuestas
+ * legítimas, así que se queda en el mínimo.
+ */
+const STOP_WORDS_JINJA = ['</s>'];
+
+/** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
   '<|im_end|>', '<|EOT|>', '<|END_OF_TURN_TOKEN|>',
@@ -183,9 +231,14 @@ const STOP_WORDS = [
 ];
 
 const COMPLETION_PARAMS = {
-  n_predict: 1024,
-  stop: STOP_WORDS,
-  top_p: 0.9,
+  /**
+   * Sin tope. Un tope fijo cortaba a media línea, y el modelo lee su propia
+   * respuesta truncada en el turno siguiente como un fallo y se disculpa.
+   * -1 es infinito en llama.rn: genera hasta fin de secuencia o hasta agotar
+   * la ventana, que es el límite honesto.
+   */
+  n_predict: -1,
+  top_p: 0.95,
   top_k: 40,
   min_p: 0.05,
 };
@@ -198,7 +251,7 @@ const COMPLETION_PARAMS = {
 function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
   return {
     primary: {
-      n_ctx: contextTokens ?? (isLowMemory ? 2048 : 4096),
+      n_ctx: contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX),
       n_batch: isLowMemory ? 512 : 1024,
       n_gpu_layers: 99,
       use_mlock: false,
@@ -218,7 +271,34 @@ function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
  * Traduce los timings crudos de llama.rn a las métricas que ve la UI.
  * `partial` viene de si la generación se cortó, no de los timings.
  */
-function toStats(result: NativeCompletionResult, partial: boolean): GenerationStats {
+/** Motivo del corte, leído del resultado nativo. No se infiere del texto. */
+function toStopReason(
+  result: NativeCompletionResult,
+  stoppedByUser: boolean,
+): StopReason {
+  if (stoppedByUser) {
+    return 'stopped';
+  }
+  if (result.context_full) {
+    return 'contextFull';
+  }
+  if (result.stopped_eos) {
+    return 'eos';
+  }
+  if (result.stopped_word || result.stopping_word) {
+    return 'word';
+  }
+  if (result.stopped_limit) {
+    return 'limit';
+  }
+  return 'eos';
+}
+
+function toStats(
+  result: NativeCompletionResult,
+  partial: boolean,
+  stoppedByUser = false,
+): GenerationStats {
   const {timings} = result;
   return {
     tokensPerSecond: timings?.predicted_per_second ?? 0,
@@ -226,6 +306,7 @@ function toStats(result: NativeCompletionResult, partial: boolean): GenerationSt
     promptMs: timings?.prompt_ms ?? 0,
     tokensPredicted: result.tokens_predicted ?? 0,
     partial,
+    stopReason: toStopReason(result, stoppedByUser),
   };
 }
 
@@ -375,20 +456,28 @@ async function ensureModelCopy(
  * Each interaction = 1 user message + 1 assistant message.
  * Drops oldest pairs first.
  */
+/**
+ * Ventana deslizante. Devuelve también cuántos mensajes se quedaron fuera:
+ * el modelo perdía en silencio el código que acababa de escribir, y eso hay
+ * que poder decirlo en la UI.
+ */
 function trimHistory(
   messages: RNLlamaOAICompatibleMessage[],
   maxInteractions: number,
-): RNLlamaOAICompatibleMessage[] {
+): {messages: RNLlamaOAICompatibleMessage[]; dropped: number} {
   const systemMsg = messages[0];
   const conversationMsgs = messages.slice(1);
   const maxMessages = maxInteractions * 2;
 
   if (conversationMsgs.length <= maxMessages) {
-    return messages;
+    return {messages, dropped: 0};
   }
 
   const trimmed = conversationMsgs.slice(-maxMessages);
-  return [systemMsg, ...trimmed];
+  return {
+    messages: [systemMsg, ...trimmed],
+    dropped: conversationMsgs.length - trimmed.length,
+  };
 }
 
 /* ─── Hook ─── */
@@ -438,6 +527,16 @@ export function useLlamaModel(): UseLlamaModel {
   );
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  /**
+   * Si el contexto vivo acepta la plantilla jinja del propio .gguf. Se prueba
+   * al cargar, no en cada completion: un modelo sin plantilla válida cae a la
+   * ruta heredada en vez de dejar de funcionar.
+   */
+  const jinjaRef = useRef(true);
+  const [usingJinja, setUsingJinja] = useState(true);
+  /** Turnos que la ventana deslizante ha descartado; señal para la UI. */
+  const [droppedTurns, setDroppedTurns] = useState(0);
 
   const contextRef = useRef<LlamaContext | null>(null);
   /** Ruta del modelo que está ahora en memoria. */
@@ -520,6 +619,22 @@ export function useLlamaModel(): UseLlamaModel {
           );
         }
       }
+
+      // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
+      // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
+      let jinjaOk = false;
+      try {
+        jinjaOk = context.isJinjaSupported?.() !== false;
+        if (jinjaOk) {
+          await context.getFormattedChat([{role: 'user', content: 'ping'}], null, {
+            jinja: true,
+          });
+        }
+      } catch {
+        jinjaOk = false;
+      }
+      jinjaRef.current = jinjaOk;
+      setUsingJinja(jinjaOk);
 
       contextRef.current = context;
       currentModelPathRef.current = path;
@@ -802,12 +917,31 @@ export function useLlamaModel(): UseLlamaModel {
     });
   }, []);
 
+  // ── Conversación ──
+  const clearConversation = useCallback(() => {
+    // El prompt de sistema se vuelve a sembrar desde los ajustes: empezar de
+    // cero no significa quedarse sin instrucciones.
+    messagesRef.current = [
+      {role: 'system', content: settingsRef.current.systemPrompt},
+    ];
+    clearChatState();
+    setDroppedTurns(0);
+    setContextUsed(0);
+    setLastStats(null);
+  }, []);
+
+  const hasConversation = useCallback(
+    () => (messagesRef.current?.length ?? 0) > 1,
+    [],
+  );
+
   // ── Send message (streaming) ──
   const sendMessage = useCallback(
     async (
       text: string,
       onToken: (token: string) => void,
       onSearchCommand?: (query: string) => void,
+      onReasoning?: (accumulated: string) => void,
     ): Promise<string> => {
       if (!contextRef.current) {
         throw new Error('No hay modelo cargado');
@@ -824,10 +958,80 @@ export function useLlamaModel(): UseLlamaModel {
         if (!message.content) {
           return;
         }
-        messagesRef.current = trimHistory(
+        const trimmed = trimHistory(
           [...(messagesRef.current ?? []), message],
           maxInteractions,
         );
+        messagesRef.current = trimmed.messages;
+        if (trimmed.dropped > 0) {
+          // La UI lo anuncia: perder turnos en silencio es lo que hacía que
+          // el modelo olvidara el código que acababa de escribir.
+          setDroppedTurns(n => n + trimmed.dropped);
+        }
+      };
+
+      /**
+       * Con jinja manda la plantilla del propio .gguf: de ahí salen los tokens
+       * de fin y el bloque de razonamiento, y por eso la lista de stop words
+       * se queda en el mínimo. Sin jinja, la ruta heredada las necesita todas.
+       */
+      const chatParams = () => ({
+        messages: [...(messagesRef.current ?? [])],
+        ...COMPLETION_PARAMS,
+        temperature: settingsRef.current.temperature,
+        ...(jinjaRef.current
+          ? {
+              jinja: true,
+              enable_thinking: settingsRef.current.enableThinking,
+              stop: STOP_WORDS_JINJA,
+            }
+          : {stop: STOP_WORDS}),
+      });
+
+      /**
+       * Reparte cada token entre respuesta y razonamiento.
+       *
+       * Ojo con la semántica: `content` y `reasoning_content` llegan
+       * ACUMULADOS —parseChatOutput parsea todo el texto generado hasta ese
+       * momento—, mientras que `token` sí es un delta. Así que el delta de
+       * contenido se calcula aquí. Sin jinja no hay parseo y el token crudo
+       * es lo único que hay.
+       */
+      const makeRouter = (target: CommandInterceptor) => {
+        let sent = '';
+        return {
+          feed(data: TokenData) {
+            if (!jinjaRef.current) {
+              if (data.token) {
+                // `sent` también cuenta aquí: si no, flushFinal repetiría
+                // todo el texto al cerrar.
+                sent += data.token;
+                target.feed(data.token);
+              }
+              return;
+            }
+            if (data.reasoning_content) {
+              onReasoning?.(data.reasoning_content);
+            }
+            if (data.content !== undefined) {
+              const delta = data.content.slice(sent.length);
+              sent = data.content;
+              if (delta) {
+                target.feed(delta);
+              }
+            }
+          },
+          /**
+           * Red de seguridad: si el parseo parcial falló en todos los tokens,
+           * la UI se habría quedado vacía. El resultado final sí trae el texto.
+           */
+          flushFinal(finalText: string) {
+            if (finalText.length > sent.length) {
+              target.feed(finalText.slice(sent.length));
+              sent = finalText;
+            }
+          },
+        };
       };
 
       // Una sola búsqueda por turno: en cuanto se captura una consulta,
@@ -850,19 +1054,15 @@ export function useLlamaModel(): UseLlamaModel {
 
       pushMessage({role: 'user', content: text});
 
+      const router = makeRouter(interceptor);
+
       try {
         const result = await contextRef.current!.completion(
-          {
-            messages: [...(messagesRef.current ?? [])],
-            ...COMPLETION_PARAMS,
-            temperature: settingsRef.current.temperature,
-          },
-          (data: TokenData) => {
-            if (data.token) {
-              interceptor.feed(data.token);
-            }
-          },
+          chatParams(),
+          (data: TokenData) => router.feed(data),
         );
+        // El contenido ya viene filtrado de razonamiento cuando hay parseo.
+        router.flushFinal(result.content || result.text || '');
         interceptor.flush();
 
         // `interrupted` sin consulta pendiente = el usuario pulsó detener.
@@ -874,7 +1074,7 @@ export function useLlamaModel(): UseLlamaModel {
         if (pendingQuery === null || stoppedByUser) {
           // Sin RAG la primera completion ES la respuesta que se está leyendo.
           // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
-          setLastStats(toStats(result, result.interrupted));
+          setLastStats(toStats(result, result.interrupted, stoppedByUser));
           setContextUsed(result.tokens_evaluated ?? 0);
           return interceptor.getEmittedText();
         }
@@ -908,19 +1108,12 @@ export function useLlamaModel(): UseLlamaModel {
         const followUp = new CommandInterceptor(onToken, () => {}, {
           interceptCommands: false,
         });
+        const followRouter = makeRouter(followUp);
 
-        const followResult = await ctx.completion(
-          {
-            messages: [...(messagesRef.current ?? [])],
-            ...COMPLETION_PARAMS,
-            temperature: settingsRef.current.temperature,
-          },
-          (data: TokenData) => {
-            if (data.token) {
-              followUp.feed(data.token);
-            }
-          },
+        const followResult = await ctx.completion(chatParams(), (data: TokenData) =>
+          followRouter.feed(data),
         );
+        followRouter.flushFinal(followResult.content || followResult.text || '');
         followUp.flush();
 
         // En un turno con RAG se reportan los timings de la segunda
@@ -981,6 +1174,11 @@ export function useLlamaModel(): UseLlamaModel {
     loadModelByPath,
     settings,
     updateSettings,
+
+    usingJinja,
+    droppedTurns,
+    clearConversation,
+    hasConversation,
 
     initialBlocks: restoredRef.current?.blocks ?? [],
     persistChat,

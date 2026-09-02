@@ -119,16 +119,52 @@ export default function Models({
     };
   }, [listModels, modelsVersion, refreshProcessMemory]);
 
+  /**
+   * Cambiar de modelo con la conversación puesta.
+   *
+   * El historial del modelo anterior se le pasa entero al siguiente, y basta
+   * un modelo especializado para envenenar los turnos que vengan. Se pregunta
+   * en vez de decidir por el usuario: a veces continuar es justo lo que quiere.
+   */
+  const switchModel = useCallback(
+    (load: () => void) => {
+      if (!llm.hasConversation()) {
+        load();
+        return;
+      }
+      Alert.alert(
+        'cambiar de modelo',
+        'La conversación actual pasaría entera al modelo nuevo como contexto.',
+        [
+          {text: 'cancelar', style: 'cancel'},
+          {
+            text: 'descartar',
+            style: 'destructive',
+            onPress: () => {
+              llm.clearConversation();
+              load();
+            },
+          },
+          {text: 'conservar', onPress: load},
+        ],
+      );
+    },
+    [llm],
+  );
+
   const handlePick = useCallback(
     (model: InstalledModel) => {
       if (model.isLoaded) {
         onClose();
         return;
       }
-      llm.loadModelByPath(model.path, model.name);
-      onClose();
+      // Importar deja al usuario en el selector; elegir uno vuelve al chat.
+      switchModel(() => {
+        llm.loadModelByPath(model.path, model.name);
+        onClose();
+      });
     },
-    [llm, onClose],
+    [llm, onClose, switchModel],
   );
 
   const handleDelete = useCallback(
@@ -193,7 +229,7 @@ export default function Models({
 
       <View style={s.footer}>
         <Pressable
-          onPress={() => llm.pickAndLoadModel()}
+          onPress={() => switchModel(() => llm.pickAndLoadModel())}
           style={({pressed}) => [s.import, pressed && s.pressed]}>
           <Text style={s.importText}>+ importar .gguf</Text>
           <Text style={s.importHint}>desde archivos</Text>

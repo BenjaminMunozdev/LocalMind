@@ -197,6 +197,27 @@ export default function Settings({
           </Text>
         </View>
 
+        {/* ── Razonamiento ── */}
+        <View style={s.ctxBlock}>
+          <Pressable
+            testID="thinking-toggle"
+            onPress={() =>
+              updateSettings({enableThinking: !settings.enableThinking})
+            }
+            hitSlop={space.rhythm * 3}
+            style={s.controlRowCenter}>
+            <Text style={s.controlLabel}>razonamiento</Text>
+            <Text style={settings.enableThinking ? s.value : s.valueOff}>
+              {settings.enableThinking ? 'activo' : 'desactivado'}
+            </Text>
+          </Pressable>
+          <Text style={s.ctxNote}>
+            {llm.usingJinja
+              ? 'se pide en la plantilla del modelo. lo que el modelo razone igualmente sale aparte, plegado, y no vuelve al contexto'
+              : 'este modelo no trae plantilla propia: no se puede pedir que deje de razonar, solo separarlo cuando aparezca'}
+          </Text>
+        </View>
+
         {/* ── System prompt ── */}
         <SectionLabel>SYSTEM PROMPT</SectionLabel>
         <View style={s.promptBlock}>
@@ -346,6 +367,11 @@ const s = StyleSheet.create({
     color: color.fg.hi,
     minWidth: metric.settings.valueWidth,
     textAlign: 'right',
+  },
+  valueOff: {
+    ...type.body,
+    fontFamily: fontFamily.semibold,
+    color: color.fg.mute,
   },
   ctxNote: {
     ...type.meta,

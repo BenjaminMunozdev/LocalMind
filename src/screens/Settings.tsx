@@ -11,7 +11,12 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {DEFAULT_SETTINGS, type UseLlamaModel} from '../hooks/useLlamaModel';
+import {
+  AUTO_CTX,
+  AUTO_CTX_LOW,
+  DEFAULT_SETTINGS,
+  type UseLlamaModel,
+} from '../hooks/useLlamaModel';
 import {
   clampTemperature,
   CONTEXT_STEPS,
@@ -88,7 +93,9 @@ export default function Settings({
 
   // Sin valor guardado la ventana es automática: la misma que elige el hook
   // según la RAM. Se muestra la efectiva, no un hueco.
-  const autoTokens = llm.lowMemory ? STEPS[0] : STEPS[1];
+  // El automático lo decide el hook, no esta pantalla: si se duplica el
+  // criterio, la nota acaba anunciando una ventana distinta de la que se carga.
+  const autoTokens = llm.lowMemory ? AUTO_CTX_LOW : AUTO_CTX;
   const isAuto = settings.contextTokens === null;
   const contextTokens = settings.contextTokens ?? autoTokens;
   const stepIndex = Math.max(0, STEPS.indexOf(contextTokens));

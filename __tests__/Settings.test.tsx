@@ -8,6 +8,8 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import Settings from '../src/screens/Settings';
 import {
+  AUTO_CTX,
+  AUTO_CTX_LOW,
   DEFAULT_SETTINGS,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
@@ -148,9 +150,18 @@ describe('Ajustes', () => {
     const tree = await mount(makeLlm({lowMemory: false}));
     const text = textOf(tree);
 
-    expect(text).toContain('4k');
+    // La misma que va a cargar el hook, no una que decida la pantalla.
+    expect(text).toContain(`${AUTO_CTX / 1024}k`);
+    expect(text).toContain(String(AUTO_CTX));
     expect(text).toContain('automático según la RAM');
     expect(text).toContain('se aplica al cargar');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('en un equipo con poca RAM anuncia la ventana reducida', async () => {
+    const tree = await mount(makeLlm({lowMemory: true}));
+    expect(textOf(tree)).toContain(String(AUTO_CTX_LOW));
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

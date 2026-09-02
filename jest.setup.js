@@ -33,6 +33,15 @@ jest.mock('@react-native-documents/picker', () => ({
   types: {allFiles: '*/*'},
 }));
 
+// El portapapeles es un TurboModule: getEnforcing revienta fuera del binario.
+jest.mock('@react-native-clipboard/clipboard', () => ({
+  __esModule: true,
+  default: {
+    setString: jest.fn(),
+    getString: jest.fn(async () => ''),
+  },
+}));
+
 jest.mock('react-native-blob-util', () => ({
   __esModule: true,
   default: {

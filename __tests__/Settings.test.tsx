@@ -51,6 +51,10 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     loadModelByPath: jest.fn(async () => {}),
     settings: DEFAULT_SETTINGS,
     updateSettings: jest.fn(),
+    usingJinja: true,
+    droppedTurns: 0,
+    clearConversation: jest.fn(),
+    hasConversation: jest.fn(() => false),
     initialBlocks: [],
     persistChat: jest.fn(),
     isInputBlocked: false,
@@ -234,6 +238,28 @@ describe('Ajustes', () => {
     expect(llm.updateSettings).toHaveBeenCalledWith({
       systemPrompt: DEFAULT_SETTINGS.systemPrompt,
     });
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el razonamiento se puede apagar y encender', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+
+    // Por defecto viene apagado: en un teléfono se come la ventana.
+    expect(textOf(tree)).toContain('desactivado');
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'thinking-toggle'}).props.onPress();
+    });
+    expect(llm.updateSettings).toHaveBeenCalledWith({enableThinking: true});
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('dice la verdad cuando el modelo no acepta su propia plantilla', async () => {
+    const tree = await mount(makeLlm({usingJinja: false}));
+    expect(textOf(tree)).toContain('no trae plantilla propia');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

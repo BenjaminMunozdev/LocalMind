@@ -18,7 +18,7 @@ import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const KEYS = {
   schemaVersion: 'schemaVersion',
@@ -30,6 +30,7 @@ const KEYS = {
   settingsTemperature: 'settings.temperature',
   settingsContextTokens: 'settings.contextTokens',
   settingsSystemPrompt: 'settings.systemPrompt',
+  settingsEnableThinking: 'settings.enableThinking',
 } as const;
 
 /** Tope híbrido: se descartan los bloques más antiguos hasta cumplir ambos. */
@@ -40,7 +41,7 @@ export const MAX_STATE_BYTES = 256 * 1024;
 
 export interface StoredBlock {
   id: string;
-  kind: 'user' | 'text' | 'system';
+  kind: 'user' | 'text' | 'system' | 'reasoning';
   text: string;
   level?: 'info' | 'error' | 'success';
 }
@@ -67,6 +68,12 @@ export interface Settings {
   /** null = automático: lo decide el hook según la RAM del dispositivo. */
   contextTokens: number | null;
   systemPrompt: string;
+  /**
+   * Razonamiento del modelo. Requiere jinja: es la plantilla del propio .gguf
+   * la que lo abre o lo cierra. Con false el modelo que igualmente razone se
+   * sigue detectando, solo que ya no se le pide que lo haga.
+   */
+  enableThinking: boolean;
 }
 
 /** Pasos del stepper de contexto, como en el artboard. */
@@ -118,7 +125,10 @@ function ensureSchema(s: Store): void {
   if (version === SCHEMA_VERSION) {
     return;
   }
-  if (version === 1) {
+  // 1 → 2 añadió los ajustes; 2 → 3 añade el de razonamiento y el bloque
+  // 'reasoning' del transcript. Ninguna de las dos convierte datos: lo
+  // guardado sigue siendo válido y lo nuevo nace ausente, con su defecto.
+  if (version === 1 || version === 2) {
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
@@ -152,7 +162,12 @@ function isStoredBlock(value: unknown): value is StoredBlock {
   if (typeof b.id !== 'string' || typeof b.text !== 'string') {
     return false;
   }
-  if (b.kind !== 'user' && b.kind !== 'text' && b.kind !== 'system') {
+  if (
+    b.kind !== 'user' &&
+    b.kind !== 'text' &&
+    b.kind !== 'system' &&
+    b.kind !== 'reasoning'
+  ) {
     return false;
   }
   if (b.kind === 'system') {
@@ -388,6 +403,9 @@ export function loadSettings(defaults: Settings): Settings {
         typeof prompt === 'string' && prompt.length > 0
           ? prompt.slice(0, MAX_PROMPT_CHARS)
           : defaults.systemPrompt,
+      enableThinking: s.contains(KEYS.settingsEnableThinking)
+        ? s.getBoolean(KEYS.settingsEnableThinking) === true
+        : defaults.enableThinking,
     };
   } catch {
     return defaults;
@@ -406,6 +424,7 @@ export function saveSettings(settings: Settings): void {
       KEYS.settingsSystemPrompt,
       settings.systemPrompt.slice(0, MAX_PROMPT_CHARS),
     );
+    s.set(KEYS.settingsEnableThinking, settings.enableThinking);
     if (settings.contextTokens === null) {
       s.remove(KEYS.settingsContextTokens);
     } else {

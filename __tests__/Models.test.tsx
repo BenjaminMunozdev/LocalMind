@@ -77,7 +77,17 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     updateSettings: jest.fn(),
     usingJinja: true,
     droppedTurns: 0,
-    clearConversation: jest.fn(),
+    newConversation: jest.fn(),
+    openConversation: jest.fn(),
+    deleteConversation: jest.fn(),
+    listConversations: jest.fn(() => ({
+      sessions: [],
+      dropped: 0,
+      droppedAt: null,
+    })),
+    currentBlocks: jest.fn(() => []),
+    conversationVersion: 0,
+    currentConversationId: 'c-1',
     hasConversation: jest.fn(() => false),
     initialBlocks: [],
     persistChat: jest.fn(),
@@ -194,15 +204,15 @@ describe('Modelos', () => {
     const [, , buttons] = spy.mock.calls[0] as any;
     expect(buttons.map((b: any) => b.text)).toEqual([
       'cancelar',
-      'descartar',
+      'archivar',
       'conservar',
     ]);
 
-    // Descartar limpia antes de cargar; conservar no.
+    // Archivar deja la anterior en el historial y empieza otra; conservar no.
     await ReactTestRenderer.act(async () => {
       buttons[1].onPress();
     });
-    expect(llm.clearConversation).toHaveBeenCalled();
+    expect(llm.newConversation).toHaveBeenCalled();
     expect(llm.loadModelByPath).toHaveBeenCalledWith(
       CATALOG[1].path,
       CATALOG[1].name,

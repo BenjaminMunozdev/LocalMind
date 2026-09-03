@@ -1,0 +1,215 @@
+/**
+ * Pantalla de historial.
+ *
+ * @format
+ */
+
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import {Alert} from 'react-native';
+import History from '../src/screens/History';
+import {DEFAULT_SETTINGS, type UseLlamaModel} from '../src/hooks/useLlamaModel';
+import type {ChatIndex} from '../src/lib/storage';
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  const walk = (node: any): string => {
+    if (node == null) {
+      return '';
+    }
+    if (typeof node === 'string') {
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map(walk).join(' ');
+    }
+    return walk(node.children);
+  };
+  return walk(tree.toJSON());
+}
+
+const HOUR = 3_600_000;
+const now = Date.now();
+
+const INDEX: ChatIndex = {
+  sessions: [
+    {
+      id: 'c-2',
+      title: 'por qué se come la memoria',
+      updatedAt: now - HOUR,
+      blocks: 8,
+      bytes: 12 * 1024,
+      model: 'qwen.gguf',
+    },
+    {
+      id: 'c-1',
+      title: 'resumen del contrato',
+      updatedAt: now - 30 * HOUR,
+      blocks: 4,
+      bytes: 6 * 1024,
+      model: 'phi.gguf',
+    },
+  ],
+  dropped: 0,
+  droppedAt: null,
+};
+
+function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
+  return {
+    status: 'ready',
+    modelName: 'qwen.gguf',
+    error: null,
+    loadProgress: 100,
+    gpuEnabled: false,
+    lowMemory: false,
+    pickAndLoadModel: jest.fn(async () => {}),
+    sendMessage: jest.fn(async () => ''),
+    stopGeneration: jest.fn(async () => {}),
+    releaseModel: jest.fn(async () => {}),
+    lastStats: null,
+    contextUsage: null,
+    processMemory: null,
+    refreshProcessMemory: jest.fn(async () => {}),
+    listModels: jest.fn(async () => []),
+    modelsVersion: 0,
+    deleteModel: jest.fn(async () => {}),
+    loadModelByPath: jest.fn(async () => {}),
+    settings: DEFAULT_SETTINGS,
+    updateSettings: jest.fn(),
+    usingJinja: true,
+    droppedTurns: 0,
+    newConversation: jest.fn(),
+    openConversation: jest.fn(),
+    deleteConversation: jest.fn(),
+    listConversations: jest.fn(() => index),
+    currentBlocks: jest.fn(() => []),
+    conversationVersion: 0,
+    currentConversationId: 'c-2',
+    hasConversation: jest.fn(() => false),
+    initialBlocks: [],
+    persistChat: jest.fn(),
+    isInputBlocked: false,
+  };
+}
+
+async function mount(
+  llm: UseLlamaModel,
+  onClose = () => {},
+  onOpenSettings = () => {},
+) {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(
+      <History llm={llm} onClose={onClose} onOpenSettings={onOpenSettings} />,
+    );
+  });
+  return tree;
+}
+
+describe('Historial', () => {
+  it('resume el gasto en la cabecera y lista de más reciente a más antigua', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('2 conversaciones');
+    expect(text).toContain('18 KB de 2.0 MB');
+    expect(text.indexOf('por qué se come')).toBeLessThan(
+      text.indexOf('resumen del contrato'),
+    );
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('anota mensajes, modelo y cuándo fue, y marca la abierta', async () => {
+    const tree = await mount(makeLlm());
+    const text = textOf(tree);
+
+    expect(text).toContain('8 mensajes');
+    expect(text).toContain('qwen.gguf');
+    expect(text).toContain('hace 1 h');
+    expect(text).toContain('ayer');
+    expect(text.match(/ABIERTA/g)).toHaveLength(1);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('abrir una conversación la carga y cierra la pantalla', async () => {
+    const llm = makeLlm();
+    const onClose = jest.fn();
+    const tree = await mount(llm, onClose);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'session-c-1'}).props.onPress();
+    });
+
+    expect(llm.openConversation).toHaveBeenCalledWith('c-1');
+    expect(onClose).toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('borrar pide confirmación y anuncia la acción al tocar la fila', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm();
+    const tree = await mount(llm);
+    const row = tree.root.findByProps({testID: 'session-c-1'});
+
+    expect(textOf(tree)).not.toContain('mantener para borrar');
+    await ReactTestRenderer.act(async () => {
+      row.props.onPressIn();
+    });
+    expect(textOf(tree)).toContain('mantener para borrar');
+
+    await ReactTestRenderer.act(async () => {
+      row.props.onLongPress();
+    });
+    expect(llm.deleteConversation).not.toHaveBeenCalled();
+
+    const [, , buttons] = spy.mock.calls[0] as any;
+    expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'borrar']);
+    await ReactTestRenderer.act(async () => {
+      buttons[1].onPress();
+    });
+    expect(llm.deleteConversation).toHaveBeenCalledWith('c-1');
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('dice cuántas se descartaron por tope, en vez de callárselo', async () => {
+    const tree = await mount(
+      makeLlm({...INDEX, dropped: 3, droppedAt: now - 2 * HOUR}),
+    );
+    const text = textOf(tree);
+
+    expect(text).toContain('3 conversaciones antiguas salieron');
+    expect(text).toContain('hace 2 h');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('sin nada guardado explica cuándo se guardan', async () => {
+    const tree = await mount(
+      makeLlm({sessions: [], dropped: 0, droppedAt: null}),
+    );
+    const text = textOf(tree);
+
+    expect(text).toContain('0 conversaciones');
+    expect(text).toContain('0 KB de 2.0 MB');
+    expect(text).toContain('Ninguna conversación guardada');
+    expect(text).not.toContain('ABIERTA');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('los ajustes se alcanzan desde aquí', async () => {
+    const onOpenSettings = jest.fn();
+    const tree = await mount(makeLlm(), () => {}, onOpenSettings);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'open-settings'}).props.onPress();
+    });
+    expect(onOpenSettings).toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});

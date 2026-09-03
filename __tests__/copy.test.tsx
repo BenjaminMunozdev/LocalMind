@@ -19,7 +19,7 @@ const setString = Clipboard.setString as jest.Mock;
 function Harness() {
   const llm = useLlamaModel();
   return (
-    <Conversation llm={llm} onOpenModels={() => {}} onOpenSettings={() => {}} />
+    <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} />
   );
 }
 

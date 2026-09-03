@@ -7,12 +7,12 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Alert} from 'react-native';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
-import {resetAll, saveChatState} from '../src/lib/storage';
+import {loadIndex, resetAll, saveChatState} from '../src/lib/storage';
 
 /** La pantalla recibe el hook desde el shell, que es donde vive. */
 function Harness() {
   const llm = useLlamaModel();
-  return <Conversation llm={llm} onOpenModels={() => {}} onOpenSettings={() => {}} />;
+  return <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} />;
 }
 
 /** Recoge todos los strings renderizados en el árbol. */
@@ -103,7 +103,7 @@ describe('Conversación', () => {
     });
   });
 
-  it('«nueva» confirma antes de borrar y deja el transcript vacío', async () => {
+  it('«nueva» archiva sin preguntar y deja el transcript vacío', async () => {
     const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     saveChatState(
       [{id: 'u-1', kind: 'user', text: 'hola'}],
@@ -120,16 +120,14 @@ describe('Conversación', () => {
       tree.root.findByProps({testID: 'new-conversation'}).props.onPress();
     });
 
-    // Nada se borra hasta confirmar.
-    expect(textOf(tree)).toContain('hola');
-    const [, , buttons] = spy.mock.calls[0] as any;
-    expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'borrar']);
-
-    await ReactTestRenderer.act(async () => {
-      buttons[1].onPress();
-    });
+    // Ya no hay nada que confirmar: no se pierde, se archiva.
+    expect(spy).not.toHaveBeenCalled();
     expect(textOf(tree)).not.toContain('hola');
     expect(textOf(tree)).toContain('sin mensajes');
+
+    const index = loadIndex();
+    expect(index.sessions).toHaveLength(1);
+    expect(index.sessions[0].title).toBe('hola');
 
     spy.mockRestore();
     await ReactTestRenderer.act(() => {

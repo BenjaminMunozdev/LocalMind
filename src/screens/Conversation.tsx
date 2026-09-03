@@ -1,6 +1,5 @@
 import React, {useState, useRef, useEffect, useCallback} from 'react';
 import {
-  Alert,
   View,
   Text,
   TextInput,
@@ -189,11 +188,11 @@ function getPlaceholder(status: ModelStatus): string {
 export default function Conversation({
   llm,
   onOpenModels,
-  onOpenSettings,
+  onOpenHistory,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
-  onOpenSettings: () => void;
+  onOpenHistory: () => void;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -373,32 +372,37 @@ export default function Conversation({
 
   /* ─── Nueva conversación ─── */
 
+  // Sin confirmación: ya no borra nada. La conversación abierta queda
+  // guardada en el historial y esto solo abre una en blanco.
   const startNew = useCallback(() => {
     if (blocks.length === 0 && !llm.hasConversation()) {
       return;
     }
-    Alert.alert(
-      'nueva conversación',
-      'Se borra el transcript y el contexto del modelo. El modelo cargado se queda.',
-      [
-        {text: 'cancelar', style: 'cancel'},
-        {
-          text: 'borrar',
-          style: 'destructive',
-          onPress: () => {
-            llm.clearConversation();
-            setBlocks([]);
-            setStreamText('');
-            setStreamReasoning('');
-            seenDropRef.current = 0;
-            atBottomRef.current = true;
-            setPinned(true);
-            setPending(false);
-          },
-        },
-      ],
-    );
+    llm.newConversation();
   }, [blocks.length, llm]);
+
+  /* ─── Cambio de conversación ─── */
+
+  // El hook es quien decide qué conversación está abierta; la pantalla recoge
+  // su transcript cuando cambia, venga de «nueva» o del historial.
+  const version = llm.conversationVersion;
+  const currentBlocks = llm.currentBlocks;
+  const firstVersionRef = useRef(true);
+  useEffect(() => {
+    if (firstVersionRef.current) {
+      firstVersionRef.current = false;
+      return;
+    }
+    const restored = currentBlocks() as Block[];
+    setBlocks(restored);
+    idRef.current = restored.length;
+    setStreamText('');
+    setStreamReasoning('');
+    seenDropRef.current = 0;
+    atBottomRef.current = true;
+    setPinned(true);
+    setPending(false);
+  }, [version, currentBlocks]);
 
   /* ─── Send message ─── */
 
@@ -529,18 +533,18 @@ export default function Conversation({
             <Text style={s.title}>conversación</Text>
             <View style={s.headerActions}>
               <Pressable
+                testID="open-history"
+                onPress={onOpenHistory}
+                hitSlop={r * 3}
+                style={s.headerAction}>
+                <Text style={s.action}>historial</Text>
+              </Pressable>
+              <Pressable
                 testID="new-conversation"
                 onPress={startNew}
                 hitSlop={r * 3}
                 style={s.headerAction}>
                 <Text style={s.action}>nueva</Text>
-              </Pressable>
-              <Pressable
-                testID="open-settings"
-                onPress={onOpenSettings}
-                hitSlop={r * 3}
-                style={s.headerAction}>
-                <Text style={s.action}>ajustes</Text>
               </Pressable>
             </View>
           </View>
@@ -675,16 +679,20 @@ export default function Conversation({
             <Text style={s.caretMark}>›</Text>
             {/*
               Crece hacia arriba hasta cinco líneas y a partir de ahí
-              desplaza. Con varias líneas el retorno es un salto de línea, así
-              que enviar pasa a ser solo ENVIAR.
+              desplaza. `submitBehavior='submit'` mantiene el retorno como
+              envío pese al multiline —los mensajes cortos son el caso de cada
+              día—, así que el salto de línea entra pegando texto.
             */}
             <TextInput
               value={input}
               onChangeText={setInput}
+              onSubmitEditing={handleSend}
               placeholder={getPlaceholder(llm.status)}
               placeholderTextColor={color.fg.mute}
               style={s.input}
               multiline
+              submitBehavior="submit"
+              returnKeyType="send"
               editable={!llm.isInputBlocked}
             />
             <Pressable

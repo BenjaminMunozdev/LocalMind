@@ -61,7 +61,7 @@ function Harness() {
   const hook = useLlamaModel();
   llm = hook;
   return (
-    <Conversation llm={hook} onOpenModels={() => {}} onOpenSettings={() => {}} />
+    <Conversation llm={hook} onOpenModels={() => {}} onOpenHistory={() => {}} />
   );
 }
 
@@ -188,12 +188,14 @@ describe('entrada', () => {
     resetAll();
   });
 
-  it('crece hacia arriba con un tope, sin enviar al pulsar retorno', async () => {
+  it('crece hacia arriba con un tope, y el retorno sigue enviando', async () => {
     const tree = await mount();
     const input = tree.root.findByType(TextInput);
 
     expect(input.props.multiline).toBe(true);
-    expect(input.props.onSubmitEditing).toBeUndefined();
+    // Multiline sin salto de línea en el retorno: envía, como antes.
+    expect(input.props.submitBehavior).toBe('submit');
+    expect(typeof input.props.onSubmitEditing).toBe('function');
 
     const style = Array.isArray(input.props.style)
       ? Object.assign({}, ...input.props.style)

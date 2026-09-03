@@ -133,7 +133,8 @@ describe('storage · topes', () => {
     const kept = s.saveChatState(heavy, messages);
 
     expect(kept.length).toBeLessThan(heavy.length);
-    const stored = rawStore().getString('chat.state')!;
+    const current = rawStore().getString('chat.current')!;
+    const stored = rawStore().getString(`chat.session.${current}`)!;
     expect(stored.length).toBeLessThanOrEqual(s.MAX_STATE_BYTES);
     // Se conservan los últimos, no los primeros.
     expect(kept[kept.length - 1].id).toBe('u-19');

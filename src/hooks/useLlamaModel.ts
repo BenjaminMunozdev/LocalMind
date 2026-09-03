@@ -18,15 +18,20 @@ import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
-  clearChatState,
+  deleteSession,
   clearModelRef,
+  currentSessionId,
   loadChatState,
+  loadIndex,
+  openSession,
   loadModelRef,
   loadSettings,
   saveChatState,
+  startNewSession,
   saveModelRef,
   saveSettings,
   type Settings,
+  type ChatIndex,
   type StoredBlock,
   type StoredMessage,
 } from '../lib/storage';
@@ -160,9 +165,24 @@ export interface UseLlamaModel {
   usingJinja: boolean;
   /** Turnos que la ventana deslizante ha descartado en esta sesión. */
   droppedTurns: number;
-  /** Vacía transcript, contexto del LLM y almacén. No toca el modelo. */
-  clearConversation: () => void;
-  /** Si hay algo que perder antes de cambiar de modelo o empezar de cero. */
+  /**
+   * Archiva la conversación abierta y empieza otra en blanco. No toca el
+   * modelo cargado, y no borra nada: la anterior queda en el historial.
+   */
+  newConversation: () => void;
+  /** Abre una del historial. Deja su transcript en `currentBlocks()`. */
+  openConversation: (id: string) => void;
+  /** Borra una del historial. Si es la abierta, deja una en blanco. */
+  deleteConversation: (id: string) => void;
+  /** Índice del historial: metadatos y cuenta de descartes por tope. */
+  listConversations: () => ChatIndex;
+  /** Transcript de la conversación que se acaba de abrir o empezar. */
+  currentBlocks: () => StoredBlock[];
+  /** Cambia al abrir, empezar o borrar una conversación. */
+  conversationVersion: number;
+  /** Id de la conversación abierta, para marcarla en el historial. */
+  currentConversationId: string;
+  /** Si hay algo que archivar antes de cambiar de modelo o empezar de cero. */
   hasConversation: () => boolean;
 
   /** Transcript restaurado del almacén, para el primer render de la UI. */
@@ -537,6 +557,11 @@ export function useLlamaModel(): UseLlamaModel {
   const [usingJinja, setUsingJinja] = useState(true);
   /** Turnos que la ventana deslizante ha descartado; señal para la UI. */
   const [droppedTurns, setDroppedTurns] = useState(0);
+  /** Señal de cambio de conversación, para que la pantalla repinte. */
+  const [conversationVersion, setConversationVersion] = useState(0);
+  const [currentConversationId, setCurrentConversationId] = useState(() =>
+    currentSessionId(),
+  );
 
   const contextRef = useRef<LlamaContext | null>(null);
   /** Ruta del modelo que está ahora en memoria. */
@@ -555,6 +580,11 @@ export function useLlamaModel(): UseLlamaModel {
   }
   const generatingRef = useRef(false);
   const lowMemoryRef = useRef(true);
+  /** El nombre del modelo se guarda con la conversación, para el historial. */
+  const modelNameRef = useRef<string | null>(modelName);
+  modelNameRef.current = modelName;
+  /** Transcript de la conversación recién abierta, para que la UI lo recoja. */
+  const blocksRef = useRef<StoredBlock[]>(restoredRef.current?.blocks ?? []);
 
   /* ── Memoria del proceso ── */
 
@@ -573,7 +603,12 @@ export function useLlamaModel(): UseLlamaModel {
   /* ── Persistencia del chat ── */
 
   const persistChat = useCallback((blocks: StoredBlock[]) => {
-    saveChatState(blocks, (messagesRef.current ?? []) as StoredMessage[]);
+    blocksRef.current = blocks;
+    saveChatState(
+      blocks,
+      (messagesRef.current ?? []) as StoredMessage[],
+      modelNameRef.current,
+    );
   }, []);
 
   /* ── Carga de un modelo ya instalado ── */
@@ -918,17 +953,56 @@ export function useLlamaModel(): UseLlamaModel {
   }, []);
 
   // ── Conversación ──
-  const clearConversation = useCallback(() => {
-    // El prompt de sistema se vuelve a sembrar desde los ajustes: empezar de
-    // cero no significa quedarse sin instrucciones.
+
+  /**
+   * Deja el hook mirando a otra conversación: contexto del LLM, transcript y
+   * contadores del turno. El modelo cargado no se toca.
+   */
+  const adopt = useCallback((restored: StoredMessage[], blocks: StoredBlock[]) => {
+    // El prompt de sistema se vuelve a sembrar desde los ajustes: cambiar de
+    // conversación no significa quedarse sin instrucciones.
     messagesRef.current = [
       {role: 'system', content: settingsRef.current.systemPrompt},
+      ...(restored as RNLlamaOAICompatibleMessage[]),
     ];
-    clearChatState();
+    blocksRef.current = blocks;
     setDroppedTurns(0);
     setContextUsed(0);
     setLastStats(null);
+    // Se lee después de que el almacén haya movido la conversación abierta.
+    setCurrentConversationId(currentSessionId());
+    setConversationVersion(v => v + 1);
   }, []);
+
+  const newConversation = useCallback(() => {
+    startNewSession();
+    adopt([], []);
+  }, [adopt]);
+
+  const openConversation = useCallback(
+    (id: string) => {
+      const state = openSession(id);
+      adopt(state?.messages ?? [], state?.blocks ?? []);
+    },
+    [adopt],
+  );
+
+  const deleteConversation = useCallback(
+    (id: string) => {
+      const wasOpen = id === currentSessionId();
+      deleteSession(id);
+      if (wasOpen) {
+        // deleteSession ya dejó una conversación en blanco como la abierta.
+        adopt([], []);
+      } else {
+        setConversationVersion(v => v + 1);
+      }
+    },
+    [adopt],
+  );
+
+  const listConversations = useCallback(() => loadIndex(), []);
+  const currentBlocks = useCallback(() => blocksRef.current, []);
 
   const hasConversation = useCallback(
     () => (messagesRef.current?.length ?? 0) > 1,
@@ -1177,7 +1251,13 @@ export function useLlamaModel(): UseLlamaModel {
 
     usingJinja,
     droppedTurns,
-    clearConversation,
+    newConversation,
+    openConversation,
+    deleteConversation,
+    listConversations,
+    currentBlocks,
+    conversationVersion,
+    currentConversationId,
     hasConversation,
 
     initialBlocks: restoredRef.current?.blocks ?? [],

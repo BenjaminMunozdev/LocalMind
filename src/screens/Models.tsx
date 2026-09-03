@@ -125,6 +125,9 @@ export default function Models({
    * El historial del modelo anterior se le pasa entero al siguiente, y basta
    * un modelo especializado para envenenar los turnos que vengan. Se pregunta
    * en vez de decidir por el usuario: a veces continuar es justo lo que quiere.
+   *
+   * Archivar no pierde nada: la conversación queda en el historial y solo
+   * deja de acompañar al modelo nuevo.
    */
   const switchModel = useCallback(
     (load: () => void) => {
@@ -134,14 +137,14 @@ export default function Models({
       }
       Alert.alert(
         'cambiar de modelo',
-        'La conversación actual pasaría entera al modelo nuevo como contexto.',
+        'La conversación actual pasaría entera al modelo nuevo como contexto. ' +
+          'Archivarla la guarda en el historial y empieza otra.',
         [
           {text: 'cancelar', style: 'cancel'},
           {
-            text: 'descartar',
-            style: 'destructive',
+            text: 'archivar',
             onPress: () => {
-              llm.clearConversation();
+              llm.newConversation();
               load();
             },
           },

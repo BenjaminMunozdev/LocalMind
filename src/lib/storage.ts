@@ -12,30 +12,49 @@
  *   guardado. Así cambiar el prompt no obliga a migrar conversaciones.
  * - `blocks` (transcript de UI) y `messages` (contexto del LLM) viven en una
  *   sola clave y se escriben juntos, para que no puedan desincronizarse.
+ * - Cada conversación es una clave suya (`chat.session.<id>`) y un índice
+ *   aparte guarda solo metadatos, para que arrancar la app lea una
+ *   conversación y no el historial entero.
  */
 
 import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const KEYS = {
   schemaVersion: 'schemaVersion',
   modelPath: 'model.path',
   modelName: 'model.name',
   modelSizeBytes: 'model.sizeBytes',
-  chatState: 'chat.state',
-  chatUpdatedAt: 'chat.updatedAt',
+  chatIndex: 'chat.index',
+  chatCurrent: 'chat.current',
+  /** Prefijo; la clave completa lleva el id de la conversación. */
+  chatSession: 'chat.session.',
   settingsTemperature: 'settings.temperature',
   settingsContextTokens: 'settings.contextTokens',
   settingsSystemPrompt: 'settings.systemPrompt',
   settingsEnableThinking: 'settings.enableThinking',
 } as const;
 
-/** Tope híbrido: se descartan los bloques más antiguos hasta cumplir ambos. */
+/**
+ * Tope híbrido por conversación: se descartan los bloques más antiguos hasta
+ * cumplir ambos.
+ */
 export const MAX_BLOCKS = 200;
 export const MAX_STATE_BYTES = 256 * 1024;
+
+/**
+ * Topes del historial completo. MMKV mapea el archivo entero en memoria, así
+ * que el presupuesto global manda: en la práctica muerde antes que el número
+ * de conversaciones. Al descartar se lleva la cuenta para poder decirlo en la
+ * pantalla en vez de perderlas en silencio.
+ */
+export const MAX_SESSIONS = 20;
+export const MAX_TOTAL_BYTES = 2 * 1024 * 1024;
+/** Corte del título derivado del primer turno del usuario. */
+export const MAX_TITLE_CHARS = 60;
 
 /* ─── Tipos persistidos ─── */
 
@@ -54,6 +73,26 @@ export interface StoredMessage {
 export interface ChatState {
   blocks: StoredBlock[];
   messages: StoredMessage[];
+}
+
+/** Lo que el índice sabe de una conversación sin abrirla. */
+export interface SessionMeta {
+  id: string;
+  /** Derivado del primer turno del usuario; nunca lo escribe el usuario. */
+  title: string;
+  updatedAt: number;
+  blocks: number;
+  bytes: number;
+  /** Modelo con el que se habló, si se sabe. */
+  model: string | null;
+}
+
+export interface ChatIndex {
+  /** Más reciente primero. */
+  sessions: SessionMeta[];
+  /** Conversaciones descartadas por tope desde que se instaló la app. */
+  dropped: number;
+  droppedAt: number | null;
 }
 
 export interface ModelRef {
@@ -107,9 +146,11 @@ function getStore(): Store | null {
 /**
  * Migración.
  *
- * 1 → 2 añade los ajustes. La versión 1 no los tenía, así que no hay nada que
- * convertir: el chat y el modelo se conservan y los ajustes simplemente nacen
- * ausentes, con lo que cada lectura cae en su valor por defecto.
+ * 1 → 2 añadió los ajustes y 2 → 3 el razonamiento: ninguna convierte datos,
+ * lo nuevo nace ausente y cada lectura cae en su valor por defecto.
+ *
+ * 3 → 4 sí convierte: la conversación única de `chat.state` pasa a ser la
+ * primera del historial, con su entrada en el índice, sin perder nada.
  *
  * El descarte total queda para versiones desconocidas: datos de un esquema
  * que no sabemos leer, o de una versión posterior tras instalar una app más
@@ -125,10 +166,8 @@ function ensureSchema(s: Store): void {
   if (version === SCHEMA_VERSION) {
     return;
   }
-  // 1 → 2 añadió los ajustes; 2 → 3 añade el de razonamiento y el bloque
-  // 'reasoning' del transcript. Ninguna de las dos convierte datos: lo
-  // guardado sigue siendo válido y lo nuevo nace ausente, con su defecto.
-  if (version === 1 || version === 2) {
+  if (version === 1 || version === 2 || version === 3) {
+    adoptLoneChat(s);
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
@@ -136,6 +175,43 @@ function ensureSchema(s: Store): void {
     s.clearAll();
   }
   s.set(KEYS.schemaVersion, SCHEMA_VERSION);
+}
+
+/** La conversación única de los esquemas 1–3 se convierte en la primera. */
+function adoptLoneChat(s: Store): void {
+  const raw = s.getString('chat.state');
+  const updatedAt = s.getNumber('chat.updatedAt');
+  s.remove('chat.state');
+  s.remove('chat.updatedAt');
+  if (!raw) {
+    return;
+  }
+  const id = newSessionId();
+  s.set(KEYS.chatSession + id, raw);
+  let blocks: StoredBlock[] = [];
+  try {
+    const parsed = JSON.parse(raw) as {blocks?: unknown};
+    if (Array.isArray(parsed.blocks)) {
+      blocks = parsed.blocks.filter(isStoredBlock);
+    }
+  } catch {
+    // Un chat ilegible se queda sin título ni cuenta, pero no se pierde.
+  }
+  writeIndex(s, {
+    sessions: [
+      {
+        id,
+        title: titleOf(blocks),
+        updatedAt: updatedAt ?? Date.now(),
+        blocks: blocks.length,
+        bytes: utf8Length(raw),
+        model: s.getString(KEYS.modelName) ?? null,
+      },
+    ],
+    dropped: 0,
+    droppedAt: null,
+  });
+  s.set(KEYS.chatCurrent, id);
 }
 
 /** Almacén listo y migrado, o null. Nunca lanza. */
@@ -242,14 +318,142 @@ function trimToBudget(state: ChatState): {json: string; blocks: StoredBlock[]} {
 
 /* ─── Chat ─── */
 
-/** Estado del chat guardado, o null si no hay nada válido. Nunca lanza. */
-export function loadChatState(): ChatState | null {
+/** Id opaco y ordenable: instante en base 36 más cuatro caracteres al azar. */
+export function newSessionId(): string {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Título derivado del primer turno del usuario. No lo escribe nadie a mano. */
+function titleOf(blocks: StoredBlock[]): string {
+  const first = blocks.find(b => b.kind === 'user') ?? blocks[0];
+  const flat = (first?.text ?? '').replace(/\s+/g, ' ').trim();
+  if (!flat) {
+    return 'sin título';
+  }
+  if (flat.length <= MAX_TITLE_CHARS) {
+    return flat;
+  }
+  const cut = flat.slice(0, MAX_TITLE_CHARS);
+  const space = cut.lastIndexOf(' ');
+  return `${space > MAX_TITLE_CHARS / 2 ? cut.slice(0, space) : cut}…`;
+}
+
+function isSessionMeta(value: unknown): value is SessionMeta {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const m = value as Record<string, unknown>;
+  return (
+    typeof m.id === 'string' &&
+    typeof m.title === 'string' &&
+    typeof m.updatedAt === 'number' &&
+    typeof m.blocks === 'number' &&
+    typeof m.bytes === 'number' &&
+    (typeof m.model === 'string' || m.model === null)
+  );
+}
+
+const EMPTY_INDEX: ChatIndex = {sessions: [], dropped: 0, droppedAt: null};
+
+function readIndex(s: Store): ChatIndex {
+  try {
+    const raw = s.getString(KEYS.chatIndex);
+    if (!raw) {
+      return {...EMPTY_INDEX};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {...EMPTY_INDEX};
+    }
+    const {sessions, dropped, droppedAt} = parsed as Record<string, unknown>;
+    return {
+      sessions: Array.isArray(sessions) ? sessions.filter(isSessionMeta) : [],
+      dropped: typeof dropped === 'number' ? dropped : 0,
+      droppedAt: typeof droppedAt === 'number' ? droppedAt : null,
+    };
+  } catch {
+    return {...EMPTY_INDEX};
+  }
+}
+
+function writeIndex(s: Store, index: ChatIndex): void {
+  // Más reciente primero: es el orden en el que se lee la pantalla.
+  const sessions = [...index.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+  s.set(KEYS.chatIndex, JSON.stringify({...index, sessions}));
+}
+
+/**
+ * Aplica los topes del historial, descartando siempre la más antigua y nunca
+ * la abierta. Devuelve el índice ya recortado, con la cuenta de descartes al
+ * día para que la pantalla pueda decirlo.
+ */
+function enforceBudget(s: Store, index: ChatIndex, keepId: string): ChatIndex {
+  const sessions = [...index.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+  let dropped = index.dropped;
+  let droppedAt = index.droppedAt;
+  const total = () => sessions.reduce((sum, m) => sum + m.bytes, 0);
+
+  while (sessions.length > MAX_SESSIONS || total() > MAX_TOTAL_BYTES) {
+    let victim = -1;
+    for (let i = sessions.length - 1; i >= 0; i--) {
+      if (sessions[i].id !== keepId) {
+        victim = i;
+        break;
+      }
+    }
+    if (victim === -1) {
+      // Solo queda la abierta: su propio tope por conversación ya la acota.
+      break;
+    }
+    const [gone] = sessions.splice(victim, 1);
+    s.remove(KEYS.chatSession + gone.id);
+    dropped += 1;
+    droppedAt = Date.now();
+  }
+
+  return {sessions, dropped, droppedAt};
+}
+
+/** El historial completo, solo metadatos. Nunca lanza. */
+export function loadIndex(): ChatIndex {
+  const s = ready();
+  if (!s) {
+    return {...EMPTY_INDEX};
+  }
+  try {
+    return readIndex(s);
+  } catch {
+    return {...EMPTY_INDEX};
+  }
+}
+
+/** Id de la conversación abierta. Si no hay ninguna, abre una. */
+export function currentSessionId(): string {
+  const s = ready();
+  if (!s) {
+    return newSessionId();
+  }
+  try {
+    const id = s.getString(KEYS.chatCurrent);
+    if (id) {
+      return id;
+    }
+    const fresh = newSessionId();
+    s.set(KEYS.chatCurrent, fresh);
+    return fresh;
+  } catch {
+    return newSessionId();
+  }
+}
+
+/** Contenido de una conversación cualquiera, o null. Nunca lanza. */
+export function loadSession(id: string): ChatState | null {
   const s = ready();
   if (!s) {
     return null;
   }
   try {
-    const raw = s.getString(KEYS.chatState);
+    const raw = s.getString(KEYS.chatSession + id);
     if (!raw) {
       return null;
     }
@@ -266,44 +470,136 @@ export function loadChatState(): ChatState | null {
       messages: messages.filter(isStoredMessage),
     };
   } catch {
-    // JSON corrupto: se descarta el chat, no la instalación entera.
-    clearChatState();
+    // JSON corrupto: se descarta esa conversación, no la instalación entera.
+    deleteSession(id);
     return null;
   }
 }
 
+/** Contenido de la conversación abierta, o null. Nunca lanza. */
+export function loadChatState(): ChatState | null {
+  return loadSession(currentSessionId());
+}
+
 /**
- * Escribe blocks y messages en una sola clave, aplicando el tope.
- * Devuelve los bloques que realmente se guardaron.
+ * Escribe blocks y messages de la conversación abierta en una sola clave,
+ * aplica el tope por conversación y actualiza el índice.
+ *
+ * Una conversación vacía no se indexa: «nueva» abre uno de estos huecos y
+ * hasta el primer turno no hay nada que guardar.
  */
 export function saveChatState(
   blocks: StoredBlock[],
   messages: StoredMessage[],
+  model: string | null = null,
 ): StoredBlock[] {
   const s = ready();
   if (!s) {
     return blocks;
   }
   try {
-    // El system prompt se reinyecta al cargar, no se guarda.
+    const id = currentSessionId();
+    const index = readIndex(s);
+    // El system prompt se reinyecta al cargar, no se guarda: una conversación
+    // recién abierta trae ese único mensaje y sigue estando vacía.
     const persistable = messages.filter(m => m.role !== 'system');
+
+    if (blocks.length === 0 && persistable.length === 0) {
+      s.remove(KEYS.chatSession + id);
+      writeIndex(s, {
+        ...index,
+        sessions: index.sessions.filter(m => m.id !== id),
+      });
+      return blocks;
+    }
+
     const {json, blocks: kept} = trimToBudget({blocks, messages: persistable});
-    s.set(KEYS.chatState, json);
-    s.set(KEYS.chatUpdatedAt, Date.now());
+    s.set(KEYS.chatSession + id, json);
+
+    // Estrictamente creciente: dos guardados en el mismo milisegundo dejarían
+    // el orden del historial —y con él, cuál se descarta— al azar.
+    const newest = index.sessions.reduce((max, m) => Math.max(max, m.updatedAt), 0);
+    const meta: SessionMeta = {
+      id,
+      title: titleOf(kept),
+      updatedAt: Math.max(Date.now(), newest + 1),
+      blocks: kept.length,
+      bytes: utf8Length(json),
+      model,
+    };
+    const merged = [...index.sessions.filter(m => m.id !== id), meta];
+    writeIndex(s, enforceBudget(s, {...index, sessions: merged}, id));
     return kept;
   } catch {
     return blocks;
   }
 }
 
+/**
+ * Cierra la conversación abierta y abre otra en blanco.
+ *
+ * No borra nada: la anterior ya está escrita bajo su propio id y sigue en el
+ * índice, así que «nueva» dejó de ser destructiva.
+ */
+export function startNewSession(): string {
+  const s = ready();
+  const id = newSessionId();
+  if (!s) {
+    return id;
+  }
+  try {
+    s.set(KEYS.chatCurrent, id);
+  } catch {
+    // Sin almacén, la conversación nueva vive solo en memoria.
+  }
+  return id;
+}
+
+/** Abre una conversación del historial y devuelve su contenido. */
+export function openSession(id: string): ChatState | null {
+  const s = ready();
+  if (!s) {
+    return null;
+  }
+  try {
+    s.set(KEYS.chatCurrent, id);
+  } catch {
+    return null;
+  }
+  return loadSession(id);
+}
+
+/** Borra una conversación del historial. Devuelve el índice resultante. */
+export function deleteSession(id: string): ChatIndex {
+  const s = ready();
+  if (!s) {
+    return {...EMPTY_INDEX};
+  }
+  try {
+    s.remove(KEYS.chatSession + id);
+    const index = readIndex(s);
+    const next = {
+      ...index,
+      sessions: index.sessions.filter(m => m.id !== id),
+    };
+    writeIndex(s, next);
+    if (s.getString(KEYS.chatCurrent) === id) {
+      s.set(KEYS.chatCurrent, newSessionId());
+    }
+    return next;
+  } catch {
+    return {...EMPTY_INDEX};
+  }
+}
+
+/** Borra la conversación abierta, contenido e índice. */
 export function clearChatState(): void {
   const s = ready();
   if (!s) {
     return;
   }
   try {
-    s.remove(KEYS.chatState);
-    s.remove(KEYS.chatUpdatedAt);
+    deleteSession(s.getString(KEYS.chatCurrent) ?? currentSessionId());
   } catch {
     // Nada que hacer.
   }

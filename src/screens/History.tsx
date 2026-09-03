@@ -1,0 +1,295 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import type {UseLlamaModel} from '../hooks/useLlamaModel';
+import {
+  MAX_TOTAL_BYTES,
+  type ChatIndex,
+  type SessionMeta,
+} from '../lib/storage';
+import {relativeTime} from '../lib/time';
+import {color, fontFamily, hairline, metric, space, type} from '../theme';
+
+const KB = 1024;
+const MB = 1024 * 1024;
+
+function size(bytes: number): string {
+  if (bytes >= MB) {
+    return `${(bytes / MB).toFixed(1)} MB`;
+  }
+  if (bytes === 0) {
+    return '0 KB';
+  }
+  // Una conversación de dos líneas no son 0 KB: se redondea hacia arriba.
+  return `${Math.max(1, Math.round(bytes / KB))} KB`;
+}
+
+/* ─── Fila ─── */
+
+function SessionRow({
+  session,
+  open,
+  onPick,
+  onDelete,
+}: {
+  session: SessionMeta;
+  open: boolean;
+  onPick: () => void;
+  onDelete: () => void;
+}) {
+  const meta = [
+    `${session.blocks} ${session.blocks === 1 ? 'mensaje' : 'mensajes'}`,
+    session.model,
+    relativeTime(session.updatedAt),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  // Como en el selector de modelos: el borrado por pulsación larga no se
+  // descubre solo, así que la fila lo anuncia al tocarla.
+  const [touched, setTouched] = useState(false);
+
+  return (
+    <Pressable
+      testID={`session-${session.id}`}
+      onPress={onPick}
+      onLongPress={onDelete}
+      onPressIn={() => setTouched(true)}
+      onPressOut={() => setTouched(false)}
+      style={[s.row, touched && s.pressed]}>
+      <View style={s.rowHead}>
+        <Text style={s.mark}>{open ? '›' : ''}</Text>
+        <Text style={s.title} numberOfLines={1}>
+          {session.title}
+        </Text>
+        {open && <Text style={s.current}>ABIERTA</Text>}
+      </View>
+      <View style={s.metaRow}>
+        <Text style={s.meta}>{meta}</Text>
+        {touched && <Text style={s.hint}>mantener para borrar</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+/* ─── Pantalla ─── */
+
+export default function History({
+  llm,
+  onClose,
+  onOpenSettings,
+}: {
+  llm: UseLlamaModel;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [index, setIndex] = useState<ChatIndex>({
+    sessions: [],
+    dropped: 0,
+    droppedAt: null,
+  });
+
+  const {listConversations, conversationVersion} = llm;
+
+  useEffect(() => {
+    setIndex(listConversations());
+  }, [listConversations, conversationVersion]);
+
+  const handlePick = useCallback(
+    (session: SessionMeta) => {
+      llm.openConversation(session.id);
+      onClose();
+    },
+    [llm, onClose],
+  );
+
+  const handleDelete = useCallback(
+    (session: SessionMeta) => {
+      Alert.alert(
+        'borrar conversación',
+        `«${session.title}» se borra del dispositivo. No hay forma de recuperarla.`,
+        [
+          {text: 'cancelar', style: 'cancel'},
+          {
+            text: 'borrar',
+            style: 'destructive',
+            onPress: () => {
+              llm.deleteConversation(session.id);
+              setIndex(llm.listConversations());
+            },
+          },
+        ],
+      );
+    },
+    [llm],
+  );
+
+  const totalBytes = index.sessions.reduce((sum, m) => sum + m.bytes, 0);
+  const count = index.sessions.length;
+  const headerMeta = [
+    `${count} ${count === 1 ? 'conversación' : 'conversaciones'}`,
+    `${size(totalBytes)} de ${size(MAX_TOTAL_BYTES)}`,
+  ].join(' · ');
+
+  return (
+    <View style={[s.root, {paddingTop: insets.top}]}>
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+
+      <View style={s.header}>
+        <View style={s.headerRow}>
+          <Text style={s.lead}>historial</Text>
+          <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+            <Text style={s.actionText}>cerrar</Text>
+          </Pressable>
+        </View>
+        <Text style={s.headerMeta}>{headerMeta}</Text>
+      </View>
+
+      <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
+        {count === 0 ? (
+          <View style={s.empty}>
+            <Text style={s.emptyText}>
+              Ninguna conversación guardada todavía. Se guardan solas al
+              primer mensaje.
+            </Text>
+          </View>
+        ) : (
+          index.sessions.map(session => (
+            <SessionRow
+              key={session.id}
+              session={session}
+              open={session.id === llm.currentConversationId}
+              onPick={() => handlePick(session)}
+              onDelete={() => handleDelete(session)}
+            />
+          ))
+        )}
+      </ScrollView>
+
+      <View style={s.footer}>
+        <Pressable
+          testID="open-settings"
+          onPress={onOpenSettings}
+          style={({pressed}) => [s.settings, pressed && s.pressed]}>
+          <Text style={s.settingsText}>ajustes ▸</Text>
+          <Text style={s.settingsHint}>temperatura, contexto, prompt</Text>
+        </Pressable>
+        <Text
+          style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
+          {index.dropped > 0
+            ? `${index.dropped} ${
+                index.dropped === 1
+                  ? 'conversación antigua salió'
+                  : 'conversaciones antiguas salieron'
+              } del historial al llegar al tope${
+                index.droppedAt ? ` · ${relativeTime(index.droppedAt)}` : ''
+              }. `
+            : ''}
+          mantén pulsada una fila para borrarla.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/* ─── Estilos ─── */
+
+const s = StyleSheet.create({
+  root: {flex: 1, backgroundColor: color.bg.base},
+  fill: {flex: 1},
+
+  header: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.header.top,
+    paddingBottom: metric.header.bottomLoose,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.strong,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    minHeight: space.touch,
+  },
+  lead: {...type.lead, color: color.fg.hi},
+  action: {justifyContent: 'center', minHeight: space.touch},
+  actionText: {...type.meta, color: color.fg.dim},
+  headerMeta: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.header.metaTop,
+  },
+
+  // Misma fila que el selector de modelos: mismo contenido y misma medida.
+  row: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.models.rowTop,
+    paddingBottom: metric.models.rowBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  pressed: {backgroundColor: color.bg.press},
+  rowHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: metric.models.markGap,
+  },
+  mark: {
+    ...type.body,
+    color: color.accent,
+    width: metric.models.markWidth,
+  },
+  title: {
+    ...type.body,
+    fontFamily: fontFamily.medium,
+    lineHeight: metric.models.nameLineHeight,
+    color: color.fg.hi,
+    flex: 1,
+  },
+  current: {...type.nano, color: color.accent},
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: metric.models.barGap,
+    marginTop: metric.models.metaTop,
+    paddingLeft: metric.models.metaIndent,
+  },
+  meta: {...type.meta, color: color.fg.mute},
+  hint: {...type.meta, color: color.fg.dim},
+
+  empty: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.turn.top,
+  },
+  emptyText: {...type.ui, color: color.fg.mute},
+
+  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+  settings: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: space.gutter,
+    paddingVertical: metric.models.actionY,
+    minHeight: space.touch,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  settingsText: {...type.meta, color: color.fg.dim},
+  settingsHint: {...type.meta, color: color.fg.mute},
+  note: {
+    ...type.meta,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.models.noteTop,
+  },
+});

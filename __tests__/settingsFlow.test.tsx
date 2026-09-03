@@ -238,13 +238,13 @@ describe('generación sin tope', () => {
 });
 
 describe('conversación', () => {
-  it('clearConversation deja solo el system prompt y vacía el almacén', async () => {
+  it('newConversation deja solo el system prompt y archiva la anterior', async () => {
     const tree = await mountAndLoadModel();
     await send('uno');
     expect(llm.hasConversation()).toBe(true);
 
     await ReactTestRenderer.act(async () => {
-      llm.clearConversation();
+      llm.newConversation();
     });
     expect(llm.hasConversation()).toBe(false);
 
@@ -254,6 +254,65 @@ describe('conversación', () => {
       {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
       {role: 'user', content: 'dos'},
     ]);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('archivar y volver a abrir devuelve el contexto al modelo', async () => {
+    const tree = await mountAndLoadModel();
+    await send('uno');
+    // Lo que hace la pantalla al cerrar el turno.
+    await ReactTestRenderer.act(async () => {
+      llm.persistChat([{id: 'u-1', kind: 'user', text: 'uno'}]);
+    });
+
+    const archived = llm.listConversations().sessions;
+    expect(archived).toHaveLength(1);
+    expect(archived[0].title).toBe('uno');
+    expect(archived[0].model).toBe('modelo.gguf');
+    const id = archived[0].id;
+
+    // La conversación nueva no arrastra nada de la anterior.
+    await ReactTestRenderer.act(async () => {
+      llm.newConversation();
+    });
+    await send('dos');
+    expect(mockParams[1].messages).toEqual([
+      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'user', content: 'dos'},
+    ]);
+
+    // Y al volver a la archivada, sus turnos vuelven al contexto.
+    await ReactTestRenderer.act(async () => {
+      llm.openConversation(id);
+    });
+    expect(llm.currentBlocks()).toHaveLength(1);
+    await send('tres');
+    expect(mockParams[2].messages).toEqual([
+      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'user', content: 'uno'},
+      {role: 'assistant', content: 'ok'},
+      {role: 'user', content: 'tres'},
+    ]);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('borrar la conversación abierta deja una en blanco', async () => {
+    const tree = await mountAndLoadModel();
+    await send('uno');
+    await ReactTestRenderer.act(async () => {
+      llm.persistChat([{id: 'u-1', kind: 'user', text: 'uno'}]);
+    });
+    const id = llm.listConversations().sessions[0].id;
+
+    await ReactTestRenderer.act(async () => {
+      llm.deleteConversation(id);
+    });
+
+    expect(llm.listConversations().sessions).toHaveLength(0);
+    expect(llm.hasConversation()).toBe(false);
+    expect(llm.currentBlocks()).toHaveLength(0);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

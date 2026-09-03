@@ -39,7 +39,7 @@ test('renders correctly', async () => {
   });
 });
 
-test('abre ajustes desde la cabecera y vuelve con el botón atrás', async () => {
+test('llega a ajustes por el historial y vuelve con el botón atrás', async () => {
   const spy = jest.spyOn(BackHandler, 'addEventListener');
   let tree!: ReactTestRenderer.ReactTestRenderer;
 
@@ -49,6 +49,15 @@ test('abre ajustes desde la cabecera y vuelve con el botón atrás', async () =>
 
   // En conversación, el botón atrás no se come el evento: cierra la app.
   expect(backHandler(spy)()).toBe(false);
+
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'open-history'}).props.onPress();
+  });
+
+  const inHistory = textOf(tree);
+  expect(inHistory).toContain('historial');
+  expect(inHistory).toContain('Ninguna conversación guardada');
+  expect(inHistory).not.toContain('EMPEZAR POR');
 
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'open-settings'}).props.onPress();
@@ -61,6 +70,12 @@ test('abre ajustes desde la cabecera y vuelve con el botón atrás', async () =>
   // «EMPEZAR POR» es del estado vacío de conversación; el marcador de
   // posición del campo no vale, que es una prop y no texto renderizado.
   expect(inSettings).not.toContain('EMPEZAR POR');
+
+  // Atrás desde ajustes vuelve al historial, no al chat: es de donde vino.
+  await ReactTestRenderer.act(async () => {
+    expect(backHandler(spy)()).toBe(true);
+  });
+  expect(textOf(tree)).toContain('Ninguna conversación guardada');
 
   await ReactTestRenderer.act(async () => {
     expect(backHandler(spy)()).toBe(true);

@@ -1,5 +1,6 @@
 import React, {useState, useRef, useEffect, useCallback} from 'react';
 import {
+  AppState,
   View,
   Text,
   TextInput,
@@ -28,8 +29,9 @@ const SETTLE_MS = 60;
 
 type Block =
   | {id: string; kind: 'user'; text: string}
-  | {id: string; kind: 'text'; text: string}
-  | {id: string; kind: 'reasoning'; text: string}
+  // `partial`: el proceso murió mientras el modelo escribía esto.
+  | {id: string; kind: 'text'; text: string; partial?: boolean}
+  | {id: string; kind: 'reasoning'; text: string; partial?: boolean}
   | {id: string; kind: 'system'; text: string; level: 'info' | 'error' | 'success'};
 
 /** Arranques sugeridos del estado vacío. */
@@ -59,7 +61,15 @@ function UserBlock({text}: {text: string}) {
 }
 
 /** Turno del modelo: prosa a sangría base, código a franja llena. */
-function ModelBlock({text, cursor}: {text: string; cursor?: boolean}) {
+function ModelBlock({
+  text,
+  cursor,
+  partial,
+}: {
+  text: string;
+  cursor?: boolean;
+  partial?: boolean;
+}) {
   const segments = splitSegments(text);
 
   return (
@@ -69,7 +79,7 @@ function ModelBlock({text, cursor}: {text: string; cursor?: boolean}) {
         <Label>MODELO</Label>
       ) : (
         <View style={s.blockHead}>
-          <Label>MODELO</Label>
+          <Label>{partial ? 'MODELO · INCOMPLETO' : 'MODELO'}</Label>
           <CopyAction text={text} testID="copy-answer" />
         </View>
       )}
@@ -86,6 +96,16 @@ function ModelBlock({text, cursor}: {text: string; cursor?: boolean}) {
       {cursor && segments.length === 0 ? (
         <Text style={[s.body, s.gutter]}>
           <Caret />
+        </Text>
+      ) : null}
+      {/*
+        Un turno a medias no es una respuesta y tampoco vuelve al contexto:
+        el modelo no recuerda haberlo escrito. Queda dicho aquí en vez de
+        dejar que el usuario lo suponga.
+      */}
+      {partial ? (
+        <Text style={[s.meta, s.gutter]} testID="partial-note">
+          la app se cerró aquí · el modelo no lo recuerda
         </Text>
       ) : null}
     </View>
@@ -109,8 +129,21 @@ function Caret() {
  * por defecto y no gasta acento, que está reservado al estado vivo. El
  * contador da la medida de lo que se está ocultando.
  */
-function ReasoningBlock({text, live}: {text: string; live?: boolean}) {
+function ReasoningBlock({
+  text,
+  live,
+  partial,
+}: {
+  text: string;
+  live?: boolean;
+  partial?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const label = live
+    ? 'RAZONANDO'
+    : partial
+    ? 'RAZONAMIENTO · INCOMPLETO'
+    : 'RAZONAMIENTO';
   const lines = text.trim().split('\n').length;
 
   return (
@@ -120,7 +153,7 @@ function ReasoningBlock({text, live}: {text: string; live?: boolean}) {
         onPress={() => setOpen(v => !v)}
         hitSlop={r * 3}
         style={s.reasoningHead}>
-        <Label>{live ? 'RAZONANDO' : 'RAZONAMIENTO'}</Label>
+        <Label>{label}</Label>
         <Text style={s.reasoningHint}>
           {open ? 'ocultar' : `${lines} líneas`}
         </Text>
@@ -152,9 +185,9 @@ function RenderBlock({block}: {block: Block}) {
     case 'user':
       return <UserBlock text={block.text} />;
     case 'text':
-      return <ModelBlock text={block.text} />;
+      return <ModelBlock text={block.text} partial={block.partial} />;
     case 'reasoning':
-      return <ReasoningBlock text={block.text} />;
+      return <ReasoningBlock text={block.text} partial={block.partial} />;
     case 'system':
       return <SystemBlock text={block.text} level={block.level} />;
     default:
@@ -233,6 +266,14 @@ export default function Conversation({
 
   const scrollRef = useRef<ScrollView | null>(null);
   const idRef = useRef(llm.initialBlocks.length);
+  // Espejos para los guardados: ocurren fuera del render (en el callback de
+  // token y al pasar a segundo plano), donde el estado sería el de la
+  // clausura vieja.
+  const blocksRef = useRef<Block[]>(blocks);
+  blocksRef.current = blocks;
+  const liveRef = useRef({text: '', reasoning: ''});
+  const streamingRef = useRef(false);
+  streamingRef.current = isStreaming;
   const prevStatusRef = useRef<ModelStatus>('idle');
 
   /* ─── Helpers ─── */
@@ -293,8 +334,8 @@ export default function Conversation({
 
   /* ─── Persistencia ─── */
 
-  // Se escribe al cerrar turno, nunca por token. El hook combina estos
-  // bloques con messagesRef en una sola clave para que no se desincronicen.
+  // Turno cerrado: se escribe entero. El hook combina estos bloques con
+  // messagesRef en una sola clave para que no se desincronicen.
   const persistChat = llm.persistChat;
   useEffect(() => {
     if (isStreaming) {
@@ -302,6 +343,26 @@ export default function Conversation({
     }
     persistChat(blocks as StoredBlock[]);
   }, [blocks, isStreaming, persistChat]);
+
+  // Turno en curso: Android mata el proceso al pasar a segundo plano y con
+  // un modelo de varios GB mapeado somos el candidato obvio. Irse a segundo
+  // plano es el último aviso, así que ahí se fuerza la escritura aunque el
+  // intervalo del hook no haya vencido.
+  const persistPartial = llm.persistPartial;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active' || !streamingRef.current) {
+        return;
+      }
+      persistPartial(
+        blocksRef.current as StoredBlock[],
+        liveRef.current.text,
+        liveRef.current.reasoning,
+        true,
+      );
+    });
+    return () => sub.remove();
+  }, [persistPartial]);
 
   /* ─── Cronómetro de generación ─── */
 
@@ -398,6 +459,7 @@ export default function Conversation({
     idRef.current = restored.length;
     setStreamText('');
     setStreamReasoning('');
+    liveRef.current = {text: '', reasoning: ''};
     seenDropRef.current = 0;
     atBottomRef.current = true;
     setPinned(true);
@@ -425,32 +487,59 @@ export default function Conversation({
       }
 
       setInput('');
-      setBlocks(prev => [...prev, {id: nextId('u'), kind: 'user', text}]);
+      const asked: Block[] = [
+        ...blocks,
+        {id: nextId('u'), kind: 'user', text},
+      ];
+      setBlocks(asked);
       setStreamText('');
       setStreamReasoning('');
       setTokenCount(0);
       setElapsed(0);
       startedAtRef.current = 0;
+      liveRef.current = {text: '', reasoning: ''};
+      streamingRef.current = true;
       setIsStreaming(true);
 
       let reasoning = '';
-      llm
-        .sendMessage(
-          text,
-          token => {
-            if (startedAtRef.current === 0) {
-              startedAtRef.current = Date.now();
-            }
-            setStreamText(prev => prev + token);
-            setTokenCount(prev => prev + 1);
-          },
-          undefined,
-          accumulated => {
-            // Llega acumulado, no en deltas: se sustituye, no se concatena.
-            reasoning = accumulated;
-            setStreamReasoning(accumulated);
-          },
-        )
+      const turn = llm.sendMessage(
+        text,
+        token => {
+          if (startedAtRef.current === 0) {
+            startedAtRef.current = Date.now();
+          }
+          liveRef.current.text += token;
+          setStreamText(prev => prev + token);
+          setTokenCount(prev => prev + 1);
+          // El hook se autolimita: esto NO escribe en disco por token.
+          persistPartial(
+            asked as StoredBlock[],
+            liveRef.current.text,
+            liveRef.current.reasoning,
+          );
+        },
+        undefined,
+        accumulated => {
+          // Llega acumulado, no en deltas: se sustituye, no se concatena.
+          reasoning = accumulated;
+          liveRef.current.reasoning = accumulated;
+          setStreamReasoning(accumulated);
+        },
+      );
+
+      // La pregunta se guarda ya, sin esperar al primer token: evaluar el
+      // prompt puede llevar segundos y ahí es donde el sistema mata. El hook
+      // ya la tiene en su contexto, porque sendMessage la apunta antes de
+      // pedir la completion. Se pasa `liveRef` y no cadenas vacías porque el
+      // primer token puede haber entrado ya, y no se va a tirar.
+      persistPartial(
+        asked as StoredBlock[],
+        liveRef.current.text,
+        liveRef.current.reasoning,
+        true,
+      );
+
+      turn
         .then(fullText => {
           setIsStreaming(false);
           setStreamText('');
@@ -488,7 +577,7 @@ export default function Conversation({
           ]);
         });
     },
-    [llm],
+    [blocks, llm, persistPartial],
   );
 
   const handleSend = useCallback(() => send(input), [input, send]);

@@ -189,6 +189,19 @@ export interface UseLlamaModel {
   initialBlocks: StoredBlock[];
   /** Escribe blocks + messages juntos en una sola clave. */
   persistChat: (blocks: StoredBlock[]) => void;
+  /**
+   * Guarda el turno a medio hacer: los bloques ya cerrados más lo que el
+   * modelo lleva escrito, marcado como incompleto. Se autolimita a una
+   * escritura cada PARTIAL_SAVE_MS; `force` se la salta, para los dos
+   * instantes que importan —el envío y el paso a segundo plano—, que es
+   * justo cuando el sistema mata el proceso.
+   */
+  persistPartial: (
+    blocks: StoredBlock[],
+    text: string,
+    reasoning: string,
+    force?: boolean,
+  ) => void;
 
   isInputBlocked: boolean;
 }
@@ -224,6 +237,22 @@ const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
  */
 export const AUTO_CTX = 8192;
 export const AUTO_CTX_LOW = 4096;
+
+/**
+ * Cadencia mínima entre escrituras del turno a medio hacer.
+ *
+ * MMKV escribe síncrono en el hilo de JS: guardar por token convertiría cada
+ * token en una copia del transcript entero. Dos segundos pierden, como mucho,
+ * dos segundos de respuesta, mucho menos de lo que cuesta regenerarla.
+ */
+const PARTIAL_SAVE_MS = 2000;
+
+/**
+ * Ids fijos de los bloques a medias. Fijos a propósito: cada escritura
+ * sustituye a la anterior en vez de acumular un bloque por volcado.
+ */
+const PARTIAL_TEXT_ID = 'partial-text';
+const PARTIAL_REASONING_ID = 'partial-reasoning';
 
 const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 
@@ -610,6 +639,40 @@ export function useLlamaModel(): UseLlamaModel {
       modelNameRef.current,
     );
   }, []);
+
+  const lastPartialRef = useRef(0);
+  const persistPartial = useCallback(
+    (blocks: StoredBlock[], text: string, reasoning: string, force = false) => {
+      const now = Date.now();
+      if (!force && now - lastPartialRef.current < PARTIAL_SAVE_MS) {
+        return;
+      }
+      lastPartialRef.current = now;
+      blocksRef.current = blocks;
+
+      // Lo escrito hasta ahora va como bloque aparte y NO como mensaje: un
+      // turno cortado a mitad de frase no debe volver al contexto del modelo.
+      // La pregunta sí está en messagesRef: se apunta al enviarse.
+      const live: StoredBlock[] = [...blocks];
+      if (reasoning) {
+        live.push({
+          id: PARTIAL_REASONING_ID,
+          kind: 'reasoning',
+          text: reasoning,
+          partial: true,
+        });
+      }
+      if (text) {
+        live.push({id: PARTIAL_TEXT_ID, kind: 'text', text, partial: true});
+      }
+      saveChatState(
+        live,
+        (messagesRef.current ?? []) as StoredMessage[],
+        modelNameRef.current,
+      );
+    },
+    [],
+  );
 
   /* ── Carga de un modelo ya instalado ── */
 
@@ -1262,6 +1325,7 @@ export function useLlamaModel(): UseLlamaModel {
 
     initialBlocks: restoredRef.current?.blocks ?? [],
     persistChat,
+    persistPartial,
     isInputBlocked,
   };
 }

@@ -87,6 +87,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     hasConversation: jest.fn(() => false),
     initialBlocks: [],
     persistChat: jest.fn(),
+    persistPartial: jest.fn(),
     isInputBlocked: false,
   };
 }

@@ -63,6 +63,12 @@ export interface StoredBlock {
   kind: 'user' | 'text' | 'system' | 'reasoning';
   text: string;
   level?: 'info' | 'error' | 'success';
+  /**
+   * El turno quedó a medias: el sistema mató el proceso mientras el modelo
+   * escribía. Se conserva lo que llegó a generarse y se marca, porque no es
+   * una respuesta cerrada y no vuelve al contexto del modelo.
+   */
+  partial?: boolean;
 }
 
 export interface StoredMessage {

@@ -69,6 +69,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     hasConversation: jest.fn(() => false),
     initialBlocks: [],
     persistChat: jest.fn(),
+    persistPartial: jest.fn(),
     isInputBlocked: false,
     ...over,
   };

@@ -1,5 +1,5 @@
 import {useState, useRef, useEffect, useCallback} from 'react';
-import {Platform} from 'react-native';
+import {AppState, Platform} from 'react-native';
 import {
   initLlama,
   type LlamaContext,
@@ -17,6 +17,13 @@ import DeviceInfo from 'react-native-device-info';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
+import {
+  holdCpu,
+  releaseCpu,
+  startKeepAlive,
+  stopKeepAlive,
+  updateKeepAlive,
+} from '../lib/keepAlive';
 import {
   deleteSession,
   clearModelRef,
@@ -166,6 +173,12 @@ export interface UseLlamaModel {
   /** Turnos que la ventana deslizante ha descartado en esta sesión. */
   droppedTurns: number;
   /**
+   * Veces que una generación se cortó por soltar el modelo al pasar a segundo
+   * plano. Solo ocurre con `keepAlive` desactivado, y la UI lo anuncia: la
+   * alternativa era que la respuesta se parase sin explicación.
+   */
+  stoppedInBackground: number;
+  /**
    * Archiva la conversación abierta y empieza otra en blanco. No toca el
    * modelo cargado, y no borra nada: la anterior queda en el historial.
    */
@@ -227,9 +240,16 @@ export const DEFAULT_SETTINGS: Settings = {
   // Apagado por defecto: en un teléfono el razonamiento se come la ventana y
   // el usuario espera por texto que no va a leer.
   enableThinking: false,
+  // Activado: el caso normal es dejar la app un momento y volver, y perder el
+  // contexto nativo cuesta una recarga entera del .gguf.
+  keepAlive: true,
 };
 
 const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
+
+/** Lo que dice la notificación permanente en cada estado. */
+const aliveText = (name: string | null) => `${name ?? 'modelo'} en memoria`;
+const ALIVE_GENERATING = 'generando respuesta';
 
 /**
  * Ventana por defecto. 2048 se llenaba en una docena de mensajes. El detector
@@ -586,6 +606,8 @@ export function useLlamaModel(): UseLlamaModel {
   const [usingJinja, setUsingJinja] = useState(true);
   /** Turnos que la ventana deslizante ha descartado; señal para la UI. */
   const [droppedTurns, setDroppedTurns] = useState(0);
+  /** Generaciones cortadas al soltar el modelo en segundo plano. */
+  const [stoppedInBackground, setStoppedInBackground] = useState(0);
   /** Señal de cambio de conversación, para que la pantalla repinte. */
   const [conversationVersion, setConversationVersion] = useState(0);
   const [currentConversationId, setCurrentConversationId] = useState(() =>
@@ -628,6 +650,55 @@ export function useLlamaModel(): UseLlamaModel {
       // Sin lectura fiable: se deja el valor anterior.
     }
   }, []);
+
+  /**
+   * Pendiente mientras hay una completion nativa en vuelo. Es lo único que hay
+   * que esperar antes de soltar el contexto: liberarlo con la generación
+   * dentro de llama.cpp es una carrera. El resto del turno —la búsqueda web,
+   * por ejemplo— puede durar lo que quiera y ya sabe sobrevivir a que el
+   * contexto desaparezca debajo.
+   */
+  const completionRef = useRef<Promise<void> | null>(null);
+  /** Modelo soltado a propósito al salir, para recargarlo al volver. */
+  const autoReleasedRef = useRef<{path: string; name: string} | null>(null);
+
+  /** Detiene la generación en curso y espera a que cierre. Nunca lanza. */
+  const settleGeneration = useCallback(async () => {
+    if (!generatingRef.current) {
+      return;
+    }
+    try {
+      await contextRef.current?.stopCompletion();
+    } catch {
+      // Ya estaba parada.
+    }
+    try {
+      await completionRef.current;
+    } catch {
+      // El error del turno lo gestiona quien lo lanzó.
+    }
+  }, []);
+
+  /** Envuelve una completion para poder esperar a que desenrolle. */
+  const runCompletion = useCallback(
+    async (
+      ctx: LlamaContext,
+      params: Parameters<LlamaContext['completion']>[0],
+      onToken: (data: TokenData) => void,
+    ): Promise<NativeCompletionResult> => {
+      let done = () => {};
+      completionRef.current = new Promise<void>(resolve => {
+        done = resolve;
+      });
+      try {
+        return await ctx.completion(params, onToken);
+      } finally {
+        done();
+        completionRef.current = null;
+      }
+    },
+    [],
+  );
 
   /* ── Persistencia del chat ── */
 
@@ -743,6 +814,9 @@ export function useLlamaModel(): UseLlamaModel {
       setStatus('ready');
       setModelsVersion(v => v + 1);
       refreshProcessMemory();
+      if (settingsRef.current.keepAlive) {
+        startKeepAlive(aliveText(name));
+      }
     },
     [refreshProcessMemory],
   );
@@ -798,6 +872,7 @@ export function useLlamaModel(): UseLlamaModel {
 
     return () => {
       cancelled = true;
+      stopKeepAlive();
       const ctx = contextRef.current;
       if (ctx) {
         // El archivo del modelo se conserva: el borrado es explícito.
@@ -806,15 +881,63 @@ export function useLlamaModel(): UseLlamaModel {
     };
   }, [loadModelFromPath]);
 
+  // ── Segundo plano ──
+  //
+  // Con `keepAlive` el servicio sostiene el proceso y aquí no hay nada que
+  // hacer. Sin él se hace lo mismo que PocketPal: al salir se detiene la
+  // generación y se suelta el contexto, y al volver se recarga. Perder el
+  // modelo a propósito es mejor que perderlo por sorpresa a media respuesta.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        const pending = autoReleasedRef.current;
+        if (!pending) {
+          return;
+        }
+        autoReleasedRef.current = null;
+        loadModelFromPath(pending.path, pending.name).catch((err: any) => {
+          setError(err?.message || 'No se pudo recargar el modelo');
+          setStatus('error');
+        });
+        return;
+      }
+
+      const path = currentModelPathRef.current;
+      if (settingsRef.current.keepAlive || !contextRef.current || !path) {
+        return;
+      }
+      const name = modelNameRef.current ?? path;
+      const wasGenerating = generatingRef.current;
+      // Se apunta antes de soltar: si el sistema nos mata durante el proceso,
+      // el arranque en frío recarga igual desde la referencia persistida.
+      autoReleasedRef.current = {path, name};
+
+      const releaseForBackground = async () => {
+        await settleGeneration();
+        const ctx = contextRef.current;
+        contextRef.current = null;
+        try {
+          await ctx?.release();
+        } catch {
+          // Ya liberado.
+        }
+        setContextUsed(0);
+        setLoadProgress(0);
+        setStatus('idle');
+        setModelsVersion(v => v + 1);
+        if (wasGenerating) {
+          setStoppedInBackground(n => n + 1);
+        }
+      };
+      releaseForBackground();
+    });
+    return () => sub.remove();
+  }, [loadModelFromPath, settleGeneration]);
+
   // ── Liberar el contexto (el .gguf permanece en disco) ──
   const releaseModel = useCallback(async () => {
-    if (contextRef.current && generatingRef.current) {
-      try {
-        await contextRef.current.stopCompletion();
-      } catch {
-        // Already stopped.
-      }
-    }
+    await settleGeneration();
+    stopKeepAlive();
 
     if (contextRef.current) {
       try {
@@ -839,7 +962,8 @@ export function useLlamaModel(): UseLlamaModel {
     setLoadProgress(0);
     setError(null);
     setStatus('idle');
-  }, [refreshProcessMemory]);
+    autoReleasedRef.current = null;
+  }, [refreshProcessMemory, settleGeneration]);
 
   // ── Cargar un modelo instalado por su ruta ──
   const loadModelByPath = useCallback(
@@ -1000,6 +1124,13 @@ export function useLlamaModel(): UseLlamaModel {
 
   // ── Ajustes ──
   const updateSettings = useCallback((patch: Partial<Settings>) => {
+    // Fuera del actualizador: `setSettings` puede ejecutarse dos veces y
+    // arrancar servicios desde ahí sería un efecto secundario escondido.
+    if (patch.keepAlive === true && contextRef.current) {
+      startKeepAlive(aliveText(modelNameRef.current));
+    } else if (patch.keepAlive === false) {
+      stopKeepAlive();
+    }
     setSettings(prev => {
       const next = {...prev, ...patch};
       settingsRef.current = next;
@@ -1089,6 +1220,12 @@ export function useLlamaModel(): UseLlamaModel {
 
       generatingRef.current = true;
       setStatus('generating');
+      if (settingsRef.current.keepAlive) {
+        // El servicio impide que nos maten; el wake lock impide que la CPU se
+        // duerma con la pantalla apagada, que es lo que para la generación.
+        holdCpu();
+        updateKeepAlive(ALIVE_GENERATING);
+      }
 
       const maxInteractions = getMaxInteractions(lowMemoryRef.current);
       const pushMessage = (message: RNLlamaOAICompatibleMessage) => {
@@ -1194,7 +1331,8 @@ export function useLlamaModel(): UseLlamaModel {
       const router = makeRouter(interceptor);
 
       try {
-        const result = await contextRef.current!.completion(
+        const result = await runCompletion(
+          contextRef.current!,
           chatParams(),
           (data: TokenData) => router.feed(data),
         );
@@ -1247,7 +1385,7 @@ export function useLlamaModel(): UseLlamaModel {
         });
         const followRouter = makeRouter(followUp);
 
-        const followResult = await ctx.completion(chatParams(), (data: TokenData) =>
+        const followResult = await runCompletion(ctx, chatParams(), (data: TokenData) =>
           followRouter.feed(data),
         );
         followRouter.flushFinal(followResult.content || followResult.text || '');
@@ -1270,13 +1408,15 @@ export function useLlamaModel(): UseLlamaModel {
         throw err;
       } finally {
         generatingRef.current = false;
+        releaseCpu();
+        updateKeepAlive(aliveText(modelNameRef.current));
         if (contextRef.current) {
           setStatus('ready');
         }
         refreshProcessMemory();
       }
     },
-    [refreshProcessMemory],
+    [refreshProcessMemory, runCompletion],
   );
 
   // ── Stop generation ──
@@ -1314,6 +1454,7 @@ export function useLlamaModel(): UseLlamaModel {
 
     usingJinja,
     droppedTurns,
+    stoppedInBackground,
     newConversation,
     openConversation,
     deleteConversation,

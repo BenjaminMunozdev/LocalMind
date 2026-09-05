@@ -21,7 +21,7 @@ import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const KEYS = {
   schemaVersion: 'schemaVersion',
@@ -36,6 +36,7 @@ const KEYS = {
   settingsContextTokens: 'settings.contextTokens',
   settingsSystemPrompt: 'settings.systemPrompt',
   settingsEnableThinking: 'settings.enableThinking',
+  settingsKeepAlive: 'settings.keepAlive',
 } as const;
 
 /**
@@ -119,6 +120,13 @@ export interface Settings {
    * sigue detectando, solo que ya no se le pide que lo haga.
    */
   enableThinking: boolean;
+  /**
+   * Mantener vivo el proceso en segundo plano con un servicio en primer plano.
+   * Con false se hace lo contrario: al salir se detiene la generación y se
+   * libera el contexto, y al volver se recarga. Perder el modelo a propósito
+   * es mejor que perderlo por sorpresa a media respuesta.
+   */
+  keepAlive: boolean;
 }
 
 /** Pasos del stepper de contexto, como en el artboard. */
@@ -174,6 +182,12 @@ function ensureSchema(s: Store): void {
   }
   if (version === 1 || version === 2 || version === 3) {
     adoptLoneChat(s);
+    s.set(KEYS.schemaVersion, SCHEMA_VERSION);
+    return;
+  }
+  if (version === 4) {
+    // La 5 solo añade un ajuste con valor por defecto: nada que convertir y
+    // nada que tirar. El historial de la 4 se queda tal cual.
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
@@ -708,6 +722,9 @@ export function loadSettings(defaults: Settings): Settings {
       enableThinking: s.contains(KEYS.settingsEnableThinking)
         ? s.getBoolean(KEYS.settingsEnableThinking) === true
         : defaults.enableThinking,
+      keepAlive: s.contains(KEYS.settingsKeepAlive)
+        ? s.getBoolean(KEYS.settingsKeepAlive) === true
+        : defaults.keepAlive,
     };
   } catch {
     return defaults;
@@ -727,6 +744,7 @@ export function saveSettings(settings: Settings): void {
       settings.systemPrompt.slice(0, MAX_PROMPT_CHARS),
     );
     s.set(KEYS.settingsEnableThinking, settings.enableThinking);
+    s.set(KEYS.settingsKeepAlive, settings.keepAlive);
     if (settings.contextTokens === null) {
       s.remove(KEYS.settingsContextTokens);
     } else {

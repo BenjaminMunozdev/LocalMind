@@ -225,6 +225,25 @@ export default function Settings({
           </Text>
         </View>
 
+        {/* ── Proceso en segundo plano ── */}
+        <View style={s.ctxBlock}>
+          <Pressable
+            testID="keepalive-toggle"
+            onPress={() => updateSettings({keepAlive: !settings.keepAlive})}
+            hitSlop={space.rhythm * 3}
+            style={s.controlRowCenter}>
+            <Text style={s.controlLabel}>mantener vivo en segundo plano</Text>
+            <Text style={settings.keepAlive ? s.value : s.valueOff}>
+              {settings.keepAlive ? 'activo' : 'desactivado'}
+            </Text>
+          </Pressable>
+          <Text style={s.ctxNote}>
+            {settings.keepAlive
+              ? 'una notificación fija sostiene el proceso con el modelo en memoria, y la generación sigue con la pantalla apagada'
+              : 'al salir se detiene la generación y se libera el modelo, y al volver se recarga. sin notificación y sin gasto en segundo plano'}
+          </Text>
+        </View>
+
         {/* ── System prompt ── */}
         <SectionLabel>SYSTEM PROMPT</SectionLabel>
         <View style={s.promptBlock}>

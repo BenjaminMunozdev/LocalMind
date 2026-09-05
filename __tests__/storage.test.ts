@@ -220,6 +220,7 @@ describe('storage · migración desde la versión 1', () => {
       contextTokens: null,
       systemPrompt: 'por defecto',
       enableThinking: false,
+      keepAlive: true,
     };
 
     expect(s.loadModelRef()).toEqual({
@@ -239,6 +240,7 @@ describe('storage · ajustes', () => {
     contextTokens: null,
     systemPrompt: 'por defecto',
     enableThinking: false,
+    keepAlive: true,
   };
 
   it('sin nada guardado devuelve los valores del llamante', () => {
@@ -251,6 +253,7 @@ describe('storage · ajustes', () => {
       contextTokens: 8192,
       systemPrompt: 'seco y en español',
       enableThinking: true,
+      keepAlive: false,
     });
 
     expect(bootApp().loadSettings(defaults)).toEqual({
@@ -258,6 +261,7 @@ describe('storage · ajustes', () => {
       contextTokens: 8192,
       systemPrompt: 'seco y en español',
       enableThinking: true,
+      keepAlive: false,
     });
   });
 

@@ -55,6 +55,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     updateSettings: jest.fn(),
     usingJinja: true,
     droppedTurns: 0,
+    stoppedInBackground: 0,
     newConversation: jest.fn(),
     openConversation: jest.fn(),
     deleteConversation: jest.fn(),

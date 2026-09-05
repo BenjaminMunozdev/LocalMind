@@ -184,6 +184,18 @@ describe('historial · migración desde la conversación única', () => {
     expect(rawStore().getNumber('schemaVersion')).toBe(s.SCHEMA_VERSION);
   });
 
+  it('de la 4 a la 5 no se pierde el historial: solo se añade un ajuste', () => {
+    const first = bootApp();
+    first.saveChatState([block('u-1', 'lo de la 4')], messages, 'qwen.gguf');
+    // Se vuelve a la versión anterior, como si la app fuera la de antes.
+    rawStore().set('schemaVersion', 4);
+
+    const s = bootApp();
+    expect(s.loadIndex().sessions).toHaveLength(1);
+    expect(s.loadChatState()!.blocks[0].text).toBe('lo de la 4');
+    expect(rawStore().getNumber('schemaVersion')).toBe(s.SCHEMA_VERSION);
+  });
+
   it('sin chat.state guardado, migrar no inventa conversaciones', () => {
     const store = rawStore();
     store.set('schemaVersion', 2);

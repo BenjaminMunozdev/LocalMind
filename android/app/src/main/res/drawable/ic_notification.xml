@@ -1,0 +1,14 @@
+<!--
+  Icono de la notificación permanente: el mismo bloque que hace de cursor de
+  generación en la conversación. Monocromo, que es lo único que Android pinta
+  en la barra de estado.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9,4h6v16h-6z" />
+</vector>

@@ -5,6 +5,17 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 
+    <!--
+      El servicio en primer plano mantiene vivo el proceso mientras hay un
+      modelo mapeado; el wake lock sostiene la CPU mientras se genera con la
+      pantalla apagada. POST_NOTIFICATIONS es solo para que se vea la
+      notificacion: sin ella el servicio corre igual.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
@@ -31,5 +42,14 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+
+      <service
+        android:name=".KeepAliveService"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+        <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="Mantiene en memoria el modelo de lenguaje local que el usuario ha cargado, para que el sistema no mate el proceso y se pierda la generacion en curso." />
+      </service>
     </application>
 </manifest>

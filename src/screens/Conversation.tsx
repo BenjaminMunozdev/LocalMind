@@ -431,6 +431,27 @@ export default function Conversation({
     ]);
   }, [llm.droppedTurns]);
 
+  /* ─── Aviso de modelo soltado en segundo plano ─── */
+
+  const seenStopRef = useRef(llm.stoppedInBackground);
+  useEffect(() => {
+    if (llm.stoppedInBackground <= seenStopRef.current) {
+      return;
+    }
+    seenStopRef.current = llm.stoppedInBackground;
+    // Solo pasa con «mantener vivo» apagado, que es una decisión del usuario.
+    // Aun así la respuesta se paró sola: queda dicho por qué.
+    setBlocks(p => [
+      ...p,
+      {
+        id: nextId('sys'),
+        kind: 'system',
+        text: 'generación detenida · el modelo se liberó al salir de la app',
+        level: 'info',
+      },
+    ]);
+  }, [llm.stoppedInBackground]);
+
   /* ─── Nueva conversación ─── */
 
   // Sin confirmación: ya no borra nada. La conversación abierta queda

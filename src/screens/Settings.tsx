@@ -240,7 +240,7 @@ export default function Settings({
           <Text style={s.ctxNote}>
             {settings.keepAlive
               ? 'una notificación fija sostiene el proceso con el modelo en memoria, y la generación sigue con la pantalla apagada'
-              : 'al salir se detiene la generación y se libera el modelo, y al volver se recarga. sin notificación y sin gasto en segundo plano'}
+              : 'bloquear la pantalla cuenta como salir: se detiene la generación y se libera el modelo, y al volver se recarga. sin notificación y sin gasto en segundo plano'}
           </Text>
         </View>
 

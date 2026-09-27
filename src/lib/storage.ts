@@ -2,7 +2,7 @@
  * storage
  *
  * Persistencia local sobre MMKV. Un único punto de lectura y escritura para
- * el modelo seleccionado y el estado del chat.
+ * el modelo seleccionado, el estado del chat y los proveedores remotos.
  *
  * Reglas:
  * - Nada de aquí lanza nunca. Si el almacén no abre, si falta el esquema o si
@@ -15,19 +15,27 @@
  * - Cada conversación es una clave suya (`chat.session.<id>`) y un índice
  *   aparte guarda solo metadatos, para que arrancar la app lea una
  *   conversación y no el historial entero.
+ * - Aquí no se guarda ningún secreto. MMKV escribe en claro: las claves de API
+ *   van cifradas al almacén nativo (lib/secrets), y aquí solo queda si un
+ *   proveedor lleva clave o no.
  */
 
 import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const KEYS = {
   schemaVersion: 'schemaVersion',
-  modelPath: 'model.path',
-  modelName: 'model.name',
-  modelSizeBytes: 'model.sizeBytes',
+  /** Modelo activo, local o remoto, como un solo JSON. */
+  modelActive: 'model.active',
+  /** Proveedores remotos configurados, sin claves. */
+  providers: 'remote.providers',
+  /** Modelos remotos marcados como favoritos. */
+  favorites: 'remote.favorites',
+  /** Prefijo; la clave completa lleva el id del proveedor. */
+  catalog: 'remote.catalog.',
   chatIndex: 'chat.index',
   chatCurrent: 'chat.current',
   /** Prefijo; la clave completa lleva el id de la conversación. */
@@ -37,6 +45,13 @@ const KEYS = {
   settingsSystemPrompt: 'settings.systemPrompt',
   settingsEnableThinking: 'settings.enableThinking',
   settingsKeepAlive: 'settings.keepAlive',
+} as const;
+
+/** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */
+const LEGACY_MODEL_KEYS = {
+  path: 'model.path',
+  name: 'model.name',
+  sizeBytes: 'model.sizeBytes',
 } as const;
 
 /**
@@ -82,6 +97,16 @@ export interface ChatState {
   messages: StoredMessage[];
 }
 
+/**
+ * Proveedor de un modelo remoto, tal como se llamaba al hablar con él. Se
+ * copia el nombre a propósito: si luego se renombra o se borra, el historial
+ * sigue diciendo la verdad sobre adónde fue la conversación.
+ */
+export interface ProviderTag {
+  id: string;
+  name: string;
+}
+
 /** Lo que el índice sabe de una conversación sin abrirla. */
 export interface SessionMeta {
   id: string;
@@ -90,8 +115,24 @@ export interface SessionMeta {
   updatedAt: number;
   blocks: number;
   bytes: number;
-  /** Modelo con el que se habló, si se sabe. */
+  /**
+   * Modelo con el que se habló por última vez, si se sabe: el nombre del
+   * .gguf o el id del modelo remoto.
+   */
   model: string | null;
+  /** Presente solo si ese modelo era remoto. */
+  provider?: ProviderTag;
+  /**
+   * Algún turno de esta conversación salió del dispositivo. No vuelve a
+   * false: basta un turno remoto para que el historial entero se haya enviado.
+   */
+  leftDevice?: boolean;
+}
+
+/** Cómo se describe el modelo de una conversación al guardarla. */
+export interface SessionOrigin {
+  provider?: ProviderTag | null;
+  leftDevice?: boolean;
 }
 
 export interface ChatIndex {
@@ -106,6 +147,43 @@ export interface ModelRef {
   path: string;
   name: string;
   sizeBytes: number;
+}
+
+/** El modelo que responde: un .gguf en disco o uno servido por un proveedor. */
+export type ActiveModel =
+  | ({kind: 'local'} & ModelRef)
+  | {kind: 'remote'; providerId: string; model: string};
+
+/**
+ * Un proveedor compatible con OpenAI. La clave no está aquí: `hasKey` dice
+ * si la lleva, y el valor vive cifrado en el almacén nativo. Guardarlo
+ * permite distinguir un proveedor que no pide clave de uno que la perdió al
+ * pasar a otro dispositivo.
+ */
+export interface StoredProvider {
+  id: string;
+  name: string;
+  /** Normalizada: https, sin barra final. */
+  baseUrl: string;
+  hasKey: boolean;
+  createdAt: number;
+}
+
+export interface FavoriteModel {
+  providerId: string;
+  modelId: string;
+}
+
+/** Lo que se guarda de cada modelo de `/models`: lo justo para el selector. */
+export interface CatalogModel {
+  id: string;
+  name?: string;
+  contextLength?: number;
+}
+
+export interface CatalogCache {
+  fetchedAt: number;
+  models: CatalogModel[];
 }
 
 export interface Settings {
@@ -166,6 +244,9 @@ function getStore(): Store | null {
  * 3 → 4 sí convierte: la conversación única de `chat.state` pasa a ser la
  * primera del historial, con su entrada en el índice, sin perder nada.
  *
+ * 5 → 6 junta las tres claves del modelo en `model.active`, que ahora puede
+ * ser local o remoto. Proveedores, favoritos y catálogo nacen ausentes.
+ *
  * El descarte total queda para versiones desconocidas: datos de un esquema
  * que no sabemos leer, o de una versión posterior tras instalar una app más
  * vieja. Ahí arrancar limpio es lo único honesto.
@@ -182,12 +263,15 @@ function ensureSchema(s: Store): void {
   }
   if (version === 1 || version === 2 || version === 3) {
     adoptLoneChat(s);
+    adoptModelRef(s);
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
-  if (version === 4) {
-    // La 5 solo añade un ajuste con valor por defecto: nada que convertir y
-    // nada que tirar. El historial de la 4 se queda tal cual.
+  if (version === 4 || version === 5) {
+    // La 5 solo añadió un ajuste con valor por defecto. La 6 junta el modelo
+    // en una clave; el historial se queda tal cual, porque la etiqueta de
+    // proveedor es opcional y una conversación sin ella es local.
+    adoptModelRef(s);
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
@@ -225,13 +309,35 @@ function adoptLoneChat(s: Store): void {
         updatedAt: updatedAt ?? Date.now(),
         blocks: blocks.length,
         bytes: utf8Length(raw),
-        model: s.getString(KEYS.modelName) ?? null,
+        model: s.getString(LEGACY_MODEL_KEYS.name) ?? null,
       },
     ],
     dropped: 0,
     droppedAt: null,
   });
   s.set(KEYS.chatCurrent, id);
+}
+
+/**
+ * Las tres claves del modelo pasan a una. Sin ruta no hay referencia válida
+ * que conservar: el arranque la buscaría en disco y no la encontraría.
+ */
+function adoptModelRef(s: Store): void {
+  const path = s.getString(LEGACY_MODEL_KEYS.path);
+  const name = s.getString(LEGACY_MODEL_KEYS.name);
+  const sizeBytes = s.getNumber(LEGACY_MODEL_KEYS.sizeBytes);
+  s.remove(LEGACY_MODEL_KEYS.path);
+  s.remove(LEGACY_MODEL_KEYS.name);
+  s.remove(LEGACY_MODEL_KEYS.sizeBytes);
+  if (path && name) {
+    const active: ActiveModel = {
+      kind: 'local',
+      path,
+      name,
+      sizeBytes: sizeBytes ?? 0,
+    };
+    s.set(KEYS.modelActive, JSON.stringify(active));
+  }
 }
 
 /** Almacén listo y migrado, o null. Nunca lanza. */
@@ -358,6 +464,14 @@ function titleOf(blocks: StoredBlock[]): string {
   return `${space > MAX_TITLE_CHARS / 2 ? cut.slice(0, space) : cut}…`;
 }
 
+function isProviderTag(value: unknown): value is ProviderTag {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const t = value as Record<string, unknown>;
+  return typeof t.id === 'string' && typeof t.name === 'string';
+}
+
 function isSessionMeta(value: unknown): value is SessionMeta {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -371,6 +485,22 @@ function isSessionMeta(value: unknown): value is SessionMeta {
     typeof m.bytes === 'number' &&
     (typeof m.model === 'string' || m.model === null)
   );
+}
+
+/**
+ * Los campos opcionales se validan aparte: uno malformado se descarta sin
+ * tirar la conversación entera. `leftDevice` solo cuenta si es true: lo que
+ * no se sabe no se puede afirmar.
+ */
+function cleanMeta(meta: SessionMeta): SessionMeta {
+  const {provider, leftDevice, ...rest} = meta;
+  return {
+    ...rest,
+    ...(isProviderTag(provider)
+      ? {provider: {id: provider.id, name: provider.name}}
+      : {}),
+    ...(leftDevice === true ? {leftDevice: true} : {}),
+  };
 }
 
 const EMPTY_INDEX: ChatIndex = {sessions: [], dropped: 0, droppedAt: null};
@@ -387,7 +517,9 @@ function readIndex(s: Store): ChatIndex {
     }
     const {sessions, dropped, droppedAt} = parsed as Record<string, unknown>;
     return {
-      sessions: Array.isArray(sessions) ? sessions.filter(isSessionMeta) : [],
+      sessions: Array.isArray(sessions)
+        ? sessions.filter(isSessionMeta).map(cleanMeta)
+        : [],
       dropped: typeof dropped === 'number' ? dropped : 0,
       droppedAt: typeof droppedAt === 'number' ? droppedAt : null,
     };
@@ -512,6 +644,7 @@ export function saveChatState(
   blocks: StoredBlock[],
   messages: StoredMessage[],
   model: string | null = null,
+  origin: SessionOrigin = {},
 ): StoredBlock[] {
   const s = ready();
   if (!s) {
@@ -539,6 +672,7 @@ export function saveChatState(
     // Estrictamente creciente: dos guardados en el mismo milisegundo dejarían
     // el orden del historial —y con él, cuál se descarta— al azar.
     const newest = index.sessions.reduce((max, m) => Math.max(max, m.updatedAt), 0);
+    const previous = index.sessions.find(m => m.id === id);
     const meta: SessionMeta = {
       id,
       title: titleOf(kept),
@@ -546,6 +680,10 @@ export function saveChatState(
       blocks: kept.length,
       bytes: utf8Length(json),
       model,
+      // El proveedor describe al modelo de ahora: va y viene con él.
+      ...(origin.provider ? {provider: {...origin.provider}} : {}),
+      // Salir del dispositivo no se deshace.
+      ...(previous?.leftDevice || origin.leftDevice ? {leftDevice: true} : {}),
     };
     const merged = [...index.sessions.filter(m => m.id !== id), meta];
     writeIndex(s, enforceBudget(s, {...index, sessions: merged}, id));
@@ -627,48 +765,305 @@ export function clearChatState(): void {
 
 /* ─── Modelo ─── */
 
-/** Referencia al último modelo cargado, o null. Nunca lanza. */
-export function loadModelRef(): ModelRef | null {
+function isActiveModel(value: unknown): value is ActiveModel {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const m = value as Record<string, unknown>;
+  if (m.kind === 'local') {
+    return (
+      typeof m.path === 'string' &&
+      m.path.length > 0 &&
+      typeof m.name === 'string' &&
+      typeof m.sizeBytes === 'number'
+    );
+  }
+  if (m.kind === 'remote') {
+    return (
+      typeof m.providerId === 'string' &&
+      typeof m.model === 'string' &&
+      m.model.length > 0
+    );
+  }
+  return false;
+}
+
+/** El modelo activo, local o remoto, o null. Nunca lanza. */
+export function loadActiveModel(): ActiveModel | null {
   const s = ready();
   if (!s) {
     return null;
   }
   try {
-    const path = s.getString(KEYS.modelPath);
-    const name = s.getString(KEYS.modelName);
-    const sizeBytes = s.getNumber(KEYS.modelSizeBytes);
-    if (!path || !name) {
+    const raw = s.getString(KEYS.modelActive);
+    if (!raw) {
       return null;
     }
-    return {path, name, sizeBytes: sizeBytes ?? 0};
+    const parsed: unknown = JSON.parse(raw);
+    return isActiveModel(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-export function saveModelRef(ref: ModelRef): void {
+export function saveActiveModel(active: ActiveModel): void {
   const s = ready();
   if (!s) {
     return;
   }
   try {
-    s.set(KEYS.modelPath, ref.path);
-    s.set(KEYS.modelName, ref.name);
-    s.set(KEYS.modelSizeBytes, ref.sizeBytes);
+    s.set(KEYS.modelActive, JSON.stringify(active));
   } catch {
     // Nada que hacer.
   }
 }
 
-export function clearModelRef(): void {
+export function clearActiveModel(): void {
   const s = ready();
   if (!s) {
     return;
   }
   try {
-    s.remove(KEYS.modelPath);
-    s.remove(KEYS.modelName);
-    s.remove(KEYS.modelSizeBytes);
+    s.remove(KEYS.modelActive);
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/** Referencia al último .gguf cargado, o null si no hay o el activo es remoto. */
+export function loadModelRef(): ModelRef | null {
+  const active = loadActiveModel();
+  if (active?.kind !== 'local') {
+    return null;
+  }
+  const {path, name, sizeBytes} = active;
+  return {path, name, sizeBytes};
+}
+
+export function saveModelRef(ref: ModelRef): void {
+  saveActiveModel({kind: 'local', ...ref});
+}
+
+/**
+ * Suelta la referencia al .gguf. Si el activo es remoto no hay nada local que
+ * soltar, y borrarlo dejaría al usuario sin el modelo que eligió.
+ */
+export function clearModelRef(): void {
+  if (loadActiveModel()?.kind === 'local') {
+    clearActiveModel();
+  }
+}
+
+/* ─── Proveedores remotos ─── */
+
+/** Topes de lo que se guarda. MMKV mapea el archivo entero en memoria. */
+export const MAX_PROVIDERS = 16;
+export const MAX_PROVIDER_NAME = 32;
+export const MAX_CATALOG_MODELS = 2000;
+
+function isStoredProvider(value: unknown): value is StoredProvider {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const p = value as Record<string, unknown>;
+  return (
+    typeof p.id === 'string' &&
+    typeof p.name === 'string' &&
+    typeof p.baseUrl === 'string' &&
+    typeof p.hasKey === 'boolean' &&
+    typeof p.createdAt === 'number'
+  );
+}
+
+function readJsonArray<T>(
+  s: Store,
+  key: string,
+  guard: (value: unknown) => value is T,
+): T[] {
+  try {
+    const raw = s.getString(key);
+    if (!raw) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(guard) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Id opaco para un proveedor nuevo. Es también el id de su secreto. */
+export function newProviderId(): string {
+  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Proveedores en el orden en que se crearon. Nunca lanza. */
+export function loadProviders(): StoredProvider[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  return readJsonArray(s, KEYS.providers, isStoredProvider).sort(
+    (a, b) => a.createdAt - b.createdAt,
+  );
+}
+
+export function loadProvider(id: string): StoredProvider | null {
+  return loadProviders().find(p => p.id === id) ?? null;
+}
+
+/** Crea o sustituye por id. Devuelve false si no se pudo escribir. */
+export function upsertProvider(provider: StoredProvider): boolean {
+  const s = ready();
+  if (!s) {
+    return false;
+  }
+  try {
+    const rest = loadProviders().filter(p => p.id !== provider.id);
+    s.set(KEYS.providers, JSON.stringify([...rest, provider]));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Borra un proveedor y lo que cuelga de él: favoritos, catálogo y, si era el
+ * modelo activo, la referencia. La clave cifrada la borra quien llama, porque
+ * vive en otro almacén. Las conversaciones conservan su etiqueta.
+ */
+export function removeProvider(id: string): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    const providers = loadProviders().filter(p => p.id !== id);
+    const favorites = loadFavorites().filter(f => f.providerId !== id);
+    const active = loadActiveModel();
+    s.set(KEYS.providers, JSON.stringify(providers));
+    s.set(KEYS.favorites, JSON.stringify(favorites));
+    s.remove(KEYS.catalog + id);
+    if (active?.kind === 'remote' && active.providerId === id) {
+      s.remove(KEYS.modelActive);
+    }
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/* ─── Favoritos ─── */
+
+function isFavorite(value: unknown): value is FavoriteModel {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const f = value as Record<string, unknown>;
+  return typeof f.providerId === 'string' && typeof f.modelId === 'string';
+}
+
+/** En el orden en que se marcaron. Nunca lanza. */
+export function loadFavorites(): FavoriteModel[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  return readJsonArray(s, KEYS.favorites, isFavorite);
+}
+
+export function setFavorite(
+  providerId: string,
+  modelId: string,
+  favorite: boolean,
+): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    const rest = loadFavorites().filter(
+      f => !(f.providerId === providerId && f.modelId === modelId),
+    );
+    s.set(
+      KEYS.favorites,
+      JSON.stringify(favorite ? [...rest, {providerId, modelId}] : rest),
+    );
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/* ─── Catálogo ─── */
+
+function isCatalogModel(value: unknown): value is CatalogModel {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const m = value as Record<string, unknown>;
+  return (
+    typeof m.id === 'string' &&
+    (m.name === undefined || typeof m.name === 'string') &&
+    (m.contextLength === undefined || typeof m.contextLength === 'number')
+  );
+}
+
+/** Última lista de `/models` de un proveedor, o null. Nunca lanza. */
+export function loadCatalog(providerId: string): CatalogCache | null {
+  const s = ready();
+  if (!s) {
+    return null;
+  }
+  try {
+    const raw = s.getString(KEYS.catalog + providerId);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof parsed.fetchedAt !== 'number' || !Array.isArray(parsed.models)) {
+      return null;
+    }
+    return {
+      fetchedAt: parsed.fetchedAt,
+      models: parsed.models.filter(isCatalogModel),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Olvida la lista de un proveedor: la de otra URL no le sirve. */
+export function clearCatalog(providerId: string): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.remove(KEYS.catalog + providerId);
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/**
+ * Guarda la lista recortada a lo que usa el selector. OpenRouter devuelve
+ * cientos de modelos con descripción y precios: aquí solo entran id, nombre
+ * y ventana.
+ */
+export function saveCatalog(providerId: string, models: CatalogModel[]): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    const trimmed = models.slice(0, MAX_CATALOG_MODELS).map(m => ({
+      id: m.id,
+      ...(m.name ? {name: m.name} : {}),
+      ...(m.contextLength ? {contextLength: m.contextLength} : {}),
+    }));
+    s.set(
+      KEYS.catalog + providerId,
+      JSON.stringify({fetchedAt: Date.now(), models: trimmed}),
+    );
   } catch {
     // Nada que hacer.
   }

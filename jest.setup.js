@@ -54,6 +54,44 @@ NativeModules.LocalMindKeepAlive = {
   releaseCpu: jest.fn(),
 };
 
+// Almacén de secretos: el Keystore no existe fuera del binario. Este guarda en
+// memoria, sin cifrar, y deja simular lo que en el dispositivo pasa solo: una
+// entrada que ya no se puede abrir, o un Keystore que falla al escribir.
+// Mismo criterio que arriba: se registra el módulo nativo y los tests pasan
+// por el envoltorio de verdad.
+const mockSecrets = new Map();
+const mockUnreadable = new Set();
+NativeModules.LocalMindSecretStore = {
+  set: jest.fn(async (id, value) => {
+    mockSecrets.set(id, value);
+    mockUnreadable.delete(id);
+  }),
+  get: jest.fn(async id => {
+    if (mockUnreadable.has(id)) {
+      return {state: 'unreadable'};
+    }
+    return mockSecrets.has(id)
+      ? {state: 'ok', value: mockSecrets.get(id)}
+      : {state: 'absent'};
+  }),
+  check: jest.fn(async id => {
+    if (mockUnreadable.has(id)) {
+      return 'unreadable';
+    }
+    return mockSecrets.has(id) ? 'ok' : 'absent';
+  }),
+  remove: jest.fn(async id => {
+    mockSecrets.delete(id);
+    mockUnreadable.delete(id);
+  }),
+  /** Solo tests: deja una entrada guardada pero ilegible. */
+  __makeUnreadable: id => mockUnreadable.add(id),
+  __reset: () => {
+    mockSecrets.clear();
+    mockUnreadable.clear();
+  },
+};
+
 jest.mock('react-native-blob-util', () => ({
   __esModule: true,
   default: {

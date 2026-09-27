@@ -102,6 +102,18 @@ async function layoutSlider(
   return slider;
 }
 
+it('la nota de privacidad dice lo local, lo remoto y dónde van las claves', async () => {
+  const tree = await mount(makeLlm());
+  const text = textOf(tree).replace(/\s+/g, ' ');
+  expect(text).toContain('Un modelo .gguf infiere en el dispositivo');
+  expect(text).toContain(
+    'Con un modelo remoto, cada mensaje viaja a su proveedor junto con toda la conversación.',
+  );
+  expect(text).toContain('Las claves de API se guardan cifradas con el Keystore');
+  expect(text).toContain('las conversaciones, en disco local y sin cifrar');
+  await ReactTestRenderer.act(() => tree.unmount());
+});
+
 describe('Ajustes', () => {
   it('muestra los tres ajustes y ningún bloque de servidor', async () => {
     const tree = await mount(makeLlm());

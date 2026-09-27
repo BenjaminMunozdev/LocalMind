@@ -1,0 +1,347 @@
+/**
+ * Motor local: un .gguf mapeado en memoria a través de llama.rn.
+ *
+ * Todo lo que sabe de llama.rn vive aquí —parámetros de carga, la sonda de la
+ * plantilla, las stop words, el reparto de tokens entre respuesta y
+ * razonamiento—, detrás del mismo contrato que cualquier otro motor. El turno
+ * no distingue quién le responde.
+ */
+
+import {
+  initLlama,
+  type LlamaContext,
+  type NativeCompletionResult,
+  type RNLlamaOAICompatibleMessage,
+  type TokenData,
+} from 'llama.rn';
+import type {
+  ChatDelta,
+  ChatEngine,
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+  StopReason,
+  ToolCall,
+} from '../chat/types';
+
+/* ─── Carga ─── */
+
+/**
+ * Ventana por defecto. 2048 se llenaba en una docena de mensajes. El detector
+ * de RAM ya solo sirve para bajarla en equipos que no la aguantan.
+ */
+export const AUTO_CTX = 8192;
+export const AUTO_CTX_LOW = 4096;
+
+/**
+ * Init params por nivel de memoria. `contextTokens` es la preferencia del
+ * usuario: si la hay manda sobre el automático, y si el contexto no cabe en
+ * RAM sigue existiendo el intento de reserva.
+ */
+function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
+  return {
+    primary: {
+      n_ctx: contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX),
+      n_batch: isLowMemory ? 512 : 1024,
+      n_gpu_layers: 99,
+      use_mlock: false,
+      use_mmap: true,
+    },
+    fallback: {
+      n_ctx: isLowMemory ? 1024 : 2048,
+      n_batch: 256,
+      n_gpu_layers: 0,
+      use_mlock: false,
+      use_mmap: true,
+    },
+  };
+}
+
+/* ─── Generación ─── */
+
+/**
+ * Con jinja los tokens de fin salen de los metadatos del modelo, así que esta
+ * lista solo actúa de red por si la plantilla no los declara. Era larga
+ * cuando formábamos el prompt a mano; una stop word de más corta respuestas
+ * legítimas, así que se queda en el mínimo.
+ */
+const STOP_WORDS_JINJA = ['</s>'];
+
+/** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
+const STOP_WORDS = [
+  '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
+  '<|im_end|>', '<|EOT|>', '<|END_OF_TURN_TOKEN|>',
+  '<|end_of_turn|>', '<|endoftext|>',
+];
+
+const COMPLETION_PARAMS = {
+  /**
+   * Sin tope. Un tope fijo cortaba a media línea, y el modelo lee su propia
+   * respuesta truncada en el turno siguiente como un fallo y se disculpa.
+   * -1 es infinito en llama.rn: genera hasta fin de secuencia o hasta agotar
+   * la ventana, que es el límite honesto.
+   */
+  n_predict: -1,
+  top_p: 0.95,
+  top_k: 40,
+  min_p: 0.05,
+};
+
+/**
+ * Motivo del corte, leído del resultado nativo. No se infiere del texto.
+ * Las interrupciones no cuentan: quién la pidió solo lo sabe el turno.
+ */
+function naturalStopReason(
+  result: NativeCompletionResult,
+): Exclude<StopReason, 'stopped'> {
+  if (result.context_full) {
+    return 'contextFull';
+  }
+  if (result.stopped_eos) {
+    return 'eos';
+  }
+  if (result.stopped_word || result.stopping_word) {
+    return 'word';
+  }
+  if (result.stopped_limit) {
+    return 'limit';
+  }
+  return 'eos';
+}
+
+/**
+ * El historial ya tiene la forma que espera la plantilla jinja, herramientas
+ * incluidas: llama.rn lo serializa entero. Su tipo solo declara `role` y
+ * `content`, así que lo único que hay que tocar es un contenido nulo. Un
+ * mensaje que ya encaja pasa tal cual, sin copiarlo.
+ */
+function toLlamaMessage(message: ChatMessage): RNLlamaOAICompatibleMessage {
+  if (message.content === null) {
+    return {...message, content: ''} as RNLlamaOAICompatibleMessage;
+  }
+  return message as RNLlamaOAICompatibleMessage;
+}
+
+function toToolCalls(result: NativeCompletionResult): ToolCall[] {
+  return (result.tool_calls ?? []).map((call, i) => ({
+    id: call.id ?? `call_${i}`,
+    type: 'function',
+    function: {name: call.function.name, arguments: call.function.arguments},
+  }));
+}
+
+/* ─── Motor ─── */
+
+export interface LocalEngine extends ChatEngine {
+  readonly kind: 'local';
+  /**
+   * Si el contexto acepta la plantilla jinja del propio .gguf. Con false se
+   * usa la ruta heredada: sin razonamiento separado y con las stop words a
+   * mano.
+   */
+  readonly usingJinja: boolean;
+  readonly gpu: boolean;
+  /** n_ctx efectivo: el primario, o el de reserva si aquel no cupo en RAM. */
+  readonly contextTokens: number;
+}
+
+function createLocalEngine(
+  context: LlamaContext,
+  usingJinja: boolean,
+  contextTokens: number,
+): LocalEngine {
+  /**
+   * Pendiente mientras hay una completion nativa en vuelo. Es lo único que hay
+   * que esperar antes de soltar el contexto: liberarlo con la generación
+   * dentro de llama.cpp es una carrera. El resto del turno —la búsqueda web,
+   * por ejemplo— puede durar lo que quiera y ya sabe sobrevivir a que el
+   * contexto desaparezca debajo.
+   */
+  let inFlight: Promise<void> | null = null;
+
+  /**
+   * Con jinja manda la plantilla del propio .gguf: de ahí salen los tokens de
+   * fin y el bloque de razonamiento, y por eso la lista de stop words se
+   * queda en el mínimo. Sin jinja, la ruta heredada las necesita todas.
+   */
+  const paramsFor = (request: ChatRequest) => ({
+    messages: request.messages.map(toLlamaMessage),
+    ...COMPLETION_PARAMS,
+    temperature: request.temperature,
+    ...(usingJinja
+      ? {
+          jinja: true,
+          enable_thinking: request.enableThinking ?? false,
+          stop: STOP_WORDS_JINJA,
+          // Solo si alguien las pide: la plantilla cambia de forma con ellas.
+          ...(request.tools ? {tools: request.tools} : {}),
+          ...(request.tool_choice
+            ? {
+                tool_choice:
+                  typeof request.tool_choice === 'string'
+                    ? request.tool_choice
+                    : JSON.stringify(request.tool_choice),
+              }
+            : {}),
+          // llama.rn lo tipa como `object`, pero solo le hace JSON.stringify
+          // antes de pasarlo al nativo: un booleano llega como "true".
+          ...(request.parallel_tool_calls !== undefined
+            ? {
+                parallel_tool_calls:
+                  request.parallel_tool_calls as unknown as object,
+              }
+            : {}),
+        }
+      : {stop: STOP_WORDS}),
+  });
+
+  return {
+    kind: 'local',
+    usingJinja,
+    gpu: context.gpu,
+    contextTokens,
+
+    async complete(request, onDelta: (delta: ChatDelta) => void) {
+      /**
+       * Reparte cada token entre respuesta y razonamiento.
+       *
+       * Ojo con la semántica: `content` y `reasoning_content` llegan
+       * ACUMULADOS —parseChatOutput parsea todo el texto generado hasta ese
+       * momento—, mientras que `token` sí es un delta. Así que el delta de
+       * contenido se calcula aquí. Sin jinja no hay parseo y el token crudo es
+       * lo único que hay.
+       */
+      let sent = '';
+      const onToken = (data: TokenData) => {
+        if (!usingJinja) {
+          if (data.token) {
+            // `sent` también cuenta aquí: si no, el cierre repetiría todo el
+            // texto.
+            sent += data.token;
+            onDelta({content: data.token});
+          }
+          return;
+        }
+        if (data.reasoning_content) {
+          onDelta({reasoningSoFar: data.reasoning_content});
+        }
+        if (data.content !== undefined) {
+          const delta = data.content.slice(sent.length);
+          sent = data.content;
+          if (delta) {
+            onDelta({content: delta});
+          }
+        }
+      };
+
+      let done = () => {};
+      inFlight = new Promise<void>(resolve => {
+        done = resolve;
+      });
+      let result: NativeCompletionResult;
+      try {
+        result = await context.completion(paramsFor(request), onToken);
+      } finally {
+        done();
+        inFlight = null;
+      }
+
+      // El contenido ya viene filtrado de razonamiento cuando hay parseo.
+      const finalText = result.content || result.text || '';
+      // Red de seguridad: si el parseo parcial falló en todos los tokens, la
+      // UI se habría quedado vacía. El resultado final sí trae el texto.
+      if (finalText.length > sent.length) {
+        onDelta({content: finalText.slice(sent.length)});
+        sent = finalText;
+      }
+
+      const {timings} = result;
+      const out: ChatResult = {
+        content: finalText,
+        reasoning: result.reasoning_content ?? '',
+        toolCalls: toToolCalls(result),
+        interrupted: result.interrupted === true,
+        stopReason: naturalStopReason(result),
+        contextTokens: result.tokens_evaluated ?? 0,
+        timing: {
+          tokensPerSecond: timings?.predicted_per_second ?? 0,
+          msPerToken: timings?.predicted_per_token_ms ?? 0,
+          promptMs: timings?.prompt_ms ?? 0,
+          tokensPredicted: result.tokens_predicted ?? 0,
+        },
+      };
+      return out;
+    },
+
+    // llama.rn RESUELVE la completion con `interrupted: true`, no la rechaza.
+    stop: () => context.stopCompletion(),
+
+    whenIdle: () => inFlight ?? Promise.resolve(),
+
+    release: () => context.release(),
+  };
+}
+
+/**
+ * Mapea un .gguf y devuelve el motor listo para generar.
+ *
+ * Si el contexto primario no cabe en RAM se reintenta con el de reserva, más
+ * pequeño y sin GPU, antes de rendirse. Cualquier otro fallo se propaga tal
+ * cual.
+ */
+export async function loadLocalEngine(
+  path: string,
+  options: {lowMemory: boolean; contextTokens: number | null},
+  onProgress: (percent: number) => void,
+): Promise<LocalEngine> {
+  const {primary, fallback} = getInitParams(
+    options.lowMemory,
+    options.contextTokens,
+  );
+  let context: LlamaContext;
+  let effectiveCtx = primary.n_ctx;
+  try {
+    context = await initLlama({model: path, ...primary}, progress =>
+      onProgress(Math.round(progress)),
+    );
+  } catch (initError: any) {
+    const msg = initError?.message?.toLowerCase() || '';
+    const isOom =
+      msg.includes('memory') ||
+      msg.includes('alloc') ||
+      msg.includes('mmap') ||
+      msg.includes('oom');
+
+    if (!isOom) {
+      throw initError;
+    }
+    try {
+      context = await initLlama({model: path, ...fallback}, progress =>
+        onProgress(Math.round(progress)),
+      );
+      effectiveCtx = fallback.n_ctx;
+    } catch (retryError: any) {
+      throw new Error(
+        'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
+          'Prueba con un modelo más pequeño (Q2_K, Q3_K_S). ' +
+          `Detalle: ${retryError?.message || retryError}`,
+      );
+    }
+  }
+
+  // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
+  // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
+  let jinjaOk = false;
+  try {
+    jinjaOk = context.isJinjaSupported?.() !== false;
+    if (jinjaOk) {
+      await context.getFormattedChat([{role: 'user', content: 'ping'}], null, {
+        jinja: true,
+      });
+    }
+  } catch {
+    jinjaOk = false;
+  }
+
+  return createLocalEngine(context, jinjaOk, effectiveCtx);
+}

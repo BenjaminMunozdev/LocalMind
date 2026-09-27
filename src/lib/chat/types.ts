@@ -1,0 +1,146 @@
+/**
+ * Contrato de chat común a todos los motores.
+ *
+ * Tiene la forma del protocolo de OpenAI porque es el que hablan tanto los
+ * proveedores remotos como la plantilla jinja de llama.rn: así el mismo
+ * historial viaja a cualquiera de los dos sin traducir nada más que lo que
+ * un motor concreto no sepa leer.
+ *
+ * Las herramientas están en el contrato desde el principio aunque hoy no las
+ * mande nadie. El modo agéntico las va a necesitar, y añadirlas después
+ * obligaría a reescribir los dos motores y a migrar el historial guardado.
+ */
+
+/* ─── Herramientas ─── */
+
+export interface ToolDefinition {
+  type: 'function';
+  function: {
+    name: string;
+    description?: string;
+    /** JSON Schema de los argumentos. */
+    parameters?: Record<string, unknown>;
+  };
+}
+
+export type ToolChoice =
+  | 'auto'
+  | 'none'
+  | 'required'
+  | {type: 'function'; function: {name: string}};
+
+export interface ToolCall {
+  id: string;
+  type: 'function';
+  function: {
+    name: string;
+    /**
+     * JSON crudo, tal como lo escribió el modelo. No se parsea aquí: validarlo
+     * es cosa de quien ejecute la herramienta, y un JSON roto es un error del
+     * modelo que hay que poder enseñar, no tragarse.
+     */
+    arguments: string;
+  };
+}
+
+/* ─── Mensajes ─── */
+
+export type ChatMessage =
+  | {role: 'system'; content: string}
+  | {role: 'user'; content: string}
+  | {
+      role: 'assistant';
+      /** null cuando el turno fue solo llamadas a herramientas. */
+      content: string | null;
+      tool_calls?: ToolCall[];
+      /**
+       * Lo que el proveedor pida que se le devuelva tal cual en el turno
+       * siguiente. Opaco a propósito: se reenvía sin interpretarlo.
+       */
+      extra?: Record<string, unknown>;
+    }
+  | {role: 'tool'; content: string; tool_call_id: string};
+
+/* ─── Petición y respuesta ─── */
+
+export interface ChatRequest {
+  messages: ChatMessage[];
+  temperature: number;
+  /**
+   * Pedir razonamiento al modelo. Solo lo honra un motor que sepa pedirlo de
+   * una forma estándar: la plantilla del .gguf sí, un proveedor remoto no.
+   */
+  enableThinking?: boolean;
+  tools?: ToolDefinition[];
+  tool_choice?: ToolChoice;
+  parallel_tool_calls?: boolean;
+}
+
+/**
+ * Lo que llega mientras el modelo escribe.
+ *
+ * Ojo a la asimetría, que es deliberada: `content` es un DELTA —el texto
+ * nuevo desde el aviso anterior— y `reasoningSoFar` es el razonamiento
+ * ENTERO hasta ahora. Es lo que consume la UI en cada caso, y confundirlos
+ * duplica la respuesta en pantalla.
+ */
+export interface ChatDelta {
+  content?: string;
+  reasoningSoFar?: string;
+}
+
+/**
+ * 'eos'         terminó de hablar
+ * 'contextFull' se agotó la ventana a mitad de frase
+ * 'word'        chocó con una stop word
+ * 'limit'       agotó n_predict (no debería ocurrir con -1)
+ * 'stopped'     el usuario pulsó detener
+ */
+export type StopReason = 'eos' | 'contextFull' | 'word' | 'limit' | 'stopped';
+
+export interface ChatResult {
+  /** Texto final de la respuesta, sin razonamiento ni llamadas. */
+  content: string;
+  reasoning: string;
+  toolCalls: ToolCall[];
+  /**
+   * La generación se cortó desde fuera. El motor no sabe quién la cortó
+   * —el usuario o una búsqueda—, así que traducirlo a 'stopped' es cosa del
+   * turno.
+   */
+  interrupted: boolean;
+  /** Por qué paró el modelo, sin contar las interrupciones. */
+  stopReason: Exclude<StopReason, 'stopped'>;
+  /** Ocupación de la ventana tras esta completion, si el motor la sabe. */
+  contextTokens: number;
+  timing: {
+    tokensPerSecond: number;
+    msPerToken: number;
+    /** Lo más cercano a time-to-first-token que sepa medir el motor. */
+    promptMs: number;
+    tokensPredicted: number;
+  };
+}
+
+/* ─── Motor ─── */
+
+/**
+ * Un motor completa un historial y nada más. El turno —el interceptor de
+ * [BUSCAR:], la ventana deslizante, la persistencia— vive fuera, así que es
+ * el mismo sea cual sea el motor que responda.
+ */
+export interface ChatEngine {
+  readonly kind: 'local' | 'remote';
+  complete(
+    request: ChatRequest,
+    onDelta: (delta: ChatDelta) => void,
+  ): Promise<ChatResult>;
+  /**
+   * Pide que la completion en curso termine. No rechaza la promesa de
+   * `complete`: la hace resolver con `interrupted: true`.
+   */
+  stop(): Promise<void>;
+  /** Se resuelve cuando no queda ninguna completion en vuelo. */
+  whenIdle(): Promise<void>;
+  release(): Promise<void>;
+}

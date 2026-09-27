@@ -1,0 +1,280 @@
+/**
+ * Motor local detrás del contrato común.
+ *
+ * El flujo del turno ya lo cubren ragFlow, reasoning y settingsFlow a través
+ * del hook. Aquí va lo que el contrato añade y el hook todavía no usa: las
+ * herramientas, el contenido nulo, la espera a la completion en vuelo y el
+ * motivo de corte sin mezclar con las interrupciones.
+ *
+ * @format
+ */
+
+let mockJinjaOk = true;
+let mockResult: Record<string, unknown> = {};
+let mockTokens: Array<Record<string, unknown>> = [];
+const mockParams: any[] = [];
+let mockGate: Promise<void> | null = null;
+
+const mockContext = {
+  gpu: true,
+  isJinjaSupported: () => mockJinjaOk,
+  getFormattedChat: jest.fn(async () => {
+    if (!mockJinjaOk) {
+      throw new Error('template not supported');
+    }
+    return {prompt: 'ok'};
+  }),
+  completion: jest.fn(async (params: any, onToken: (d: any) => void) => {
+    mockParams.push(params);
+    for (const t of mockTokens) {
+      onToken(t);
+    }
+    if (mockGate) {
+      await mockGate;
+    }
+    return {
+      text: '',
+      content: '',
+      interrupted: false,
+      tokens_predicted: 3,
+      tokens_evaluated: 7,
+      timings: {predicted_per_second: 12, predicted_per_token_ms: 80, prompt_ms: 5},
+      ...mockResult,
+    };
+  }),
+  stopCompletion: jest.fn(async () => {}),
+  release: jest.fn(async () => {}),
+};
+
+jest.mock('llama.rn', () => ({
+  __esModule: true,
+  initLlama: jest.fn(async (params: any, onProgress?: (n: number) => void) => {
+    if (params.n_gpu_layers === 99 && mockOomOnPrimary) {
+      throw new Error('failed to allocate memory');
+    }
+    onProgress?.(49.6);
+    return mockContext;
+  }),
+}));
+
+let mockOomOnPrimary = false;
+
+import {initLlama} from 'llama.rn';
+import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
+import {AUTO_CTX, loadLocalEngine} from '../src/lib/engines/local';
+
+const load = (onProgress: (n: number) => void = () => {}) =>
+  loadLocalEngine('/m.gguf', {lowMemory: false, contextTokens: null}, onProgress);
+
+const base: ChatRequest = {
+  messages: [
+    {role: 'system', content: 'sé breve'},
+    {role: 'user', content: 'hola'},
+  ],
+  temperature: 0.4,
+};
+
+beforeEach(() => {
+  mockJinjaOk = true;
+  mockResult = {};
+  mockTokens = [];
+  mockParams.length = 0;
+  mockGate = null;
+  mockOomOnPrimary = false;
+  jest.clearAllMocks();
+});
+
+describe('carga', () => {
+  it('redondea el progreso y expone gpu, jinja y la ventana efectiva', async () => {
+    const progress: number[] = [];
+    const engine = await load(n => progress.push(n));
+    expect(progress).toEqual([50]);
+    expect(engine.kind).toBe('local');
+    expect(engine.gpu).toBe(true);
+    expect(engine.usingJinja).toBe(true);
+    expect(engine.contextTokens).toBe(AUTO_CTX);
+  });
+
+  it('sin memoria para el primario, la ventana efectiva es la de reserva', async () => {
+    mockOomOnPrimary = true;
+    const engine = await load();
+    expect(initLlama).toHaveBeenCalledTimes(2);
+    expect(engine.contextTokens).toBe(2048);
+  });
+
+  it('una plantilla que no valida deja el motor en la ruta heredada', async () => {
+    mockJinjaOk = false;
+    const engine = await load();
+    expect(engine.usingJinja).toBe(false);
+  });
+});
+
+describe('petición', () => {
+  it('sin herramientas, los params no llevan ninguna clave de tools', async () => {
+    const engine = await load();
+    await engine.complete(base, () => {});
+    const params = mockParams[0];
+    expect(params.jinja).toBe(true);
+    expect(params.temperature).toBe(0.4);
+    expect(params.enable_thinking).toBe(false);
+    expect('tools' in params).toBe(false);
+    expect('tool_choice' in params).toBe(false);
+    expect('parallel_tool_calls' in params).toBe(false);
+  });
+
+  it('con jinja, las herramientas viajan a la plantilla', async () => {
+    const engine = await load();
+    const tools = [
+      {
+        type: 'function' as const,
+        function: {name: 'hora', parameters: {type: 'object', properties: {}}},
+      },
+    ];
+    await engine.complete(
+      {
+        ...base,
+        tools,
+        tool_choice: {type: 'function', function: {name: 'hora'}},
+        parallel_tool_calls: false,
+      },
+      () => {},
+    );
+    const params = mockParams[0];
+    expect(params.tools).toEqual(tools);
+    // llama.rn espera una cadena: la de un objeto va serializada.
+    expect(JSON.parse(params.tool_choice)).toEqual({
+      type: 'function',
+      function: {name: 'hora'},
+    });
+    expect(params.parallel_tool_calls).toBe(false);
+  });
+
+  it('sin jinja no hay plantilla que las entienda y no se mandan', async () => {
+    mockJinjaOk = false;
+    const engine = await load();
+    await engine.complete({...base, tools: [], tool_choice: 'auto'}, () => {});
+    const params = mockParams[0];
+    expect(params.jinja).toBeUndefined();
+    expect(params.tools).toBeUndefined();
+    expect(params.stop).toContain('<|im_end|>');
+  });
+
+  it('un turno de solo llamadas, con contenido nulo, llega como cadena vacía', async () => {
+    const engine = await load();
+    const call = {
+      id: 'c1',
+      type: 'function' as const,
+      function: {name: 'hora', arguments: '{}'},
+    };
+    await engine.complete(
+      {
+        ...base,
+        messages: [
+          ...base.messages,
+          {role: 'assistant', content: null, tool_calls: [call]},
+          {role: 'tool', content: '12:00', tool_call_id: 'c1'},
+        ],
+      },
+      () => {},
+    );
+    const sent = mockParams[0].messages;
+    expect(sent[2]).toEqual({role: 'assistant', content: '', tool_calls: [call]});
+    expect(sent[3]).toEqual({role: 'tool', content: '12:00', tool_call_id: 'c1'});
+    // Los que ya encajan pasan sin copiarse.
+    expect(sent[0]).toBe(base.messages[0]);
+  });
+});
+
+describe('resultado', () => {
+  it('entrega el contenido como delta y el razonamiento acumulado', async () => {
+    const engine = await load();
+    mockTokens = [
+      {token: 'a', reasoning_content: 'pienso'},
+      {token: 'b', content: 'Ho'},
+      {token: 'c', content: 'Hola'},
+    ];
+    mockResult = {content: 'Hola.', reasoning_content: 'pienso'};
+    const deltas: ChatDelta[] = [];
+    const result = await engine.complete(base, d => deltas.push(d));
+    expect(deltas).toEqual([
+      {reasoningSoFar: 'pienso'},
+      {content: 'Ho'},
+      {content: 'la'},
+      // Red de seguridad del cierre: lo que el parseo parcial no llegó a dar.
+      {content: '.'},
+    ]);
+    expect(result.content).toBe('Hola.');
+    expect(result.reasoning).toBe('pienso');
+  });
+
+  it('traduce las llamadas a herramientas y da un id a las que no lo traen', async () => {
+    const engine = await load();
+    mockResult = {
+      tool_calls: [
+        {type: 'function', id: 'x', function: {name: 'a', arguments: '{"n":1}'}},
+        {type: 'function', function: {name: 'b', arguments: '{}'}},
+      ],
+    };
+    const result = await engine.complete(base, () => {});
+    expect(result.toolCalls).toEqual([
+      {id: 'x', type: 'function', function: {name: 'a', arguments: '{"n":1}'}},
+      {id: 'call_1', type: 'function', function: {name: 'b', arguments: '{}'}},
+    ]);
+  });
+
+  it('separa la interrupción del motivo natural de corte', async () => {
+    const engine = await load();
+    mockResult = {interrupted: true, context_full: true};
+    const result = await engine.complete(base, () => {});
+    expect(result.interrupted).toBe(true);
+    expect(result.stopReason).toBe('contextFull');
+    expect(result.contextTokens).toBe(7);
+    expect(result.timing).toEqual({
+      tokensPerSecond: 12,
+      msPerToken: 80,
+      promptMs: 5,
+      tokensPredicted: 3,
+    });
+  });
+});
+
+describe('ciclo de vida', () => {
+  it('whenIdle espera a la completion en vuelo y no a nada más', async () => {
+    const engine = await load();
+    await expect(engine.whenIdle()).resolves.toBeUndefined();
+
+    let open = () => {};
+    mockGate = new Promise<void>(resolve => {
+      open = resolve;
+    });
+    const turn = engine.complete(base, () => {});
+    let idle = false;
+    const waiting = engine.whenIdle().then(() => {
+      idle = true;
+    });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+
+    open();
+    await turn;
+    await waiting;
+    expect(idle).toBe(true);
+  });
+
+  it('whenIdle se resuelve también si la completion falla', async () => {
+    const engine = await load();
+    mockContext.completion.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    await expect(engine.complete(base, () => {})).rejects.toThrow('boom');
+    await expect(engine.whenIdle()).resolves.toBeUndefined();
+  });
+
+  it('stop y release van al contexto nativo', async () => {
+    const engine = await load();
+    await engine.stop();
+    await engine.release();
+    expect(mockContext.stopCompletion).toHaveBeenCalledTimes(1);
+    expect(mockContext.release).toHaveBeenCalledTimes(1);
+  });
+});

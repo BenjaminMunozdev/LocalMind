@@ -1,20 +1,21 @@
 import {useState, useRef, useEffect, useCallback} from 'react';
 import {AppState, Platform} from 'react-native';
 import {
-  initLlama,
-  type LlamaContext,
-  type TokenData,
-  type RNLlamaOAICompatibleMessage,
-  type NativeCompletionResult,
-} from 'llama.rn';
-import {
   errorCodes,
   isErrorWithCode,
   pick,
 } from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
+import type {
+  ChatDelta,
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+  StopReason,
+} from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
+import {loadLocalEngine, type LocalEngine} from '../lib/engines/local';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
@@ -86,14 +87,11 @@ export interface GenerationStats {
   stopReason: StopReason;
 }
 
-/**
- * 'eos'         terminó de hablar
- * 'contextFull' se agotó la ventana a mitad de frase
- * 'word'        chocó con una stop word
- * 'limit'       agotó n_predict (no debería ocurrir con -1)
- * 'stopped'     el usuario pulsó detener
- */
-export type StopReason = 'eos' | 'contextFull' | 'word' | 'limit' | 'stopped';
+// El motivo del corte es del contrato común: lo reporta cualquier motor.
+export type {StopReason};
+// La ventana automática la decide el motor local; se reexporta porque Ajustes
+// la anuncia y no debe duplicar el criterio.
+export {AUTO_CTX, AUTO_CTX_LOW} from '../lib/engines/local';
 
 /** Ocupación de la ventana de contexto del modelo cargado. */
 export interface ContextUsage {
@@ -231,7 +229,7 @@ const SYSTEM_PROMPT =
 
 /**
  * Valores de fábrica. El contexto en null es "automático": lo decide la RAM
- * del dispositivo en getInitParams, como hasta ahora.
+ * del dispositivo en el motor local, como hasta ahora.
  */
 export const DEFAULT_SETTINGS: Settings = {
   temperature: 0.7,
@@ -250,13 +248,6 @@ const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
 /** Lo que dice la notificación permanente en cada estado. */
 const aliveText = (name: string | null) => `${name ?? 'modelo'} en memoria`;
 const ALIVE_GENERATING = 'generando respuesta';
-
-/**
- * Ventana por defecto. 2048 se llenaba en una docena de mensajes. El detector
- * de RAM ya solo sirve para bajarla en equipos que no la aguantan.
- */
-export const AUTO_CTX = 8192;
-export const AUTO_CTX_LOW = 4096;
 
 /**
  * Cadencia mínima entre escrituras del turno a medio hacer.
@@ -285,97 +276,19 @@ const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
 /**
- * Con jinja los tokens de fin salen de los metadatos del modelo, así que esta
- * lista solo actúa de red por si la plantilla no los declara. Era larga
- * cuando formaábamos el prompt a mano; una stop word de más corta respuestas
- * legítimas, así que se queda en el mínimo.
+ * Traduce el resultado de un motor a las métricas que ve la UI. `partial`
+ * viene de si la generación se cortó, y 'stopped' de si fue el usuario quien
+ * la cortó: el motor sabe que lo interrumpieron, pero no quién.
  */
-const STOP_WORDS_JINJA = ['</s>'];
-
-/** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
-const STOP_WORDS = [
-  '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
-  '<|im_end|>', '<|EOT|>', '<|END_OF_TURN_TOKEN|>',
-  '<|end_of_turn|>', '<|endoftext|>',
-];
-
-const COMPLETION_PARAMS = {
-  /**
-   * Sin tope. Un tope fijo cortaba a media línea, y el modelo lee su propia
-   * respuesta truncada en el turno siguiente como un fallo y se disculpa.
-   * -1 es infinito en llama.rn: genera hasta fin de secuencia o hasta agotar
-   * la ventana, que es el límite honesto.
-   */
-  n_predict: -1,
-  top_p: 0.95,
-  top_k: 40,
-  min_p: 0.05,
-};
-
-/**
- * Init params por nivel de memoria. `contextTokens` es la preferencia del
- * usuario: si la hay manda sobre el automático, y si el contexto no cabe en
- * RAM sigue existiendo el intento de reserva.
- */
-function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
-  return {
-    primary: {
-      n_ctx: contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX),
-      n_batch: isLowMemory ? 512 : 1024,
-      n_gpu_layers: 99,
-      use_mlock: false,
-      use_mmap: true,
-    },
-    fallback: {
-      n_ctx: isLowMemory ? 1024 : 2048,
-      n_batch: 256,
-      n_gpu_layers: 0,
-      use_mlock: false,
-      use_mmap: true,
-    },
-  };
-}
-
-/**
- * Traduce los timings crudos de llama.rn a las métricas que ve la UI.
- * `partial` viene de si la generación se cortó, no de los timings.
- */
-/** Motivo del corte, leído del resultado nativo. No se infiere del texto. */
-function toStopReason(
-  result: NativeCompletionResult,
-  stoppedByUser: boolean,
-): StopReason {
-  if (stoppedByUser) {
-    return 'stopped';
-  }
-  if (result.context_full) {
-    return 'contextFull';
-  }
-  if (result.stopped_eos) {
-    return 'eos';
-  }
-  if (result.stopped_word || result.stopping_word) {
-    return 'word';
-  }
-  if (result.stopped_limit) {
-    return 'limit';
-  }
-  return 'eos';
-}
-
 function toStats(
-  result: NativeCompletionResult,
+  result: ChatResult,
   partial: boolean,
   stoppedByUser = false,
 ): GenerationStats {
-  const {timings} = result;
   return {
-    tokensPerSecond: timings?.predicted_per_second ?? 0,
-    msPerToken: timings?.predicted_per_token_ms ?? 0,
-    promptMs: timings?.prompt_ms ?? 0,
-    tokensPredicted: result.tokens_predicted ?? 0,
+    ...result.timing,
     partial,
-    stopReason: toStopReason(result, stoppedByUser),
+    stopReason: stoppedByUser ? 'stopped' : result.stopReason,
   };
 }
 
@@ -531,9 +444,9 @@ async function ensureModelCopy(
  * que poder decirlo en la UI.
  */
 function trimHistory(
-  messages: RNLlamaOAICompatibleMessage[],
+  messages: ChatMessage[],
   maxInteractions: number,
-): {messages: RNLlamaOAICompatibleMessage[]; dropped: number} {
+): {messages: ChatMessage[]; dropped: number} {
   const systemMsg = messages[0];
   const conversationMsgs = messages.slice(1);
   const maxMessages = maxInteractions * 2;
@@ -598,11 +511,10 @@ export function useLlamaModel(): UseLlamaModel {
   settingsRef.current = settings;
 
   /**
-   * Si el contexto vivo acepta la plantilla jinja del propio .gguf. Se prueba
-   * al cargar, no en cada completion: un modelo sin plantilla válida cae a la
-   * ruta heredada en vez de dejar de funcionar.
+   * Si el contexto vivo acepta la plantilla jinja del propio .gguf. Lo prueba
+   * el motor al cargar, no en cada completion: un modelo sin plantilla válida
+   * cae a la ruta heredada en vez de dejar de funcionar.
    */
-  const jinjaRef = useRef(true);
   const [usingJinja, setUsingJinja] = useState(true);
   /** Turnos que la ventana deslizante ha descartado; señal para la UI. */
   const [droppedTurns, setDroppedTurns] = useState(0);
@@ -614,19 +526,20 @@ export function useLlamaModel(): UseLlamaModel {
     currentSessionId(),
   );
 
-  const contextRef = useRef<LlamaContext | null>(null);
+  /** Motor que responde ahora mismo, o null si no hay modelo cargado. */
+  const engineRef = useRef<LocalEngine | null>(null);
   /** Ruta del modelo que está ahora en memoria. */
   const currentModelPathRef = useRef<string | null>(
     bootModelRef.current?.path ?? null,
   );
-  const messagesRef = useRef<RNLlamaOAICompatibleMessage[] | null>(null);
+  const messagesRef = useRef<ChatMessage[] | null>(null);
   if (messagesRef.current === null) {
     messagesRef.current = [
       // El prompt de sistema no se persiste con el chat: se reinyecta aquí
       // desde los ajustes, así editarlo no toca las conversaciones guardadas.
       {role: 'system', content: settingsRef.current.systemPrompt},
       ...((restoredRef.current?.messages ??
-        []) as RNLlamaOAICompatibleMessage[]),
+        []) as ChatMessage[]),
     ];
   }
   const generatingRef = useRef(false);
@@ -651,14 +564,6 @@ export function useLlamaModel(): UseLlamaModel {
     }
   }, []);
 
-  /**
-   * Pendiente mientras hay una completion nativa en vuelo. Es lo único que hay
-   * que esperar antes de soltar el contexto: liberarlo con la generación
-   * dentro de llama.cpp es una carrera. El resto del turno —la búsqueda web,
-   * por ejemplo— puede durar lo que quiera y ya sabe sobrevivir a que el
-   * contexto desaparezca debajo.
-   */
-  const completionRef = useRef<Promise<void> | null>(null);
   /** Modelo soltado a propósito al salir, para recargarlo al volver. */
   const autoReleasedRef = useRef<{path: string; name: string} | null>(null);
 
@@ -667,38 +572,22 @@ export function useLlamaModel(): UseLlamaModel {
     if (!generatingRef.current) {
       return;
     }
+    // Se toma antes de esperar: lo que hay que ver terminar es la completion
+    // de este motor, aunque alguien suelte la referencia entretanto.
+    const engine = engineRef.current;
     try {
-      await contextRef.current?.stopCompletion();
+      await engine?.stop();
     } catch {
       // Ya estaba parada.
     }
     try {
-      await completionRef.current;
+      // Solo la completion nativa en vuelo: liberar el contexto con la
+      // generación dentro de llama.cpp es una carrera.
+      await engine?.whenIdle();
     } catch {
       // El error del turno lo gestiona quien lo lanzó.
     }
   }, []);
-
-  /** Envuelve una completion para poder esperar a que desenrolle. */
-  const runCompletion = useCallback(
-    async (
-      ctx: LlamaContext,
-      params: Parameters<LlamaContext['completion']>[0],
-      onToken: (data: TokenData) => void,
-    ): Promise<NativeCompletionResult> => {
-      let done = () => {};
-      completionRef.current = new Promise<void>(resolve => {
-        done = resolve;
-      });
-      try {
-        return await ctx.completion(params, onToken);
-      } finally {
-        done();
-        completionRef.current = null;
-      }
-    },
-    [],
-  );
 
   /* ── Persistencia del chat ── */
 
@@ -754,62 +643,22 @@ export function useLlamaModel(): UseLlamaModel {
       setModelName(name);
       setError(null);
 
-      const {primary, fallback} = getInitParams(
-        lowMemoryRef.current,
-        settingsRef.current.contextTokens,
+      const engine = await loadLocalEngine(
+        path,
+        {
+          lowMemory: lowMemoryRef.current,
+          contextTokens: settingsRef.current.contextTokens,
+        },
+        setLoadProgress,
       );
-      let context: LlamaContext;
-      let effectiveCtx = primary.n_ctx;
-      try {
-        context = await initLlama({model: path, ...primary}, progress =>
-          setLoadProgress(Math.round(progress)),
-        );
-      } catch (initError: any) {
-        const msg = initError?.message?.toLowerCase() || '';
-        const isOom =
-          msg.includes('memory') ||
-          msg.includes('alloc') ||
-          msg.includes('mmap') ||
-          msg.includes('oom');
+      setUsingJinja(engine.usingJinja);
 
-        if (!isOom) {
-          throw initError;
-        }
-        try {
-          context = await initLlama({model: path, ...fallback}, progress =>
-            setLoadProgress(Math.round(progress)),
-          );
-          effectiveCtx = fallback.n_ctx;
-        } catch (retryError: any) {
-          throw new Error(
-            'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
-              'Prueba con un modelo más pequeño (Q2_K, Q3_K_S). ' +
-              `Detalle: ${retryError?.message || retryError}`,
-          );
-        }
-      }
-
-      // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
-      // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
-      let jinjaOk = false;
-      try {
-        jinjaOk = context.isJinjaSupported?.() !== false;
-        if (jinjaOk) {
-          await context.getFormattedChat([{role: 'user', content: 'ping'}], null, {
-            jinja: true,
-          });
-        }
-      } catch {
-        jinjaOk = false;
-      }
-      jinjaRef.current = jinjaOk;
-      setUsingJinja(jinjaOk);
-
-      contextRef.current = context;
+      engineRef.current = engine;
       currentModelPathRef.current = path;
-      setContextTotal(effectiveCtx);
+      // El denominador es el n_ctx efectivo, que puede ser el de reserva.
+      setContextTotal(engine.contextTokens);
       setContextUsed(0);
-      setGpuEnabled(context.gpu);
+      setGpuEnabled(engine.gpu);
       setLoadProgress(100);
       setStatus('ready');
       setModelsVersion(v => v + 1);
@@ -873,10 +722,10 @@ export function useLlamaModel(): UseLlamaModel {
     return () => {
       cancelled = true;
       stopKeepAlive();
-      const ctx = contextRef.current;
-      if (ctx) {
+      const engine = engineRef.current;
+      if (engine) {
         // El archivo del modelo se conserva: el borrado es explícito.
-        ctx.release().catch(() => {});
+        engine.release().catch(() => {});
       }
     };
   }, [loadModelFromPath]);
@@ -903,7 +752,7 @@ export function useLlamaModel(): UseLlamaModel {
       }
 
       const path = currentModelPathRef.current;
-      if (settingsRef.current.keepAlive || !contextRef.current || !path) {
+      if (settingsRef.current.keepAlive || !engineRef.current || !path) {
         return;
       }
       const name = modelNameRef.current ?? path;
@@ -914,10 +763,10 @@ export function useLlamaModel(): UseLlamaModel {
 
       const releaseForBackground = async () => {
         await settleGeneration();
-        const ctx = contextRef.current;
-        contextRef.current = null;
+        const engine = engineRef.current;
+        engineRef.current = null;
         try {
-          await ctx?.release();
+          await engine?.release();
         } catch {
           // Ya liberado.
         }
@@ -939,13 +788,13 @@ export function useLlamaModel(): UseLlamaModel {
     await settleGeneration();
     stopKeepAlive();
 
-    if (contextRef.current) {
+    if (engineRef.current) {
       try {
-        await contextRef.current.release();
+        await engineRef.current.release();
       } catch {
         // Context already released.
       }
-      contextRef.current = null;
+      engineRef.current = null;
     }
 
     // Liberar el modelo no borra la conversación: el transcript y el contexto
@@ -968,13 +817,13 @@ export function useLlamaModel(): UseLlamaModel {
   // ── Cargar un modelo instalado por su ruta ──
   const loadModelByPath = useCallback(
     async (path: string, name: string) => {
-      if (contextRef.current) {
+      if (engineRef.current) {
         try {
-          await contextRef.current.release();
+          await engineRef.current.release();
         } catch {
           // Ya liberado.
         }
-        contextRef.current = null;
+        engineRef.current = null;
       }
       try {
         await loadModelFromPath(path, name);
@@ -999,7 +848,7 @@ export function useLlamaModel(): UseLlamaModel {
       return;
     }
 
-    const hadContext = contextRef.current !== null;
+    const hadContext = engineRef.current !== null;
     setStatus('picking');
     setError(null);
 
@@ -1030,13 +879,13 @@ export function useLlamaModel(): UseLlamaModel {
 
       // Solo ahora se suelta el modelo anterior: si la copia falla,
       // la sesión en curso sigue viva.
-      if (hadContext && contextRef.current) {
+      if (hadContext && engineRef.current) {
         try {
-          await contextRef.current.release();
+          await engineRef.current.release();
         } catch {
           // Ya liberado.
         }
-        contextRef.current = null;
+        engineRef.current = null;
       }
 
       await loadModelFromPath(modelPath, fileName);
@@ -1047,8 +896,8 @@ export function useLlamaModel(): UseLlamaModel {
       });
     } catch (err: any) {
       if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) {
-        setStatus(contextRef.current ? 'ready' : 'idle');
-        setModelName(contextRef.current ? modelName : null);
+        setStatus(engineRef.current ? 'ready' : 'idle');
+        setModelName(engineRef.current ? modelName : null);
         return;
       }
       setError(err?.message || 'Error desconocido al cargar el modelo');
@@ -1126,7 +975,7 @@ export function useLlamaModel(): UseLlamaModel {
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     // Fuera del actualizador: `setSettings` puede ejecutarse dos veces y
     // arrancar servicios desde ahí sería un efecto secundario escondido.
-    if (patch.keepAlive === true && contextRef.current) {
+    if (patch.keepAlive === true && engineRef.current) {
       startKeepAlive(aliveText(modelNameRef.current));
     } else if (patch.keepAlive === false) {
       stopKeepAlive();
@@ -1157,7 +1006,7 @@ export function useLlamaModel(): UseLlamaModel {
     // conversación no significa quedarse sin instrucciones.
     messagesRef.current = [
       {role: 'system', content: settingsRef.current.systemPrompt},
-      ...(restored as RNLlamaOAICompatibleMessage[]),
+      ...(restored as ChatMessage[]),
     ];
     blocksRef.current = blocks;
     setDroppedTurns(0);
@@ -1211,7 +1060,7 @@ export function useLlamaModel(): UseLlamaModel {
       onSearchCommand?: (query: string) => void,
       onReasoning?: (accumulated: string) => void,
     ): Promise<string> => {
-      if (!contextRef.current) {
+      if (!engineRef.current) {
         throw new Error('No hay modelo cargado');
       }
       if (generatingRef.current) {
@@ -1228,7 +1077,7 @@ export function useLlamaModel(): UseLlamaModel {
       }
 
       const maxInteractions = getMaxInteractions(lowMemoryRef.current);
-      const pushMessage = (message: RNLlamaOAICompatibleMessage) => {
+      const pushMessage = (message: ChatMessage) => {
         if (!message.content) {
           return;
         }
@@ -1245,67 +1094,28 @@ export function useLlamaModel(): UseLlamaModel {
       };
 
       /**
-       * Con jinja manda la plantilla del propio .gguf: de ahí salen los tokens
-       * de fin y el bloque de razonamiento, y por eso la lista de stop words
-       * se queda en el mínimo. Sin jinja, la ruta heredada las necesita todas.
+       * La petición se arma en el momento de pedirla: la de seguimiento de una
+       * búsqueda ya lleva los resultados, y un ajuste cambiado entretanto vale
+       * desde la siguiente completion.
        */
-      const chatParams = () => ({
+      const request = (): ChatRequest => ({
         messages: [...(messagesRef.current ?? [])],
-        ...COMPLETION_PARAMS,
         temperature: settingsRef.current.temperature,
-        ...(jinjaRef.current
-          ? {
-              jinja: true,
-              enable_thinking: settingsRef.current.enableThinking,
-              stop: STOP_WORDS_JINJA,
-            }
-          : {stop: STOP_WORDS}),
+        enableThinking: settingsRef.current.enableThinking,
       });
 
       /**
-       * Reparte cada token entre respuesta y razonamiento.
-       *
-       * Ojo con la semántica: `content` y `reasoning_content` llegan
-       * ACUMULADOS —parseChatOutput parsea todo el texto generado hasta ese
-       * momento—, mientras que `token` sí es un delta. Así que el delta de
-       * contenido se calcula aquí. Sin jinja no hay parseo y el token crudo
-       * es lo único que hay.
+       * Lo que escribe el modelo va al interceptor; el razonamiento, directo a
+       * la UI. El motor ya entrega el contenido como delta y el razonamiento
+       * acumulado, que es lo que consume cada uno.
        */
-      const makeRouter = (target: CommandInterceptor) => {
-        let sent = '';
-        return {
-          feed(data: TokenData) {
-            if (!jinjaRef.current) {
-              if (data.token) {
-                // `sent` también cuenta aquí: si no, flushFinal repetiría
-                // todo el texto al cerrar.
-                sent += data.token;
-                target.feed(data.token);
-              }
-              return;
-            }
-            if (data.reasoning_content) {
-              onReasoning?.(data.reasoning_content);
-            }
-            if (data.content !== undefined) {
-              const delta = data.content.slice(sent.length);
-              sent = data.content;
-              if (delta) {
-                target.feed(delta);
-              }
-            }
-          },
-          /**
-           * Red de seguridad: si el parseo parcial falló en todos los tokens,
-           * la UI se habría quedado vacía. El resultado final sí trae el texto.
-           */
-          flushFinal(finalText: string) {
-            if (finalText.length > sent.length) {
-              target.feed(finalText.slice(sent.length));
-              sent = finalText;
-            }
-          },
-        };
+      const route = (target: CommandInterceptor) => (delta: ChatDelta) => {
+        if (delta.reasoningSoFar) {
+          onReasoning?.(delta.reasoningSoFar);
+        }
+        if (delta.content) {
+          target.feed(delta.content);
+        }
       };
 
       // Una sola búsqueda por turno: en cuanto se captura una consulta,
@@ -1319,25 +1129,20 @@ export function useLlamaModel(): UseLlamaModel {
         useBuiltInSearch
           ? query => {
               pendingQuery = query;
-              // Aborta la generación: llama.rn RESUELVE la promesa con
-              // `interrupted: true`, no la rechaza.
-              contextRef.current?.stopCompletion();
+              // Aborta la generación: la completion RESUELVE con
+              // `interrupted: true`, no rechaza.
+              engineRef.current?.stop().catch(() => {});
             }
           : onSearchCommand,
       );
 
       pushMessage({role: 'user', content: text});
 
-      const router = makeRouter(interceptor);
-
       try {
-        const result = await runCompletion(
-          contextRef.current!,
-          chatParams(),
-          (data: TokenData) => router.feed(data),
+        const result = await engineRef.current!.complete(
+          request(),
+          route(interceptor),
         );
-        // El contenido ya viene filtrado de razonamiento cuando hay parseo.
-        router.flushFinal(result.content || result.text || '');
         interceptor.flush();
 
         // `interrupted` sin consulta pendiente = el usuario pulsó detener.
@@ -1350,7 +1155,7 @@ export function useLlamaModel(): UseLlamaModel {
           // Sin RAG la primera completion ES la respuesta que se está leyendo.
           // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
           setLastStats(toStats(result, result.interrupted, stoppedByUser));
-          setContextUsed(result.tokens_evaluated ?? 0);
+          setContextUsed(result.contextTokens);
           return interceptor.getEmittedText();
         }
 
@@ -1366,13 +1171,13 @@ export function useLlamaModel(): UseLlamaModel {
         // El contexto puede haberse liberado durante la búsqueda: borrar el
         // modelo cargado libera de inmediato. Se sale con lo ya escrito y sin
         // meter los resultados en el historial, que se quedarían sin respuesta.
-        const ctx = contextRef.current;
-        if (!ctx) {
+        const engine = engineRef.current;
+        if (!engine) {
           onToken(RELEASED_FEEDBACK);
           // La métrica que queda es la de la primera completion, y está
           // incompleta: se marca parcial en vez de ocultarse.
           setLastStats(toStats(result, true));
-          setContextUsed(result.tokens_evaluated ?? 0);
+          setContextUsed(result.contextTokens);
           return uiText + RELEASED_FEEDBACK;
         }
 
@@ -1383,18 +1188,13 @@ export function useLlamaModel(): UseLlamaModel {
         const followUp = new CommandInterceptor(onToken, () => {}, {
           interceptCommands: false,
         });
-        const followRouter = makeRouter(followUp);
-
-        const followResult = await runCompletion(ctx, chatParams(), (data: TokenData) =>
-          followRouter.feed(data),
-        );
-        followRouter.flushFinal(followResult.content || followResult.text || '');
+        const followResult = await engine.complete(request(), route(followUp));
         followUp.flush();
 
         // En un turno con RAG se reportan los timings de la segunda
         // completion: es la respuesta que el usuario tiene delante.
         setLastStats(toStats(followResult, followResult.interrupted));
-        setContextUsed(followResult.tokens_evaluated ?? 0);
+        setContextUsed(followResult.contextTokens);
 
         pushMessage({role: 'assistant', content: followUp.getHistoryText()});
         uiText += followUp.getEmittedText();
@@ -1410,19 +1210,19 @@ export function useLlamaModel(): UseLlamaModel {
         generatingRef.current = false;
         releaseCpu();
         updateKeepAlive(aliveText(modelNameRef.current));
-        if (contextRef.current) {
+        if (engineRef.current) {
           setStatus('ready');
         }
         refreshProcessMemory();
       }
     },
-    [refreshProcessMemory, runCompletion],
+    [refreshProcessMemory],
   );
 
   // ── Stop generation ──
   const stopGeneration = useCallback(async () => {
-    if (contextRef.current && generatingRef.current) {
-      await contextRef.current.stopCompletion();
+    if (engineRef.current && generatingRef.current) {
+      await engineRef.current.stop();
     }
   }, []);
 

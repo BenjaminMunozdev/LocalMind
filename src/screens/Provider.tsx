@@ -1,0 +1,564 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {ProviderError} from '../lib/openai/errors';
+import {
+  deleteProvider,
+  DraftError,
+  hostOf,
+  keyNeedsAttention,
+  keyStateLabel,
+  keyStateOf,
+  probeProvider,
+  PROVIDER_PRESETS,
+  saveProvider,
+  type DraftField,
+  type KeyChange,
+  type KeyState,
+  type ProviderDraft,
+  type ProviderPreset,
+} from '../lib/providers';
+import {SecretStoreError} from '../lib/secrets';
+import {loadProvider, MAX_PROVIDER_NAME} from '../lib/storage';
+import {color, fontFamily, hairline, metric, space, type} from '../theme';
+
+/** Estado de la prueba de conexión. */
+type Probe =
+  | {kind: 'idle'}
+  | {kind: 'running'}
+  | {kind: 'ok'; models: number}
+  | {kind: 'failed'; message: string};
+
+function SectionLabel({children, first}: {children: string; first?: boolean}) {
+  return (
+    <Text style={[s.section, first ? s.sectionFirst : s.sectionNext]}>
+      {children}
+    </Text>
+  );
+}
+
+/** Mensaje de un fallo, sin nada que no sea nuestro. */
+function messageOf(err: unknown): string {
+  if (
+    err instanceof DraftError ||
+    err instanceof ProviderError ||
+    err instanceof SecretStoreError
+  ) {
+    return err.message;
+  }
+  return 'algo falló y no se guardó nada';
+}
+
+/* ─── Pantalla ─── */
+
+/**
+ * Alta y edición de un proveedor compatible con OpenAI.
+ *
+ * La clave se escribe una vez y no se vuelve a mostrar: al editar, solo se
+ * puede sustituir. Mientras está en el formulario vive en el estado de esta
+ * pantalla, que desaparece al cerrarla.
+ */
+export default function Provider({
+  providerId,
+  onClose,
+}: {
+  /** null para uno nuevo. */
+  providerId: string | null;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [existing] = useState(() => (providerId ? loadProvider(providerId) : null));
+
+  const [name, setName] = useState(existing?.name ?? '');
+  const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? '');
+  const [needsKey, setNeedsKey] = useState(existing?.hasKey ?? true);
+  const [keyInput, setKeyInput] = useState('');
+  /** Al editar, la clave guardada se conserva hasta que se pide cambiarla. */
+  const [replacing, setReplacing] = useState(false);
+  const [keyState, setKeyState] = useState<KeyState | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+
+  const [errors, setErrors] = useState<Partial<Record<DraftField, string>>>({});
+  const [general, setGeneral] = useState<string | null>(null);
+  const [probe, setProbe] = useState<Probe>({kind: 'idle'});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!existing) {
+      return;
+    }
+    let cancelled = false;
+    keyStateOf(existing).then(state => {
+      if (!cancelled) {
+        setKeyState(state);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [existing]);
+
+  // Una clave perdida o ilegible no se puede conservar: hay que ponerla.
+  const savedKeyUsable = Boolean(
+    existing?.hasKey && keyState !== null && !keyNeedsAttention(keyState),
+  );
+  const showKeyInput = needsKey && (!savedKeyUsable || replacing);
+
+  const keyChange = (): KeyChange => {
+    if (!needsKey) {
+      return {kind: 'none'};
+    }
+    return showKeyInput ? {kind: 'set', value: keyInput} : {kind: 'keep'};
+  };
+
+  const draft = (): ProviderDraft => ({
+    ...(existing ? {id: existing.id} : {}),
+    name,
+    baseUrl,
+    key: keyChange(),
+  });
+
+  /** Cualquier cambio invalida lo que dijo la última prueba o el último error. */
+  const touched = useCallback(() => {
+    setErrors({});
+    setGeneral(null);
+    setProbe({kind: 'idle'});
+  }, []);
+
+  const applyPreset = (preset: ProviderPreset) => {
+    touched();
+    setName(preset.name);
+    setBaseUrl(preset.baseUrl);
+    setNeedsKey(preset.needsKey);
+    setHint(preset.hint ?? null);
+  };
+
+  const fail = (err: unknown) => {
+    if (err instanceof DraftError) {
+      setErrors({[err.field]: err.message});
+    } else {
+      setGeneral(messageOf(err));
+    }
+  };
+
+  const runProbe = async () => {
+    touched();
+    setProbe({kind: 'running'});
+    try {
+      const models = await probeProvider(draft());
+      setProbe({kind: 'ok', models: models.length});
+    } catch (err) {
+      if (err instanceof DraftError) {
+        setProbe({kind: 'idle'});
+        fail(err);
+        return;
+      }
+      setProbe({kind: 'failed', message: messageOf(err)});
+    }
+  };
+
+  const save = async () => {
+    if (busy) {
+      return;
+    }
+    touched();
+    setBusy(true);
+    try {
+      await saveProvider(draft());
+      onClose();
+    } catch (err) {
+      fail(err);
+      setBusy(false);
+    }
+  };
+
+  const remove = () => {
+    if (!existing) {
+      return;
+    }
+    Alert.alert(
+      'borrar proveedor',
+      `${existing.name} se borra con su clave, sus favoritos y su lista de modelos. ` +
+        'Las conversaciones que ya tuviste con él se quedan en el historial.',
+      [
+        {text: 'cancelar', style: 'cancel'},
+        {
+          text: 'borrar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteProvider(existing.id);
+              onClose();
+            } catch (err) {
+              setGeneral(messageOf(err));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const headerMeta = existing
+    ? [hostOf(existing.baseUrl), keyState ? keyStateLabel(keyState) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : 'cualquier API compatible con la de OpenAI';
+
+  const probeText =
+    probe.kind === 'running'
+      ? 'probando'
+      : probe.kind === 'ok'
+      ? `responde · ${probe.models} ${probe.models === 1 ? 'modelo' : 'modelos'}`
+      : probe.kind === 'failed'
+      ? probe.message
+      : null;
+
+  return (
+    <View style={[s.root, {paddingTop: insets.top}]}>
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+
+      <KeyboardAvoidingView style={s.fill} behavior="padding">
+        <View style={s.header}>
+          <View style={s.headerRow}>
+            <Text style={s.title}>{existing ? 'proveedor' : 'nuevo proveedor'}</Text>
+            <Pressable
+              testID="provider-close"
+              onPress={onClose}
+              hitSlop={space.rhythm * 3}
+              style={s.action}>
+              <Text style={s.actionText}>cerrar</Text>
+            </Pressable>
+          </View>
+          <Text style={s.headerMeta} numberOfLines={1}>
+            {headerMeta}
+          </Text>
+        </View>
+
+        <ScrollView
+          style={s.fill}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {/* ── Atajos: solo rellenan el formulario ── */}
+          {!existing && (
+            <>
+              <SectionLabel first>ATAJOS</SectionLabel>
+              <View style={s.presets}>
+                {PROVIDER_PRESETS.map(preset => (
+                  <Pressable
+                    key={preset.name}
+                    testID={`preset-${preset.name}`}
+                    onPress={() => applyPreset(preset)}
+                    hitSlop={space.rhythm * 2}
+                    style={s.preset}>
+                    <Text style={s.actionText}>{preset.name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* ── Nombre ── */}
+          <SectionLabel first={Boolean(existing)}>NOMBRE</SectionLabel>
+          <View style={s.field}>
+            <TextInput
+              testID="provider-name"
+              value={name}
+              onChangeText={v => {
+                touched();
+                setName(v);
+              }}
+              maxLength={MAX_PROVIDER_NAME}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="openrouter"
+              placeholderTextColor={color.fg.ghost}
+              selectionColor={color.accent}
+              style={s.input}
+            />
+            {errors.name ? <Text style={s.error}>{errors.name}</Text> : null}
+          </View>
+
+          {/* ── URL base ── */}
+          <SectionLabel>URL BASE</SectionLabel>
+          <View style={s.field}>
+            <TextInput
+              testID="provider-url"
+              value={baseUrl}
+              onChangeText={v => {
+                touched();
+                setBaseUrl(v);
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder="https://…/v1"
+              placeholderTextColor={color.fg.ghost}
+              selectionColor={color.accent}
+              style={s.input}
+            />
+            {/* El error no tapa la pista: es justo cuando más hace falta. */}
+            {errors.baseUrl ? (
+              <Text style={s.error}>{errors.baseUrl}</Text>
+            ) : null}
+            <Text style={s.fieldNote}>
+              {hint ?? 'solo https. la parte que va antes de /chat/completions'}
+            </Text>
+          </View>
+
+          {/* ── Clave ── */}
+          <SectionLabel>CLAVE</SectionLabel>
+          <View style={s.field}>
+            <Pressable
+              testID="provider-needs-key"
+              onPress={() => {
+                touched();
+                setNeedsKey(v => !v);
+              }}
+              hitSlop={space.rhythm * 3}
+              style={s.toggleRow}>
+              <Text style={s.label}>lleva clave</Text>
+              <Text style={needsKey ? s.value : s.valueOff}>
+                {needsKey ? 'sí' : 'no'}
+              </Text>
+            </Pressable>
+
+            {needsKey && !showKeyInput && (
+              <View style={s.toggleRow}>
+                <Text style={s.rowNote}>guardada · no se vuelve a mostrar</Text>
+                <Pressable
+                  testID="provider-replace-key"
+                  onPress={() => {
+                    touched();
+                    setReplacing(true);
+                  }}
+                  hitSlop={space.rhythm * 3}>
+                  <Text style={s.actionText}>reemplazar</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {showKeyInput && (
+              <>
+                <TextInput
+                  testID="provider-key"
+                  value={keyInput}
+                  onChangeText={v => {
+                    touched();
+                    setKeyInput(v);
+                  }}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  placeholder="pega la clave"
+                  placeholderTextColor={color.fg.ghost}
+                  selectionColor={color.accent}
+                  style={[s.input, s.keyInput]}
+                />
+                {errors.key ? (
+                  <Text style={s.error}>{errors.key}</Text>
+                ) : (
+                  <Text style={s.fieldNote}>
+                    {existing?.hasKey && keyState && keyNeedsAttention(keyState)
+                      ? `${keyStateLabel(keyState)}. `
+                      : ''}
+                    se guarda cifrada con el Keystore del dispositivo y no se
+                    vuelve a mostrar
+                  </Text>
+                )}
+              </>
+            )}
+
+            {!needsKey && (
+              <Text style={s.fieldNote}>
+                para un servidor propio que no pide clave, como ollama
+              </Text>
+            )}
+          </View>
+
+          {/* ── Prueba ── */}
+          <Pressable
+            testID="provider-probe"
+            onPress={runProbe}
+            disabled={probe.kind === 'running'}
+            style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
+            <Text style={s.actionText}>probar conexión</Text>
+            {probeText !== null && (
+              <Text
+                testID="provider-probe-result"
+                style={probe.kind === 'running' ? s.live : s.probeResult}
+                numberOfLines={3}>
+                {probeText}
+              </Text>
+            )}
+          </Pressable>
+
+          {general !== null && (
+            <Text testID="provider-error" style={[s.error, s.generalError]}>
+              {general}
+            </Text>
+          )}
+
+          <Text style={s.note}>
+            con un modelo de este proveedor, lo que escribas y la conversación
+            entera salen del dispositivo hacia él.
+          </Text>
+        </ScrollView>
+
+        <View style={[s.footer, {paddingBottom: insets.bottom}]}>
+          <Pressable
+            testID="provider-save"
+            onPress={save}
+            disabled={busy}
+            style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
+            <Text style={busy ? s.actionOff : s.saveText}>
+              {busy ? 'guardando' : 'guardar'}
+            </Text>
+          </Pressable>
+          {existing && (
+            <Pressable
+              testID="provider-delete"
+              onPress={remove}
+              style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
+              <Text style={s.actionText}>borrar proveedor</Text>
+            </Pressable>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+/* ─── Estilos ─── */
+
+const s = StyleSheet.create({
+  root: {flex: 1, backgroundColor: color.bg.base},
+  fill: {flex: 1},
+
+  header: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.header.top,
+    paddingBottom: metric.header.bottomLoose,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.strong,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    minHeight: space.touch,
+  },
+  title: {...type.lead, color: color.fg.hi},
+  action: {justifyContent: 'center', minHeight: space.touch},
+  actionText: {...type.meta, color: color.fg.dim},
+  actionOff: {...type.meta, color: color.fg.ghost},
+  headerMeta: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.header.metaTop,
+  },
+
+  section: {
+    ...type.nano,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingBottom: metric.settings.sectionGap,
+  },
+  sectionFirst: {paddingTop: metric.settings.sectionTop},
+  sectionNext: {paddingTop: metric.settings.sectionTopLoose},
+
+  presets: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: metric.status.gap,
+    paddingHorizontal: space.gutter,
+    paddingBottom: metric.settings.ctxBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  preset: {justifyContent: 'center', minHeight: space.touch},
+
+  field: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.promptTop,
+    paddingBottom: metric.settings.ctxBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  // Entrada como la cita del system prompt: trazo a la izquierda, sin caja.
+  input: {
+    ...type.body,
+    color: color.fg.base,
+    borderLeftWidth: hairline,
+    borderLeftColor: color.rule.strong,
+    paddingLeft: space.quote,
+    paddingVertical: 0,
+    paddingRight: 0,
+    minHeight: space.touch,
+  },
+  keyInput: {marginTop: metric.settings.promptMetaTop},
+  fieldNote: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.settings.ctxNoteTop,
+    flexShrink: 1,
+  },
+  // La misma nota, dentro de una fila: el margen lo pone la fila.
+  rowNote: {...type.meta, color: color.fg.mute, flexShrink: 1},
+  // Sin color de error en la paleta: el error se distingue por subir de tono.
+  error: {
+    ...type.meta,
+    color: color.fg.hi,
+    marginTop: metric.settings.ctxNoteTop,
+  },
+  generalError: {paddingHorizontal: space.gutter},
+
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: space.touch,
+    gap: metric.models.barGap,
+  },
+  label: {...type.body, color: color.fg.hi},
+  value: {...type.body, fontFamily: fontFamily.semibold, color: color.accent},
+  valueOff: {...type.body, fontFamily: fontFamily.semibold, color: color.fg.mute},
+
+  actionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: metric.models.barGap,
+    paddingHorizontal: space.gutter,
+    paddingVertical: metric.models.actionY,
+    minHeight: space.touch,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  pressed: {backgroundColor: color.bg.press},
+  // La prueba en curso es estado vivo: lleva el acento.
+  live: {...type.meta, color: color.accent},
+  probeResult: {...type.meta, color: color.fg.base, flexShrink: 1, textAlign: 'right'},
+  saveText: {...type.meta, color: color.fg.hi},
+
+  note: {
+    ...type.meta,
+    lineHeight: metric.settings.noteLineHeight,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.noteTop,
+    paddingBottom: space.blockLoose,
+  },
+  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+});

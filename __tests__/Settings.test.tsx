@@ -79,7 +79,9 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
 async function mount(llm: UseLlamaModel, onClose = () => {}) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(<Settings llm={llm} onClose={onClose} />);
+    tree = ReactTestRenderer.create(
+      <Settings llm={llm} onClose={onClose} onOpenProvider={() => {}} />,
+    );
   });
   return tree;
 }

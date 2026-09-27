@@ -61,13 +61,16 @@ const LIST_TIMEOUT_MS = 20_000;
  * un ProviderError de configuración con un mensaje que se puede enseñar.
  */
 export function normalizeBaseUrl(raw: string): string {
-  const url = raw.trim().replace(/\/+$/, '');
-  if (!/^https:\/\//i.test(url)) {
+  const trimmed = raw.trim();
+  // El esquema se mira antes de quitar barras: "https://" a secas perdería
+  // las suyas y parecería no empezar por https://.
+  if (!/^https:\/\//i.test(trimmed)) {
     throw new ProviderError(
       'config',
       'la URL base tiene que empezar por https://',
     );
   }
+  const url = trimmed.replace(/\/+$/, '');
   if (!/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/i.test(url)) {
     throw new ProviderError('config', 'la URL base no es válida');
   }

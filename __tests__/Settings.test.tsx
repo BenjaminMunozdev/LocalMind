@@ -72,6 +72,10 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     persistChat: jest.fn(),
     persistPartial: jest.fn(),
     isInputBlocked: false,
+    activeModel: null,
+    activeProvider: null,
+    conversationLeftDevice: false,
+    selectRemoteModel: jest.fn(async () => {}),
     ...over,
   };
 }

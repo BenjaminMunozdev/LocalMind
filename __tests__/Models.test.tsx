@@ -94,6 +94,10 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     persistChat: jest.fn(),
     persistPartial: jest.fn(),
     isInputBlocked: false,
+    activeModel: null,
+    activeProvider: null,
+    conversationLeftDevice: false,
+    selectRemoteModel: jest.fn(async () => {}),
     ...over,
   };
 }
@@ -101,7 +105,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
 async function mount(llm: UseLlamaModel, onClose = () => {}) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(<Models llm={llm} onClose={onClose} />);
+    tree = ReactTestRenderer.create(<Models llm={llm} onClose={onClose} onOpenCatalog={() => {}} />);
   });
   return tree;
 }
@@ -191,7 +195,9 @@ describe('Modelos', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('pregunta qué hacer con la conversación antes de cambiar de modelo', async () => {
+  it('entre modelos locales conserva la conversación sin preguntar', async () => {
+    // El cambio rápido de modelo es el caso de uso: un diálogo en cada cambio
+    // lo mataría. Solo se pregunta al pasar a un remoto (ver remoteSelector).
     const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const llm = makeLlm({hasConversation: jest.fn(() => true)});
     const tree = await mount(llm);
@@ -201,20 +207,8 @@ describe('Modelos', () => {
       row.props.onPress();
     });
 
-    // No carga nada hasta que el usuario decide.
-    expect(llm.loadModelByPath).not.toHaveBeenCalled();
-    const [, , buttons] = spy.mock.calls[0] as any;
-    expect(buttons.map((b: any) => b.text)).toEqual([
-      'cancelar',
-      'archivar',
-      'conservar',
-    ]);
-
-    // Archivar deja la anterior en el historial y empieza otra; conservar no.
-    await ReactTestRenderer.act(async () => {
-      buttons[1].onPress();
-    });
-    expect(llm.newConversation).toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    expect(llm.newConversation).not.toHaveBeenCalled();
     expect(llm.loadModelByPath).toHaveBeenCalledWith(
       CATALOG[1].path,
       CATALOG[1].name,
@@ -246,13 +240,17 @@ describe('Modelos', () => {
     const llm = makeLlm();
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
-      tree = ReactTestRenderer.create(<Models llm={llm} onClose={() => {}} />);
+      tree = ReactTestRenderer.create(<Models llm={llm} onClose={() => {}} onOpenCatalog={() => {}} />);
     });
     expect(llm.listModels).toHaveBeenCalledTimes(1);
 
     await ReactTestRenderer.act(async () => {
       tree.update(
-        <Models llm={{...llm, modelsVersion: 1}} onClose={() => {}} />,
+        <Models
+          llm={{...llm, modelsVersion: 1}}
+          onClose={() => {}}
+          onOpenCatalog={() => {}}
+        />,
       );
     });
     expect(llm.listModels).toHaveBeenCalledTimes(2);

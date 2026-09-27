@@ -10,6 +10,21 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
+import {switchModel} from '../lib/modelSwitch';
+import {
+  keyNeedsAttention,
+  keyStateLabel,
+  keyStateOf,
+  type KeyState,
+} from '../lib/providers';
+import {
+  loadCatalog,
+  loadFavorites,
+  loadProviders,
+  setFavorite,
+  type CatalogModel,
+  type StoredProvider,
+} from '../lib/storage';
 import {color, fontFamily, hairline, metric, space, type} from '../theme';
 
 const GB = 1024 ** 3;
@@ -91,19 +106,117 @@ function ModelRow({
   );
 }
 
+/**
+ * Un modelo remoto. No tiene tamaño, ni cuantización, ni memoria que medir:
+ * lo que se dice es su ventana, si el proveedor la publica, y que lo que se
+ * le mande sale del dispositivo.
+ */
+function RemoteRow({
+  modelId,
+  info,
+  active,
+  favorite,
+  onPick,
+  onUnfavorite,
+}: {
+  modelId: string;
+  info: CatalogModel | undefined;
+  active: boolean;
+  favorite: boolean;
+  onPick: () => void;
+  onUnfavorite: () => void;
+}) {
+  const [touched, setTouched] = useState(false);
+  const meta = [
+    info?.name ? modelId : null,
+    info?.contextLength
+      ? `ctx ${info.contextLength.toLocaleString('es-ES')}`
+      : null,
+    'sale del dispositivo',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <Pressable
+      testID={`remote-${modelId}`}
+      onPress={onPick}
+      onLongPress={favorite ? onUnfavorite : undefined}
+      onPressIn={() => setTouched(true)}
+      onPressOut={() => setTouched(false)}
+      style={[s.row, touched && s.pressed]}>
+      <View style={s.rowHead}>
+        <Text style={s.mark}>{active ? '›' : ''}</Text>
+        <Text style={s.name} numberOfLines={1}>
+          {info?.name ?? modelId}
+        </Text>
+        {active && <Text style={s.resident}>ACTIVO</Text>}
+      </View>
+      <View style={s.metaRow}>
+        <Text style={s.meta} numberOfLines={1}>
+          {meta}
+        </Text>
+        {touched && favorite && (
+          <Text style={s.hint}>mantener para quitar</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Lo que el selector enseña de un proveedor. */
+interface ProviderSection {
+  provider: StoredProvider;
+  /** Favoritos, y el activo aunque no lo sea: no puede desaparecer de aquí. */
+  modelIds: string[];
+  favorites: Set<string>;
+  catalog: Map<string, CatalogModel>;
+  catalogSize: number | null;
+}
+
+function sectionsFor(activeRemote: {providerId: string; model: string} | null) {
+  const favorites = loadFavorites();
+  return loadProviders().map((provider): ProviderSection => {
+    const own = favorites
+      .filter(f => f.providerId === provider.id)
+      .map(f => f.modelId);
+    const ids =
+      activeRemote?.providerId === provider.id &&
+      !own.includes(activeRemote.model)
+        ? [activeRemote.model, ...own]
+        : own;
+    const cached = loadCatalog(provider.id);
+    return {
+      provider,
+      modelIds: ids,
+      favorites: new Set(own),
+      catalog: new Map((cached?.models ?? []).map(m => [m.id, m])),
+      catalogSize: cached ? cached.models.length : null,
+    };
+  });
+}
+
 /* ─── Pantalla ─── */
 
 export default function Models({
   llm,
   onClose,
+  onOpenCatalog,
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
+  /** Lista completa de modelos de un proveedor. */
+  onOpenCatalog: (providerId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [models, setModels] = useState<InstalledModel[]>([]);
 
-  const {listModels, modelsVersion, refreshProcessMemory} = llm;
+  const {listModels, modelsVersion, refreshProcessMemory, activeModel} = llm;
+  const remoteActive = activeModel?.kind === 'remote';
+  const activeRemote =
+    activeModel?.kind === 'remote'
+      ? {providerId: activeModel.providerId, model: activeModel.model}
+      : null;
 
   // Se vuelve a pedir la lista en cada cambio: isLoaded es estado vivo.
   useEffect(() => {
@@ -113,48 +226,69 @@ export default function Models({
         setModels(found);
       }
     });
-    refreshProcessMemory();
+    // La memoria del proceso solo dice algo con un .gguf mapeado.
+    if (!remoteActive) {
+      refreshProcessMemory();
+    }
     return () => {
       cancelled = true;
     };
-  }, [listModels, modelsVersion, refreshProcessMemory]);
+  }, [listModels, modelsVersion, refreshProcessMemory, remoteActive]);
 
-  /**
-   * Cambiar de modelo con la conversación puesta.
-   *
-   * El historial del modelo anterior se le pasa entero al siguiente, y basta
-   * un modelo especializado para envenenar los turnos que vengan. Se pregunta
-   * en vez de decidir por el usuario: a veces continuar es justo lo que quiere.
-   *
-   * Archivar no pierde nada: la conversación queda en el historial y solo
-   * deja de acompañar al modelo nuevo.
-   */
-  const switchModel = useCallback(
-    (load: () => void) => {
-      if (!llm.hasConversation()) {
-        load();
+  /* ── Remotos ── */
+
+  // Se lee del almacén al montar y tras cada cambio que lo toque.
+  const [sections, setSections] = useState<ProviderSection[]>(() =>
+    sectionsFor(activeRemote),
+  );
+  const [keyStates, setKeyStates] = useState<Record<string, KeyState>>({});
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      sections.map(async sec => [sec.provider.id, await keyStateOf(sec.provider)] as const),
+    ).then(entries => {
+      if (!cancelled) {
+        setKeyStates(Object.fromEntries(entries));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sections]);
+
+  const pickRemote = useCallback(
+    (provider: StoredProvider, modelId: string) => {
+      if (
+        activeModel?.kind === 'remote' &&
+        activeModel.providerId === provider.id &&
+        activeModel.model === modelId
+      ) {
+        onClose();
         return;
       }
-      Alert.alert(
-        'cambiar de modelo',
-        'La conversación actual pasaría entera al modelo nuevo como contexto. ' +
-          'Archivarla la guarda en el historial y empieza otra.',
-        [
-          {text: 'cancelar', style: 'cancel'},
-          {
-            text: 'archivar',
-            onPress: () => {
-              llm.newConversation();
-              load();
-            },
-          },
-          {text: 'conservar', onPress: load},
-        ],
-      );
+      switchModel(llm, {kind: 'remote', provider: provider.name}, () => {
+        llm.selectRemoteModel(provider.id, modelId);
+        onClose();
+      });
     },
-    [llm],
+    [activeModel, llm, onClose],
   );
 
+  const unfavorite = useCallback(
+    (providerId: string, modelId: string) => {
+      setFavorite(providerId, modelId, false);
+      setSections(sectionsFor(activeRemote));
+    },
+    // activeRemote se recrea en cada render; lo que importa es su contenido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeRemote?.providerId, activeRemote?.model],
+  );
+
+  /**
+   * Cambiar de modelo conserva la conversación: el cambio rápido es el caso
+   * de uso. Solo se pregunta al pasar a un remoto con una conversación que
+   * aún no ha salido del dispositivo (ver lib/modelSwitch).
+   */
   const handlePick = useCallback(
     (model: InstalledModel) => {
       if (model.isLoaded) {
@@ -162,12 +296,12 @@ export default function Models({
         return;
       }
       // Importar deja al usuario en el selector; elegir uno vuelve al chat.
-      switchModel(() => {
+      switchModel(llm, {kind: 'local'}, () => {
         llm.loadModelByPath(model.path, model.name);
         onClose();
       });
     },
-    [llm, onClose, switchModel],
+    [llm, onClose],
   );
 
   const handleDelete = useCallback(
@@ -190,11 +324,15 @@ export default function Models({
 
   const totalBytes = models.reduce((sum, m) => sum + m.sizeBytes, 0);
   const loaded = models.filter(m => m.isLoaded).length;
+  const remoteCount = sections.reduce((n, sec) => n + sec.favorites.size, 0);
   const headerMeta = [
     `${models.length} instalados`,
     `${gb(totalBytes)} en disco`,
     loaded ? `${loaded} en memoria` : 'ninguno en memoria',
-  ].join(' · ');
+    remoteCount > 0 ? `${remoteCount} remotos` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
@@ -211,6 +349,7 @@ export default function Models({
       </View>
 
       <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
+        <Text style={[s.section, s.sectionFirst]}>EN ESTE EQUIPO</Text>
         {models.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyText}>
@@ -228,18 +367,73 @@ export default function Models({
             />
           ))
         )}
+
+        {/* ── Remotos, por proveedor ── */}
+        {sections.length === 0 ? (
+          <>
+            <Text style={s.section}>REMOTOS</Text>
+            <View style={s.empty}>
+              <Text style={s.emptyText}>
+                Ningún proveedor todavía. Se añaden en ajustes.
+              </Text>
+            </View>
+          </>
+        ) : (
+          sections.map(sec => {
+            const state = keyStates[sec.provider.id];
+            return (
+              <View key={sec.provider.id}>
+                <Text style={s.section}>
+                  {sec.provider.name.toUpperCase()}
+                </Text>
+                {state !== undefined && keyNeedsAttention(state) && (
+                  <Text style={s.attention}>{keyStateLabel(state)} en ajustes</Text>
+                )}
+                {sec.modelIds.map(modelId => (
+                  <RemoteRow
+                    key={modelId}
+                    modelId={modelId}
+                    info={sec.catalog.get(modelId)}
+                    active={
+                      activeRemote?.providerId === sec.provider.id &&
+                      activeRemote.model === modelId
+                    }
+                    favorite={sec.favorites.has(modelId)}
+                    onPick={() => pickRemote(sec.provider, modelId)}
+                    onUnfavorite={() => unfavorite(sec.provider.id, modelId)}
+                  />
+                ))}
+                <Pressable
+                  testID={`catalog-${sec.provider.id}`}
+                  onPress={() => onOpenCatalog(sec.provider.id)}
+                  style={({pressed}) => [s.import, pressed && s.pressed]}>
+                  <Text style={s.importText}>
+                    {sec.modelIds.length === 0
+                      ? 'elegir un modelo ▸'
+                      : 'todos los modelos ▸'}
+                  </Text>
+                  <Text style={s.importHint}>
+                    {sec.catalogSize !== null
+                      ? `${sec.catalogSize} en la lista`
+                      : 'marca favoritos para tenerlos aquí'}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })
+        )}
       </ScrollView>
 
       <View style={s.footer}>
         <Pressable
-          onPress={() => switchModel(() => llm.pickAndLoadModel())}
+          onPress={() => llm.pickAndLoadModel()}
           style={({pressed}) => [s.import, pressed && s.pressed]}>
           <Text style={s.importText}>+ importar .gguf</Text>
           <Text style={s.importHint}>desde archivos</Text>
         </Pressable>
         <Text style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
-          descargar un modelo requiere red. inferir no. mantén pulsada una fila
-          para borrarla.
+          un .gguf infiere en el dispositivo; un remoto, en su proveedor. mantén
+          pulsada una fila para borrarla o quitarla de favoritos.
         </Text>
       </View>
     </View>
@@ -326,7 +520,26 @@ const s = StyleSheet.create({
 
   empty: {
     paddingHorizontal: space.gutter,
-    paddingTop: metric.turn.top,
+    paddingBottom: metric.models.rowBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+
+  /* Etiqueta de sección, como en ajustes. */
+  section: {
+    ...type.nano,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.sectionTopLoose,
+    paddingBottom: metric.settings.sectionGap,
+  },
+  sectionFirst: {paddingTop: metric.settings.sectionTop},
+  // Sin color de error en la paleta: lo que pide atención sube de tono.
+  attention: {
+    ...type.meta,
+    color: color.fg.base,
+    paddingHorizontal: space.gutter,
+    paddingBottom: metric.settings.sectionGap,
   },
   emptyText: {...type.ui, color: color.fg.mute},
 

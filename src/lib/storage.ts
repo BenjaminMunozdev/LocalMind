@@ -21,6 +21,7 @@
  */
 
 import {createMMKV} from 'react-native-mmkv';
+import type {ChatMessage} from './chat/types';
 
 /* ─── Esquema ─── */
 
@@ -87,10 +88,12 @@ export interface StoredBlock {
   partial?: boolean;
 }
 
-export interface StoredMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-}
+/**
+ * El contexto del LLM tal como se guarda: el mismo contrato que usan los
+ * motores, herramientas incluidas, para que el modo agéntico no obligue a
+ * migrar el historial.
+ */
+export type StoredMessage = ChatMessage;
 
 export interface ChatState {
   blocks: StoredBlock[];
@@ -379,15 +382,45 @@ function isStoredBlock(value: unknown): value is StoredBlock {
   return true;
 }
 
+function isToolCall(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const c = value as Record<string, unknown>;
+  const fn = c.function as Record<string, unknown> | undefined;
+  return (
+    typeof c.id === 'string' &&
+    c.type === 'function' &&
+    typeof fn === 'object' &&
+    fn !== null &&
+    typeof fn.name === 'string' &&
+    typeof fn.arguments === 'string'
+  );
+}
+
 function isStoredMessage(value: unknown): value is StoredMessage {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
   const m = value as Record<string, unknown>;
-  if (typeof m.content !== 'string') {
-    return false;
+  switch (m.role) {
+    case 'system':
+    case 'user':
+      return typeof m.content === 'string';
+    case 'assistant':
+      // Un turno de solo llamadas a herramientas no tiene texto.
+      return (
+        (typeof m.content === 'string' || m.content === null) &&
+        (m.tool_calls === undefined ||
+          (Array.isArray(m.tool_calls) && m.tool_calls.every(isToolCall))) &&
+        (m.extra === undefined ||
+          (typeof m.extra === 'object' && m.extra !== null))
+      );
+    case 'tool':
+      return typeof m.content === 'string' && typeof m.tool_call_id === 'string';
+    default:
+      return false;
   }
-  return m.role === 'system' || m.role === 'user' || m.role === 'assistant';
 }
 
 /* ─── Tope ─── */

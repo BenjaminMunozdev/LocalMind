@@ -5,8 +5,12 @@
   Los .gguf viven en files/models y pesan varios GB: no deben subir nunca
   a Google Drive ni viajar en un backup. Se reinstalan eligiendo el archivo
   de nuevo desde el selector.
+
+  Las claves de API cifradas tampoco: la clave del Keystore que las abre no
+  sale del dispositivo, así que en otro llegarían sin forma de descifrarse.
 -->
 <full-backup-content>
     <exclude domain="file" path="models" />
     <exclude domain="file" path="mmkv" />
+    <exclude domain="sharedpref" path="localmind_secrets.xml" />
 </full-backup-content>

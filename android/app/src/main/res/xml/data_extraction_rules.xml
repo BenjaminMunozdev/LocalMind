@@ -5,13 +5,18 @@
   Cubre tanto el backup en la nube como la transferencia directa entre
   dispositivos, que ignora android:allowBackup. En ambos casos se excluye
   el directorio de modelos.
+
+  Y las claves de API cifradas, en los dos: la clave del Keystore que las
+  abre no viaja, así que llegarían a otro dispositivo sin poder descifrarse.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="models" />
         <exclude domain="file" path="mmkv" />
+        <exclude domain="sharedpref" path="localmind_secrets.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="models" />
+        <exclude domain="sharedpref" path="localmind_secrets.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -14,8 +14,9 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          // Módulo propio: no hay autolinking para lo que vive en la app.
+          // Módulos propios: no hay autolinking para lo que vive en la app.
           add(KeepAlivePackage())
+          add(SecretStorePackage())
         },
     )
   }

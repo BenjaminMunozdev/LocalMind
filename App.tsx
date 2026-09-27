@@ -7,6 +7,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {BackHandler, View, StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {useLlamaModel} from './src/hooks/useLlamaModel';
+import Catalog from './src/screens/Catalog';
 import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
 import Models from './src/screens/Models';
@@ -17,6 +18,7 @@ import {color} from './src/theme';
 export type Screen =
   | 'conversation'
   | 'models'
+  | 'catalog'
   | 'history'
   | 'settings'
   | 'provider';
@@ -34,6 +36,8 @@ function Shell() {
   const [screen, setScreen] = useState<Screen>('conversation');
   /** Proveedor que se edita; null es uno nuevo. */
   const [providerId, setProviderId] = useState<string | null>(null);
+  /** Proveedor cuya lista completa de modelos se está viendo. */
+  const [catalogId, setCatalogId] = useState<string | null>(null);
 
   const goBack = useCallback(() => setScreen('conversation'), []);
   // Ajustes solo se alcanza desde el historial, así que atrás vuelve allí.
@@ -44,6 +48,12 @@ function Shell() {
     setProviderId(id);
     setScreen('provider');
   }, []);
+  // El catálogo sale del selector y vuelve a él; elegir un modelo, al chat.
+  const openCatalog = useCallback((id: string) => {
+    setCatalogId(id);
+    setScreen('catalog');
+  }, []);
+  const leaveCatalog = useCallback(() => setScreen('models'), []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -58,11 +68,15 @@ function Shell() {
         leaveProvider();
         return true;
       }
+      if (screen === 'catalog') {
+        leaveCatalog();
+        return true;
+      }
       goBack();
       return true;
     });
     return () => sub.remove();
-  }, [screen, goBack, leaveSettings, leaveProvider]);
+  }, [screen, goBack, leaveSettings, leaveProvider, leaveCatalog]);
 
   return (
     <View style={s.root}>
@@ -73,7 +87,18 @@ function Shell() {
           onOpenHistory={() => setScreen('history')}
         />
       )}
-      {screen === 'models' && <Models llm={llm} onClose={goBack} />}
+      {screen === 'models' && (
+        <Models llm={llm} onClose={goBack} onOpenCatalog={openCatalog} />
+      )}
+      {screen === 'catalog' && catalogId !== null && (
+        <Catalog
+          key={catalogId}
+          llm={llm}
+          providerId={catalogId}
+          onClose={leaveCatalog}
+          onPicked={goBack}
+        />
+      )}
       {screen === 'history' && (
         <History
           llm={llm}

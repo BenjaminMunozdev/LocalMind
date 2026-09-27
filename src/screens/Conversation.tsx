@@ -410,6 +410,41 @@ export default function Conversation({
     }
   }, [llm.status, llm.error, llm.modelName, llm.gpuEnabled]);
 
+  /* ─── Aviso de modelo remoto ─── */
+
+  // Pasar a un remoto no carga nada, así que no hay transición de carga que
+  // lo anuncie. Se deja dicho en el transcript, en el punto exacto: a partir
+  // de aquí, cada turno sale del dispositivo.
+  const active = llm.activeModel;
+  const activeKey =
+    active?.kind === 'remote'
+      ? `remote:${active.providerId}:${active.model}`
+      : active?.kind === 'local'
+      ? `local:${active.path}`
+      : null;
+  const providerName = llm.activeProvider?.name ?? null;
+  const prevActiveKeyRef = useRef(activeKey);
+  useEffect(() => {
+    if (prevActiveKeyRef.current === activeKey) {
+      return;
+    }
+    prevActiveKeyRef.current = activeKey;
+    if (active?.kind !== 'remote') {
+      return;
+    }
+    setBlocks(p => [
+      ...p,
+      {
+        id: nextId('sys'),
+        kind: 'system',
+        text: `modelo remoto · ${providerName ?? 'proveedor'} · ${active.model} · la conversación sale del dispositivo`,
+        level: 'info',
+      },
+    ]);
+    // Solo el cambio de modelo dispara el aviso; el resto va en la clave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey]);
+
   /* ─── Aviso de recorte de historial ─── */
 
   const seenDropRef = useRef(0);
@@ -618,6 +653,9 @@ export default function Conversation({
   const rate = elapsed > 0 ? tokenCount / elapsed : 0;
   const liveRate = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1);
   const stats = llm.lastStats;
+  // En remoto cada aviso del stream no es un token (Gemini manda trozos
+  // grandes): contarlos daría una velocidad inventada. Solo el cronómetro.
+  const remote = llm.activeModel?.kind === 'remote';
 
   const headerMeta = [
     llm.modelName ?? 'sin modelo',
@@ -740,7 +778,7 @@ export default function Conversation({
         {isStreaming && (
           <View style={s.statusRow}>
             <Text style={s.statusLive}>generando</Text>
-            <Text style={s.statusItem}>{liveRate} tok/s</Text>
+            {!remote && <Text style={s.statusItem}>{liveRate} tok/s</Text>}
             <Text style={s.statusItem}>{elapsed.toFixed(1)} s</Text>
             <Pressable onPress={handleStop} hitSlop={r * 3} style={s.stop}>
               <Text style={s.action}>detener</Text>
@@ -749,17 +787,28 @@ export default function Conversation({
         )}
         {!isStreaming && stats && (
           <View style={s.statusRow}>
-            <Text style={s.statusItem}>
-              {Math.round(stats.tokensPerSecond)} tok/s
-            </Text>
+            {/* Sin cuenta de tokens del proveedor, se calla en vez de inventar. */}
+            {stats.tokensKnown && (
+              <Text style={s.statusItem}>
+                {Math.round(stats.tokensPerSecond)} tok/s
+              </Text>
+            )}
             <Text style={s.statusItem}>
               {(stats.promptMs / 1000).toFixed(1)} s
             </Text>
-            <Text style={s.statusItem}>{stats.tokensPredicted} tok</Text>
+            {stats.tokensKnown && (
+              <Text style={s.statusItem}>{stats.tokensPredicted} tok</Text>
+            )}
             {stats.partial && <Text style={s.statusItem}>parcial</Text>}
             {/* Sin tope de tokens, agotar la ventana es el límite real. */}
             {stats.stopReason === 'contextFull' && (
               <Text style={s.statusItem}>ventana agotada</Text>
+            )}
+            {stats.stopReason === 'limit' && (
+              <Text style={s.statusItem}>tope de salida</Text>
+            )}
+            {stats.stopReason === 'filtered' && (
+              <Text style={s.statusItem}>cortada por el proveedor</Text>
             )}
           </View>
         )}

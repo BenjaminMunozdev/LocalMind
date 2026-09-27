@@ -241,6 +241,18 @@ export default function Settings({
           </View>
         </View>
 
+        {/*
+          Estos tres son parámetros de llama.rn: con un modelo remoto no hay
+          nada a lo que aplicarlos. Se pueden tocar igual, y se usan al volver
+          a cargar un .gguf.
+        */}
+        <SectionLabel>MOTOR LOCAL · .GGUF</SectionLabel>
+        {llm.activeModel?.kind === 'remote' && (
+          <Text testID="local-only-note" style={s.localNote}>
+            no aplican al modelo activo, que es remoto. se usan al cargar un .gguf
+          </Text>
+        )}
+
         {/* ── Ventana de contexto ── */}
         <View style={s.ctxBlock}>
           <View style={s.controlRowCenter}>
@@ -522,6 +534,13 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginTop: metric.settings.promptMetaTop,
+  },
+
+  localNote: {
+    ...type.meta,
+    color: color.fg.base,
+    paddingHorizontal: space.gutter,
+    paddingBottom: metric.settings.sectionGap,
   },
 
   /* Proveedores: filas como las del selector de modelos. */

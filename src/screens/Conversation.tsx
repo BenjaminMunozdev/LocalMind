@@ -229,9 +229,12 @@ export default function Conversation({
 }) {
   const insets = useSafeAreaInsets();
 
-  // Transcript restaurado por el hook con una lectura sincrona de MMKV.
+  // El transcript de la conversación abierta AHORA, no el del arranque. La
+  // pantalla se desmonta al ir a otra, y al volver puede haber otra abierta:
+  // la del historial, o una nueva que pidió el selector. Partir de la foto
+  // del arranque la enseñaba y, peor, la guardaba dentro de la abierta.
   const [blocks, setBlocks] = useState<Block[]>(
-    () => llm.initialBlocks as Block[],
+    () => llm.currentBlocks() as Block[],
   );
   const [input, setInput] = useState('');
 
@@ -265,7 +268,7 @@ export default function Conversation({
   }, []);
 
   const scrollRef = useRef<ScrollView | null>(null);
-  const idRef = useRef(llm.initialBlocks.length);
+  const idRef = useRef(blocks.length);
   // Espejos para los guardados: ocurren fuera del render (en el callback de
   // token y al pasar a segundo plano), donde el estado sería el de la
   // clausura vieja.

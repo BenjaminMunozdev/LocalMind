@@ -116,3 +116,80 @@ test('de ajustes a un proveedor nuevo, y atrás vuelve a ajustes', async () => {
   spy.mockRestore();
   await ReactTestRenderer.act(() => tree.unmount());
 });
+
+test('abrir otra conversación desde el historial la muestra al volver al chat', async () => {
+  // Dos conversaciones guardadas; la abierta al arrancar es la segunda.
+  const storage = require('../src/lib/storage');
+  storage.resetAll();
+  storage.saveChatState(
+    [{id: 'u-1', kind: 'user', text: 'la primera conversación'}],
+    [{role: 'user', content: 'la primera conversación'}],
+  );
+  const firstId = storage.currentSessionId();
+  storage.startNewSession();
+  storage.saveChatState(
+    [{id: 'u-1', kind: 'user', text: 'la segunda conversación'}],
+    [{role: 'user', content: 'la segunda conversación'}],
+  );
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  expect(textOf(tree)).toContain('la segunda conversación');
+
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'open-history'}).props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: `session-${firstId}`}).props.onPress();
+  });
+
+  // De vuelta en el chat: la que se abrió, no la del arranque.
+  const text = textOf(tree);
+  expect(text).toContain('la primera conversación');
+  expect(text).not.toContain('la segunda conversación');
+  // Y la abierta no se ha llevado una copia de la otra al guardarse.
+  const opened = storage.loadSession(firstId);
+  expect(opened.blocks.map((b: any) => b.text)).toEqual(['la primera conversación']);
+
+  await ReactTestRenderer.act(() => tree.unmount());
+});
+
+test('empezar una conversación nueva fuera del chat la deja en blanco al volver', async () => {
+  const storage = require('../src/lib/storage');
+  const History = require('../src/screens/History').default;
+  storage.resetAll();
+  storage.saveChatState(
+    [{id: 'u-1', kind: 'user', text: 'la de antes'}],
+    [{role: 'user', content: 'la de antes'}],
+  );
+  const oldId = storage.currentSessionId();
+  const spy = jest.spyOn(BackHandler, 'addEventListener');
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'open-history'}).props.onPress();
+  });
+  // Lo que hacen el selector y el catálogo al elegir «empezar una nueva»:
+  // la pide fuera del chat y luego vuelven a él.
+  const llm = tree.root.findByType(History).props.llm;
+  await ReactTestRenderer.act(async () => {
+    llm.newConversation();
+  });
+  await ReactTestRenderer.act(async () => {
+    expect(backHandler(spy)()).toBe(true);
+  });
+
+  expect(textOf(tree)).not.toContain('la de antes');
+  expect(textOf(tree)).toContain('EMPEZAR POR');
+  // La anterior sigue entera y la nueva no se llevó una copia.
+  expect(storage.loadSession(oldId).blocks).toHaveLength(1);
+  expect(storage.loadSession(storage.currentSessionId())).toBeNull();
+
+  spy.mockRestore();
+  await ReactTestRenderer.act(() => tree.unmount());
+});

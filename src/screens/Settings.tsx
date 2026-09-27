@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -18,10 +18,20 @@ import {
   type UseLlamaModel,
 } from '../hooks/useLlamaModel';
 import {
+  hostOf,
+  keyNeedsAttention,
+  keyStateLabel,
+  keyStateOf,
+  type KeyState,
+} from '../lib/providers';
+import {
   clampTemperature,
   CONTEXT_STEPS,
+  loadProviders,
   MAX_PROMPT_CHARS,
+  MAX_PROVIDERS,
   TEMPERATURE_MAX,
+  type StoredProvider,
 } from '../lib/storage';
 import {color, fontFamily, hairline, metric, space, type} from '../theme';
 
@@ -49,17 +59,73 @@ function SectionLabel({children, first}: {children: string; first?: boolean}) {
   );
 }
 
+/**
+ * Un proveedor remoto. La fila dice adónde va y en qué estado está su clave,
+ * sin mostrarla nunca: el estado se comprueba en nativo.
+ */
+function ProviderRow({
+  provider,
+  keyState,
+  onPress,
+}: {
+  provider: StoredProvider;
+  keyState: KeyState | undefined;
+  onPress: () => void;
+}) {
+  const attention = keyState !== undefined && keyNeedsAttention(keyState);
+  return (
+    <Pressable
+      testID={`provider-${provider.id}`}
+      onPress={onPress}
+      style={({pressed}) => [s.providerRow, pressed && s.pressed]}>
+      <View style={s.controlRow}>
+        <Text style={s.controlLabel} numberOfLines={1}>
+          {provider.name}
+        </Text>
+        <Text style={s.actionText}>editar</Text>
+      </View>
+      <Text style={attention ? s.providerAttention : s.providerMeta} numberOfLines={2}>
+        {hostOf(provider.baseUrl)}
+        {keyState !== undefined ? ` · ${keyStateLabel(keyState)}` : ''}
+      </Text>
+    </Pressable>
+  );
+}
+
 /* ─── Pantalla ─── */
 
 export default function Settings({
   llm,
   onClose,
+  onOpenProvider,
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
+  /** null abre el formulario de uno nuevo. */
+  onOpenProvider: (id: string | null) => void;
 }) {
   const insets = useSafeAreaInsets();
   const {settings, updateSettings} = llm;
+
+  /* ── Proveedores ── */
+
+  // La lista se lee al montar: se vuelve de editar uno a esta pantalla, que
+  // se monta de nuevo. El estado de cada clave llega después, del nativo.
+  const [providers] = useState<StoredProvider[]>(() => loadProviders());
+  const [keyStates, setKeyStates] = useState<Record<string, KeyState>>({});
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      providers.map(async p => [p.id, await keyStateOf(p)] as const),
+    ).then(entries => {
+      if (!cancelled) {
+        setKeyStates(Object.fromEntries(entries));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [providers]);
 
   // null = no se está editando el prompt; una cadena = borrador en curso.
   const [draft, setDraft] = useState<string | null>(null);
@@ -276,6 +342,33 @@ export default function Settings({
           </View>
         </View>
 
+        {/* ── Proveedores remotos ── */}
+        <SectionLabel>PROVEEDORES</SectionLabel>
+        {providers.length === 0 ? (
+          <Text style={s.providerEmpty}>
+            ninguno todavía. cualquier API compatible con la de OpenAI:
+            openrouter, groq, gemini o un ollama propio
+          </Text>
+        ) : (
+          providers.map(p => (
+            <ProviderRow
+              key={p.id}
+              provider={p}
+              keyState={keyStates[p.id]}
+              onPress={() => onOpenProvider(p.id)}
+            />
+          ))
+        )}
+        {providers.length < MAX_PROVIDERS && (
+          <Pressable
+            testID="add-provider"
+            onPress={() => onOpenProvider(null)}
+            style={({pressed}) => [s.addProvider, pressed && s.pressed]}>
+            <Text style={s.actionText}>+ añadir proveedor</Text>
+            <Text style={s.meta}>compatible con OpenAI</Text>
+          </Pressable>
+        )}
+
         <Text style={[s.note, {paddingBottom: insets.bottom + space.blockLoose}]}>
           La inferencia ocurre en el dispositivo. Solo las búsquedas web que
           pida el modelo salen a la red. La conversación se guarda en disco
@@ -429,6 +522,47 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginTop: metric.settings.promptMetaTop,
+  },
+
+  /* Proveedores: filas como las del selector de modelos. */
+  providerRow: {
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.models.rowTop,
+    paddingBottom: metric.models.rowBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  pressed: {backgroundColor: color.bg.press},
+  providerMeta: {
+    ...type.meta,
+    color: color.fg.mute,
+    marginTop: metric.models.metaTop,
+  },
+  // Sin color de error en la paleta y con el acento reservado al estado vivo,
+  // una clave que hay que volver a poner se distingue por subir de tono.
+  providerAttention: {
+    ...type.meta,
+    color: color.fg.base,
+    marginTop: metric.models.metaTop,
+  },
+  providerEmpty: {
+    ...type.meta,
+    color: color.fg.mute,
+    paddingHorizontal: space.gutter,
+    paddingTop: metric.settings.promptTop,
+    paddingBottom: metric.models.rowBottom,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
+  },
+  addProvider: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: space.gutter,
+    paddingVertical: metric.models.actionY,
+    minHeight: space.touch,
+    borderBottomWidth: hairline,
+    borderBottomColor: color.rule.hair,
   },
 
   note: {

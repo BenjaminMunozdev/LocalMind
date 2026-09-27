@@ -85,3 +85,34 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   spy.mockRestore();
   await ReactTestRenderer.act(() => tree.unmount());
 });
+
+test('de ajustes a un proveedor nuevo, y atrás vuelve a ajustes', async () => {
+  const spy = jest.spyOn(BackHandler, 'addEventListener');
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'open-history'}).props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'open-settings'}).props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'add-provider'}).props.onPress();
+  });
+
+  const inProvider = textOf(tree);
+  expect(inProvider).toContain('nuevo proveedor');
+  expect(inProvider).not.toContain('temperatura');
+
+  // Atrás desde un proveedor vuelve a ajustes, de donde vino.
+  await ReactTestRenderer.act(async () => {
+    expect(backHandler(spy)()).toBe(true);
+  });
+  expect(textOf(tree)).toContain('temperatura');
+
+  spy.mockRestore();
+  await ReactTestRenderer.act(() => tree.unmount());
+});

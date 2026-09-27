@@ -93,10 +93,20 @@ export interface ChatDelta {
  * 'eos'         terminó de hablar
  * 'contextFull' se agotó la ventana a mitad de frase
  * 'word'        chocó con una stop word
- * 'limit'       agotó n_predict (no debería ocurrir con -1)
+ * 'limit'       agotó n_predict (no debería ocurrir con -1), o el tope de
+ *               salida que imponga un proveedor remoto
+ * 'toolCalls'   paró para que se ejecuten herramientas
+ * 'filtered'    el proveedor cortó la respuesta por su filtro de contenido
  * 'stopped'     el usuario pulsó detener
  */
-export type StopReason = 'eos' | 'contextFull' | 'word' | 'limit' | 'stopped';
+export type StopReason =
+  | 'eos'
+  | 'contextFull'
+  | 'word'
+  | 'limit'
+  | 'toolCalls'
+  | 'filtered'
+  | 'stopped';
 
 export interface ChatResult {
   /** Texto final de la respuesta, sin razonamiento ni llamadas. */
@@ -113,6 +123,12 @@ export interface ChatResult {
   stopReason: Exclude<StopReason, 'stopped'>;
   /** Ocupación de la ventana tras esta completion, si el motor la sabe. */
   contextTokens: number;
+  /**
+   * Tokens según quien los contó. Ausente si el motor no lo sabe: un
+   * proveedor que no informa no es lo mismo que uno que dice cero, y la UI
+   * debe callarse antes que inventar la cifra.
+   */
+  usage?: {promptTokens: number; completionTokens: number};
   timing: {
     tokensPerSecond: number;
     msPerToken: number;

@@ -656,10 +656,15 @@ export default function Conversation({
   // En remoto cada aviso del stream no es un token (Gemini manda trozos
   // grandes): contarlos daría una velocidad inventada. Solo el cronómetro.
   const remote = llm.activeModel?.kind === 'remote';
+  // «En este equipo» es una afirmación de privacidad: con un remoto es falsa,
+  // y lo que hay que decir es adónde va lo que se escribe.
+  const remoteProvider = remote
+    ? llm.activeProvider?.name ?? 'un proveedor'
+    : null;
 
   const headerMeta = [
     llm.modelName ?? 'sin modelo',
-    'en este equipo',
+    remoteProvider ? `vía ${remoteProvider}` : 'en este equipo',
     `${blocks.length} msj`,
   ].join(' · ');
 
@@ -715,7 +720,9 @@ export default function Conversation({
             showsVerticalScrollIndicator={false}>
             <Text style={s.display}>sin mensajes</Text>
             <Text style={s.emptyLead}>
-              {llm.modelName
+              {remoteProvider
+                ? `Lo que escribas se envía a ${remoteProvider}, junto con toda la conversación.`
+                : llm.modelName
                 ? 'El modelo ya está en memoria. Nada de lo que escribas aquí toca la red.'
                 : 'Carga un modelo .gguf para empezar. Nada de lo que escribas aquí toca la red.'}
             </Text>
@@ -821,7 +828,8 @@ export default function Conversation({
             <Text style={s.footerText} numberOfLines={1}>
               modelo · <Text style={s.footerStrong}>
                 {llm.modelName ?? 'ninguno'}
-              </Text> ▸
+              </Text>
+              {remoteProvider ? ` · ${remoteProvider}` : ''} ▸
             </Text>
             {llm.contextUsage && (
               <Text style={s.footerText}>

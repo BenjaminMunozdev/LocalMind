@@ -138,6 +138,37 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('una conversación remota dice su proveedor y que salió del dispositivo', async () => {
+    const tree = await mount(
+      makeLlm({
+        ...INDEX,
+        sessions: [
+          {
+            ...INDEX.sessions[0],
+            model: 'anthropic/claude-sonnet-4.5',
+            provider: {id: 'p1', name: 'openrouter'},
+            leftDevice: true,
+          },
+          // Volvió a un .gguf después: la marca se queda, el proveedor no.
+          {...INDEX.sessions[1], leftDevice: true},
+        ],
+      }),
+    );
+    const text = textOf(tree);
+    expect(text).toContain(
+      '8 mensajes · anthropic/claude-sonnet-4.5 · openrouter · salió del dispositivo',
+    );
+    expect(text).toContain('4 mensajes · phi.gguf · salió del dispositivo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('una conversación solo local no se marca', async () => {
+    const tree = await mount(makeLlm());
+    expect(textOf(tree)).not.toContain('salió del dispositivo');
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('abrir una conversación la carga y cierra la pantalla', async () => {
     const llm = makeLlm();
     const onClose = jest.fn();

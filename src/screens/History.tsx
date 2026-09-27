@@ -45,9 +45,15 @@ function SessionRow({
   onPick: () => void;
   onDelete: () => void;
 }) {
+  // Con qué se habló, y si la conversación llegó a salir del dispositivo:
+  // basta un turno remoto para que el historial entero se haya enviado, así
+  // que la marca se queda aunque luego se volviera a un .gguf.
   const meta = [
     `${session.blocks} ${session.blocks === 1 ? 'mensaje' : 'mensajes'}`,
-    session.model,
+    session.model && session.provider
+      ? `${session.model} · ${session.provider.name}`
+      : session.model,
+    session.leftDevice ? 'salió del dispositivo' : null,
     relativeTime(session.updatedAt),
   ]
     .filter(Boolean)
@@ -181,7 +187,7 @@ export default function History({
           onPress={onOpenSettings}
           style={({pressed}) => [s.settings, pressed && s.pressed]}>
           <Text style={s.settingsText}>ajustes ▸</Text>
-          <Text style={s.settingsHint}>temperatura, contexto, prompt</Text>
+          <Text style={s.settingsHint}>generación, prompt, proveedores</Text>
         </Pressable>
         <Text
           style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>

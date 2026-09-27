@@ -378,6 +378,57 @@ describe('turno remoto', () => {
   });
 });
 
+/* ─── Textos según el motor ─── */
+
+describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
+  it('con un .gguf: en este equipo, y nada toca la red', async () => {
+    const tree = await mount();
+    await ReactTestRenderer.act(async () => {
+      await llm.pickAndLoadModel();
+      await llm.newConversation();
+    });
+    const text = textOf(tree);
+    expect(text).toContain('modelo.gguf · en este equipo');
+    expect(text).toContain('Nada de lo que escribas aquí toca la red.');
+    expect(text).not.toContain('vía ');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con un remoto: vía el proveedor, y que todo se le envía', async () => {
+    const provider = await openRouter();
+    saveActiveModel({kind: 'remote', providerId: provider.id, model: MODEL});
+    const tree = await mount();
+    const text = textOf(tree);
+
+    expect(text).toContain(`${MODEL} · vía openrouter · 0 msj`);
+    expect(text).not.toContain('en este equipo');
+    expect(text).toContain(
+      'Lo que escribas se envía a openrouter, junto con toda la conversación.',
+    );
+    expect(text).not.toContain('toca la red');
+    // El pie dice con quién se habla.
+    expect(text).toContain(`modelo · ${MODEL} · openrouter ▸`);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el nombre del proveedor es el de ahora, no el de cuando se eligió', async () => {
+    const provider = await openRouter();
+    saveActiveModel({kind: 'remote', providerId: provider.id, model: MODEL});
+    await saveProvider({
+      id: provider.id,
+      name: 'or-casa',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      key: {kind: 'keep'},
+    });
+    const tree = await mount();
+    expect(textOf(tree)).toContain('vía or-casa');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
 /* ─── Arranque ─── */
 
 describe('arranque con un remoto guardado', () => {

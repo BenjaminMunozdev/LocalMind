@@ -9,13 +9,17 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
 import type {
   ChatDelta,
+  ChatEngine,
   ChatMessage,
   ChatRequest,
   ChatResult,
   StopReason,
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
-import {loadLocalEngine, type LocalEngine} from '../lib/engines/local';
+import {loadLocalEngine} from '../lib/engines/local';
+import {createRemoteEngine} from '../lib/engines/remote';
+import {ProviderError, type ContextLimit} from '../lib/openai/errors';
+import {resolveProviderConfig} from '../lib/providers';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
@@ -27,19 +31,26 @@ import {
 } from '../lib/keepAlive';
 import {
   deleteSession,
+  clearActiveModel,
   clearModelRef,
   currentSessionId,
+  loadActiveModel,
+  loadCatalog,
   loadChatState,
   loadIndex,
+  loadProvider,
   openSession,
   loadModelRef,
   loadSettings,
+  saveActiveModel,
   saveChatState,
   startNewSession,
   saveModelRef,
   saveSettings,
+  type ActiveModel,
   type Settings,
   type ChatIndex,
+  type ProviderTag,
   type StoredBlock,
   type StoredMessage,
 } from '../lib/storage';
@@ -85,6 +96,17 @@ export interface GenerationStats {
    * el único que el usuario necesita ver anunciado.
    */
   stopReason: StopReason;
+  /**
+   * Quién generó. En remoto los tiempos se miden en el cliente, red
+   * incluida, y los tokens los cuenta el proveedor.
+   */
+  origin: 'local' | 'remote';
+  /**
+   * Si tokensPerSecond y tokensPredicted son cifras de verdad. Un proveedor
+   * que no informa de tokens lo deja en false, y la UI se calla antes que
+   * inventarlas.
+   */
+  tokensKnown: boolean;
 }
 
 // El motivo del corte es del contrato común: lo reporta cualquier motor.
@@ -215,6 +237,22 @@ export interface UseLlamaModel {
   ) => void;
 
   isInputBlocked: boolean;
+
+  /** Modelo activo, local o remoto; null si no hay ninguno. */
+  activeModel: ActiveModel | null;
+  /** Proveedor del modelo activo si es remoto, con su nombre de ahora. */
+  activeProvider: ProviderTag | null;
+  /**
+   * Algún turno de la conversación abierta salió del dispositivo. Decide si
+   * pasar a un modelo remoto necesita preguntar antes.
+   */
+  conversationLeftDevice: boolean;
+  /**
+   * Activa un modelo remoto. Suelta antes el .gguf, si había uno: con un
+   * remoto activo no hay contexto de llama.rn, ni servicio en primer plano,
+   * ni wake lock.
+   */
+  selectRemoteModel: (providerId: string, modelId: string) => Promise<void>;
 }
 
 /* ─── Constants ─── */
@@ -244,6 +282,21 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
+
+/**
+ * Pares de turnos que viajan a un modelo remoto. Su ventana no depende de la
+ * RAM del teléfono, pero el historial entero se paga en cada petición.
+ */
+export const REMOTE_MAX_INTERACTIONS = 32;
+
+/**
+ * Tras una ventana excedida se apunta a esta fracción de lo que el proveedor
+ * dice que cabe: se mide en caracteres, sin el tokenizador del modelo, y el
+ * margen absorbe el error de esa aproximación.
+ */
+const FIT_MARGIN = 0.85;
+/** Sin cifras del proveedor, se recorta a la mitad. */
+const FIT_BLIND = 0.5;
 
 /** Lo que dice la notificación permanente en cada estado. */
 const aliveText = (name: string | null) => `${name ?? 'modelo'} en memoria`;
@@ -282,6 +335,7 @@ const RELEASED_FEEDBACK =
  */
 function toStats(
   result: ChatResult,
+  origin: 'local' | 'remote',
   partial: boolean,
   stoppedByUser = false,
 ): GenerationStats {
@@ -289,7 +343,82 @@ function toStats(
     ...result.timing,
     partial,
     stopReason: stoppedByUser ? 'stopped' : result.stopReason,
+    origin,
+    tokensKnown: origin === 'local' || result.usage !== undefined,
   };
+}
+
+/** Largo de un mensaje, en la única unidad que hay sin tokenizador. */
+function sizeOf(message: ChatMessage): number {
+  const calls =
+    message.role === 'assistant' && message.tool_calls
+      ? JSON.stringify(message.tool_calls).length
+      : 0;
+  return (message.content ?? '').length + calls;
+}
+
+/**
+ * Recorta los mensajes más antiguos para que la conversación quepa en la
+ * ventana que dice el proveedor. Nunca toca el system prompt ni el último
+ * mensaje, que es lo que se está preguntando, y no deja una respuesta
+ * huérfana al principio: lo primero que queda es del usuario.
+ */
+function shrinkToFit(
+  messages: ChatMessage[],
+  limit: ContextLimit | undefined,
+): {messages: ChatMessage[]; dropped: number} {
+  const [system, ...rest] = messages;
+  if (rest.length <= 1) {
+    return {messages, dropped: 0};
+  }
+  const ratio =
+    limit?.max && limit.requested && limit.requested > limit.max
+      ? (limit.max / limit.requested) * FIT_MARGIN
+      : FIT_BLIND;
+  let current = messages.reduce((n, m) => n + sizeOf(m), 0);
+  const target = current * ratio;
+  let kept = rest;
+  while (kept.length > 1 && current > target) {
+    current -= sizeOf(kept[0]);
+    kept = kept.slice(1);
+  }
+  while (kept.length > 1 && kept[0].role !== 'user') {
+    kept = kept.slice(1);
+  }
+  return {messages: [system, ...kept], dropped: rest.length - kept.length};
+}
+
+/** El motor de un modelo remoto. La clave se pide en cada completion. */
+function makeRemoteEngine(providerId: string, model: string): ChatEngine {
+  return createRemoteEngine({
+    providerId,
+    model,
+    resolveConfig: () => resolveProviderConfig(providerId),
+  });
+}
+
+/** Ventana del modelo según la última lista del proveedor; 0 si no se sabe. */
+function catalogContextOf(providerId: string, modelId: string): number {
+  return (
+    loadCatalog(providerId)?.models.find(m => m.id === modelId)
+      ?.contextLength ?? 0
+  );
+}
+
+/** Etiqueta de proveedor para el historial, con su nombre de ahora. */
+function providerTagOf(active: ActiveModel | null): ProviderTag | null {
+  if (active?.kind !== 'remote') {
+    return null;
+  }
+  const provider = loadProvider(active.providerId);
+  return provider ? {id: provider.id, name: provider.name} : null;
+}
+
+/** Si la conversación con ese id ya salió del dispositivo, según el índice. */
+function leftDeviceOf(sessionId: string): boolean {
+  return (
+    loadIndex().sessions.find(m => m.id === sessionId)?.leftDevice === true
+  );
 }
 
 /** Max interaction pairs to retain in the sliding window. */
@@ -474,21 +603,32 @@ export function useLlamaModel(): UseLlamaModel {
     restoredRef.current = loadChatState();
   }
   // Snapshot inmutable del arranque: solo sirve para pintar el primer render
-  // y decidir si hay que recargar. La verdad de qué modelo está en memoria es
-  // currentModelPathRef; la del modelo persistido, loadModelRef().
-  const bootModelRef = useRef<ReturnType<typeof loadModelRef> | undefined>(
-    undefined,
-  );
+  // y decidir qué levantar. La verdad de qué modelo responde es engineRef; la
+  // del modelo persistido, loadActiveModel(). Un remoto cuyo proveedor ya no
+  // existe no cuenta: el efecto de arranque suelta la referencia.
+  const bootModelRef = useRef<ActiveModel | null | undefined>(undefined);
   if (bootModelRef.current === undefined) {
-    bootModelRef.current = loadModelRef();
+    const saved = loadActiveModel();
+    bootModelRef.current =
+      saved?.kind === 'remote' && !loadProvider(saved.providerId)
+        ? null
+        : saved;
   }
+  const boot = bootModelRef.current;
 
   const [status, setStatus] = useState<ModelStatus>(
-    bootModelRef.current ? 'loading' : 'idle',
+    // Un remoto no carga nada: está listo desde el primer render.
+    boot?.kind === 'local' ? 'loading' : boot ? 'ready' : 'idle',
   );
   const [modelName, setModelName] = useState<string | null>(
-    bootModelRef.current?.name ?? null,
+    boot?.kind === 'local' ? boot.name : boot?.model ?? null,
   );
+  const [activeModel, setActiveModelState] = useState<ActiveModel | null>(boot);
+  const activeModelRef = useRef<ActiveModel | null>(boot);
+  const setActiveModel = useCallback((next: ActiveModel | null) => {
+    activeModelRef.current = next;
+    setActiveModelState(next);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [gpuEnabled, setGpuEnabled] = useState(false);
@@ -496,7 +636,9 @@ export function useLlamaModel(): UseLlamaModel {
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
   // reserva si el primario se quedó sin memoria.
-  const [contextTotal, setContextTotal] = useState(0);
+  const [contextTotal, setContextTotal] = useState(() =>
+    boot?.kind === 'remote' ? catalogContextOf(boot.providerId, boot.model) : 0,
+  );
   const [contextUsed, setContextUsed] = useState(0);
   const [processMemory, setProcessMemory] = useState<ProcessMemory | null>(null);
   // Señal para que la UI recompute listModels(); isLoaded no se cachea.
@@ -525,12 +667,27 @@ export function useLlamaModel(): UseLlamaModel {
   const [currentConversationId, setCurrentConversationId] = useState(() =>
     currentSessionId(),
   );
+  /** La conversación abierta ya salió del dispositivo; no vuelve a false. */
+  const [conversationLeftDevice, setConversationLeftDevice] = useState(() =>
+    leftDeviceOf(currentSessionId()),
+  );
+  const leftDeviceRef = useRef(conversationLeftDevice);
+  leftDeviceRef.current = conversationLeftDevice;
 
-  /** Motor que responde ahora mismo, o null si no hay modelo cargado. */
-  const engineRef = useRef<LocalEngine | null>(null);
-  /** Ruta del modelo que está ahora en memoria. */
+  /** Motor que responde ahora mismo, o null si no hay modelo activo. */
+  const engineRef = useRef<ChatEngine | null>(null);
+  if (engineRef.current === null && boot?.kind === 'remote') {
+    // Crear el motor remoto no toca la red: se puede hacer en el render.
+    engineRef.current = makeRemoteEngine(boot.providerId, boot.model);
+  }
+  /**
+   * Sube con cada cambio de modelo. Una carga de .gguf que termina después de
+   * que el usuario eligiera otro modelo se descarta en vez de pisarlo.
+   */
+  const selectionRef = useRef(0);
+  /** Ruta del .gguf que está ahora en memoria; null con un remoto. */
   const currentModelPathRef = useRef<string | null>(
-    bootModelRef.current?.path ?? null,
+    boot?.kind === 'local' ? boot.path : null,
   );
   const messagesRef = useRef<ChatMessage[] | null>(null);
   if (messagesRef.current === null) {
@@ -591,14 +748,27 @@ export function useLlamaModel(): UseLlamaModel {
 
   /* ── Persistencia del chat ── */
 
-  const persistChat = useCallback((blocks: StoredBlock[]) => {
-    blocksRef.current = blocks;
-    saveChatState(
-      blocks,
-      (messagesRef.current ?? []) as StoredMessage[],
-      modelNameRef.current,
-    );
-  }, []);
+  /** Con qué se habló, para el historial: proveedor y si salió del equipo. */
+  const originOf = useCallback(
+    () => ({
+      provider: providerTagOf(activeModelRef.current),
+      leftDevice: leftDeviceRef.current,
+    }),
+    [],
+  );
+
+  const persistChat = useCallback(
+    (blocks: StoredBlock[]) => {
+      blocksRef.current = blocks;
+      saveChatState(
+        blocks,
+        (messagesRef.current ?? []) as StoredMessage[],
+        modelNameRef.current,
+        originOf(),
+      );
+    },
+    [originOf],
+  );
 
   const lastPartialRef = useRef(0);
   const persistPartial = useCallback(
@@ -629,19 +799,27 @@ export function useLlamaModel(): UseLlamaModel {
         live,
         (messagesRef.current ?? []) as StoredMessage[],
         modelNameRef.current,
+        originOf(),
       );
     },
-    [],
+    [originOf],
   );
 
   /* ── Carga de un modelo ya instalado ── */
 
   const loadModelFromPath = useCallback(
     async (path: string, name: string): Promise<void> => {
+      const selection = ++selectionRef.current;
       setStatus('loading');
       setLoadProgress(0);
       setModelName(name);
       setError(null);
+      setActiveModel({
+        kind: 'local',
+        path,
+        name,
+        sizeBytes: loadModelRef()?.path === path ? loadModelRef()!.sizeBytes : 0,
+      });
 
       const engine = await loadLocalEngine(
         path,
@@ -651,6 +829,11 @@ export function useLlamaModel(): UseLlamaModel {
         },
         setLoadProgress,
       );
+      if (selection !== selectionRef.current) {
+        // Mientras se mapeaba, el usuario eligió otro modelo: este sobra.
+        await engine.release().catch(() => {});
+        return;
+      }
       setUsingJinja(engine.usingJinja);
 
       engineRef.current = engine;
@@ -667,7 +850,7 @@ export function useLlamaModel(): UseLlamaModel {
         startKeepAlive(aliveText(name));
       }
     },
-    [refreshProcessMemory],
+    [refreshProcessMemory, setActiveModel],
   );
 
   // ── On-boot: RAM, limpieza de copias huérfanas y restauración del modelo ──
@@ -688,7 +871,15 @@ export function useLlamaModel(): UseLlamaModel {
       await purgeLegacyModelCache();
 
       const saved = bootModelRef.current;
-      if (!saved || cancelled) {
+      if (!saved) {
+        // Un remoto de un proveedor borrado no llegó a contar: se suelta.
+        if (loadActiveModel()?.kind === 'remote') {
+          clearActiveModel();
+        }
+        return;
+      }
+      // Con un remoto no hay nada que levantar: ni llama.rn ni servicio.
+      if (saved.kind === 'remote' || cancelled) {
         return;
       }
 
@@ -704,6 +895,7 @@ export function useLlamaModel(): UseLlamaModel {
         clearModelRef();
         if (!cancelled) {
           setModelName(null);
+          setActiveModel(null);
           setStatus('idle');
         }
         return;
@@ -728,7 +920,7 @@ export function useLlamaModel(): UseLlamaModel {
         engine.release().catch(() => {});
       }
     };
-  }, [loadModelFromPath]);
+  }, [loadModelFromPath, setActiveModel]);
 
   // ── Segundo plano ──
   //
@@ -801,9 +993,11 @@ export function useLlamaModel(): UseLlamaModel {
     // siguen siendo del usuario y se reaprovechan si vuelve a cargar uno.
     generatingRef.current = false;
     currentModelPathRef.current = null;
+    selectionRef.current += 1;
     setContextTotal(0);
     setContextUsed(0);
-    clearModelRef();
+    clearActiveModel();
+    setActiveModel(null);
     setModelsVersion(v => v + 1);
     refreshProcessMemory();
     setModelName(null);
@@ -812,7 +1006,53 @@ export function useLlamaModel(): UseLlamaModel {
     setError(null);
     setStatus('idle');
     autoReleasedRef.current = null;
-  }, [refreshProcessMemory, settleGeneration]);
+  }, [refreshProcessMemory, settleGeneration, setActiveModel]);
+
+  // ── Activar un modelo remoto ──
+  const selectRemoteModel = useCallback(
+    async (providerId: string, modelId: string) => {
+      const selection = ++selectionRef.current;
+      const provider = loadProvider(providerId);
+      if (!provider) {
+        setError('ese proveedor ya no existe');
+        setStatus('error');
+        return;
+      }
+      // Lo local se suelta entero: contexto, servicio y wake lock.
+      await settleGeneration();
+      const previous = engineRef.current;
+      engineRef.current = null;
+      if (previous?.kind === 'local') {
+        stopKeepAlive();
+      }
+      try {
+        await previous?.release();
+      } catch {
+        // Ya liberado.
+      }
+      if (selection !== selectionRef.current) {
+        return;
+      }
+      currentModelPathRef.current = null;
+      autoReleasedRef.current = null;
+      generatingRef.current = false;
+
+      engineRef.current = makeRemoteEngine(providerId, modelId);
+      const active: ActiveModel = {kind: 'remote', providerId, model: modelId};
+      saveActiveModel(active);
+      setActiveModel(active);
+      setModelName(modelId);
+      setError(null);
+      setGpuEnabled(false);
+      setLoadProgress(0);
+      setLastStats(null);
+      setContextTotal(catalogContextOf(providerId, modelId));
+      setContextUsed(0);
+      setModelsVersion(v => v + 1);
+      setStatus('ready');
+    },
+    [settleGeneration, setActiveModel],
+  );
 
   // ── Cargar un modelo instalado por su ruta ──
   const loadModelByPath = useCallback(
@@ -975,7 +1215,9 @@ export function useLlamaModel(): UseLlamaModel {
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     // Fuera del actualizador: `setSettings` puede ejecutarse dos veces y
     // arrancar servicios desde ahí sería un efecto secundario escondido.
-    if (patch.keepAlive === true && engineRef.current) {
+    // El servicio solo sostiene un .gguf: con un remoto no hay nada que
+    // mantener vivo.
+    if (patch.keepAlive === true && engineRef.current?.kind === 'local') {
       startKeepAlive(aliveText(modelNameRef.current));
     } else if (patch.keepAlive === false) {
       stopKeepAlive();
@@ -1013,7 +1255,11 @@ export function useLlamaModel(): UseLlamaModel {
     setContextUsed(0);
     setLastStats(null);
     // Se lee después de que el almacén haya movido la conversación abierta.
-    setCurrentConversationId(currentSessionId());
+    const id = currentSessionId();
+    setCurrentConversationId(id);
+    const left = leftDeviceOf(id);
+    leftDeviceRef.current = left;
+    setConversationLeftDevice(left);
     setConversationVersion(v => v + 1);
   }, []);
 
@@ -1060,23 +1306,35 @@ export function useLlamaModel(): UseLlamaModel {
       onSearchCommand?: (query: string) => void,
       onReasoning?: (accumulated: string) => void,
     ): Promise<string> => {
-      if (!engineRef.current) {
+      const turnEngine = engineRef.current;
+      if (!turnEngine) {
         throw new Error('No hay modelo cargado');
       }
       if (generatingRef.current) {
         throw new Error('Ya hay una generación en curso');
       }
+      const origin = turnEngine.kind;
+      const local = origin === 'local';
 
       generatingRef.current = true;
       setStatus('generating');
-      if (settingsRef.current.keepAlive) {
+      if (local && settingsRef.current.keepAlive) {
         // El servicio impide que nos maten; el wake lock impide que la CPU se
         // duerma con la pantalla apagada, que es lo que para la generación.
+        // Un remoto no retiene nada que proteger: ni lo uno ni lo otro.
         holdCpu();
         updateKeepAlive(ALIVE_GENERATING);
       }
+      if (!local && !leftDeviceRef.current) {
+        // Se apunta antes de enviar: aunque el turno falle, la conversación
+        // ya viajó al proveedor.
+        leftDeviceRef.current = true;
+        setConversationLeftDevice(true);
+      }
 
-      const maxInteractions = getMaxInteractions(lowMemoryRef.current);
+      const maxInteractions = local
+        ? getMaxInteractions(lowMemoryRef.current)
+        : REMOTE_MAX_INTERACTIONS;
       const pushMessage = (message: ChatMessage) => {
         if (!message.content) {
           return;
@@ -1118,6 +1376,50 @@ export function useLlamaModel(): UseLlamaModel {
         }
       };
 
+      /**
+       * Una completion que, si el proveedor dice que la conversación no cabe,
+       * recorta los mensajes más antiguos y lo intenta una vez más antes de
+       * rendirse. Solo si aún no se escribió nada: un turno a medias no se
+       * repite por debajo del usuario.
+       */
+      const completeFitting = async (
+        engine: ChatEngine,
+        target: CommandInterceptor,
+      ): Promise<ChatResult> => {
+        try {
+          return await engine.complete(request(), route(target));
+        } catch (err) {
+          if (
+            !(err instanceof ProviderError) ||
+            err.kind !== 'contextLength' ||
+            target.getEmittedText() !== ''
+          ) {
+            throw err;
+          }
+          const cut = shrinkToFit(messagesRef.current ?? [], err.contextLimit);
+          if (cut.dropped === 0) {
+            throw new Error(
+              `${err.message}. Ni sin historial cabe: acorta el mensaje o ` +
+                'usa un modelo con más ventana.',
+            );
+          }
+          messagesRef.current = cut.messages;
+          // Se anuncia como cualquier otro recorte del historial.
+          setDroppedTurns(n => n + cut.dropped);
+          try {
+            return await engine.complete(request(), route(target));
+          } catch (again) {
+            if (again instanceof ProviderError && again.kind === 'contextLength') {
+              throw new Error(
+                `${again.message}. Tampoco cabe recortando el historial: ` +
+                  'empieza una conversación nueva o usa un modelo con más ventana.',
+              );
+            }
+            throw again;
+          }
+        }
+      };
+
       // Una sola búsqueda por turno: en cuanto se captura una consulta,
       // esta referencia queda puesta y la completion de seguimiento corre
       // con la intercepción desactivada.
@@ -1139,10 +1441,7 @@ export function useLlamaModel(): UseLlamaModel {
       pushMessage({role: 'user', content: text});
 
       try {
-        const result = await engineRef.current!.complete(
-          request(),
-          route(interceptor),
-        );
+        const result = await completeFitting(turnEngine, interceptor);
         interceptor.flush();
 
         // `interrupted` sin consulta pendiente = el usuario pulsó detener.
@@ -1154,7 +1453,9 @@ export function useLlamaModel(): UseLlamaModel {
         if (pendingQuery === null || stoppedByUser) {
           // Sin RAG la primera completion ES la respuesta que se está leyendo.
           // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
-          setLastStats(toStats(result, result.interrupted, stoppedByUser));
+          setLastStats(
+            toStats(result, origin, result.interrupted, stoppedByUser),
+          );
           setContextUsed(result.contextTokens);
           return interceptor.getEmittedText();
         }
@@ -1168,15 +1469,16 @@ export function useLlamaModel(): UseLlamaModel {
 
         const searchResult = await ejecutarBusqueda(pendingQuery);
 
-        // El contexto puede haberse liberado durante la búsqueda: borrar el
-        // modelo cargado libera de inmediato. Se sale con lo ya escrito y sin
-        // meter los resultados en el historial, que se quedarían sin respuesta.
+        // El modelo puede haberse liberado o cambiado durante la búsqueda:
+        // borrar el cargado o elegir otro lo suelta de inmediato. Se sale con
+        // lo ya escrito y sin meter los resultados en el historial, que se
+        // quedarían sin respuesta; otro modelo no termina la frase de este.
         const engine = engineRef.current;
-        if (!engine) {
+        if (engine !== turnEngine) {
           onToken(RELEASED_FEEDBACK);
           // La métrica que queda es la de la primera completion, y está
           // incompleta: se marca parcial en vez de ocultarse.
-          setLastStats(toStats(result, true));
+          setLastStats(toStats(result, origin, true));
           setContextUsed(result.contextTokens);
           return uiText + RELEASED_FEEDBACK;
         }
@@ -1188,12 +1490,12 @@ export function useLlamaModel(): UseLlamaModel {
         const followUp = new CommandInterceptor(onToken, () => {}, {
           interceptCommands: false,
         });
-        const followResult = await engine.complete(request(), route(followUp));
+        const followResult = await completeFitting(engine, followUp);
         followUp.flush();
 
         // En un turno con RAG se reportan los timings de la segunda
         // completion: es la respuesta que el usuario tiene delante.
-        setLastStats(toStats(followResult, followResult.interrupted));
+        setLastStats(toStats(followResult, origin, followResult.interrupted));
         setContextUsed(followResult.contextTokens);
 
         pushMessage({role: 'assistant', content: followUp.getHistoryText()});
@@ -1208,12 +1510,16 @@ export function useLlamaModel(): UseLlamaModel {
         throw err;
       } finally {
         generatingRef.current = false;
-        releaseCpu();
-        updateKeepAlive(aliveText(modelNameRef.current));
+        if (local) {
+          releaseCpu();
+          updateKeepAlive(aliveText(modelNameRef.current));
+        }
         if (engineRef.current) {
           setStatus('ready');
         }
-        refreshProcessMemory();
+        if (local) {
+          refreshProcessMemory();
+        }
       }
     },
     [refreshProcessMemory],
@@ -1242,7 +1548,11 @@ export function useLlamaModel(): UseLlamaModel {
     stopGeneration,
     releaseModel,
     lastStats,
-    contextUsage: contextTotal > 0 ? {used: contextUsed, total: contextTotal} : null,
+    // En remoto, sin cuenta del proveedor no hay ocupación que enseñar.
+    contextUsage:
+      contextTotal > 0 && (activeModel?.kind !== 'remote' || contextUsed > 0)
+        ? {used: contextUsed, total: contextTotal}
+        : null,
     processMemory,
     refreshProcessMemory,
     listModels,
@@ -1268,5 +1578,10 @@ export function useLlamaModel(): UseLlamaModel {
     persistChat,
     persistPartial,
     isInputBlocked,
+
+    activeModel,
+    activeProvider: providerTagOf(activeModel),
+    conversationLeftDevice,
+    selectRemoteModel,
   };
 }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Logo de LocalMind: un marco con dos puntos abajo, sobre una cuadrícula de
+  16 × 16. Reproduce exactamente assets/brand/logo.webp (verificado píxel a
+  píxel contra el original de 2048 px): el marco va de la celda 2 a la 14 con
+  una celda de grosor, y los puntos ocupan las celdas (4, 11) y (11, 11).
+
+  Lienzo de icono adaptativo de 108 dp. La cuadrícula mide 60 dp (celda de
+  3,75 dp) y va centrada, así que las esquinas del marco quedan a 31,8 dp del
+  centro: dentro del círculo de 33 dp que ninguna máscara recorta. Más
+  grande, un launcher con máscara circular se comería las esquinas.
+
+  Blanco sobre transparente: sirve también como capa monocroma para los
+  iconos temáticos, que el sistema tiñe.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Marco: el cuadrado exterior menos el interior. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M31.5,31.5h45v45h-45z M35.25,35.25h37.5v37.5h-37.5z" />
+    <!-- Puntos. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M39,65.25h3.75v3.75h-3.75z M65.25,65.25h3.75v3.75h-3.75z" />
+</vector>

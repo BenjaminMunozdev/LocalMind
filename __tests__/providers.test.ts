@@ -263,6 +263,14 @@ describe('probar', () => {
   });
 });
 
+it('displayModelId quita solo el prefijo models/', () => {
+  const {displayModelId} = require('../src/lib/providers');
+  expect(displayModelId('models/gemini-3.8-flash')).toBe('gemini-3.8-flash');
+  expect(displayModelId('anthropic/claude-sonnet-4.5')).toBe('anthropic/claude-sonnet-4.5');
+  // Solo como prefijo: un id que lo contiene más adentro se deja.
+  expect(displayModelId('acme/models/x')).toBe('acme/models/x');
+});
+
 it('hostOf saca el host de la URL base', () => {
   expect(hostOf('https://openrouter.ai/api/v1')).toBe('openrouter.ai');
   expect(hostOf('https://pc.tail1234.ts.net/v1')).toBe('pc.tail1234.ts.net');

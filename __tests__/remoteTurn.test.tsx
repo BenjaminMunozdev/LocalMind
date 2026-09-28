@@ -321,6 +321,27 @@ describe('turno remoto', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('una respuesta cortada por max_tokens se dice como límite del proveedor', async () => {
+    const provider = await openRouter();
+    const tree = await mount();
+    await selectRemote(provider);
+
+    mockServer.replies.push(async handlers => {
+      handlers.onHead(200, () => null);
+      handlers.onText(chunk({content: 'una respuesta que se queda a me'}, 'length'));
+      handlers.onText('data: [DONE]\n\n');
+      return 'complete';
+    });
+    await ask(tree, 'hola');
+
+    expect(mockServer.requests[0].body.max_tokens).toBe(8192);
+    expect(llm.lastStats?.stopReason).toBe('limit');
+    expect(textOf(tree)).toContain('límite del proveedor');
+    expect(textOf(tree)).not.toContain('tope de salida');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('sin cuenta de tokens del proveedor no enseña tok/s ni tokens', async () => {
     const provider = await openRouter();
     const tree = await mount();
@@ -409,6 +430,31 @@ describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
     expect(text).not.toContain('toca la red');
     // El pie dice con quién se habla.
     expect(text).toContain(`modelo · ${MODEL} · openrouter ▸`);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el prefijo models/ de Gemini no se enseña, pero sí se envía', async () => {
+    const gemini = await saveProvider({
+      name: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      key: {kind: 'set', value: 'AIza-prueba-0123456789'},
+    });
+    const tree = await mount();
+    await selectRemote(gemini, 'models/gemini-3.8-flash');
+
+    mockServer.replies.push(streams(['hola']));
+    await ask(tree, 'hola');
+
+    const text = textOf(tree);
+    // Cabecera, pie y aviso de modelo remoto, sin el prefijo.
+    expect(text).toContain('gemini-3.8-flash · vía gemini');
+    expect(text).toContain('modelo · gemini-3.8-flash · gemini ▸');
+    expect(text).toContain('modelo remoto · gemini · gemini-3.8-flash ·');
+    expect(text).not.toContain('models/');
+    // Al proveedor le llega el id tal cual lo dio su lista.
+    expect(mockServer.requests[0].body.model).toBe('models/gemini-3.8-flash');
+    expect(llm.activeModel).toMatchObject({model: 'models/gemini-3.8-flash'});
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

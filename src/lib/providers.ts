@@ -303,6 +303,15 @@ export async function probeProvider(
   return listModels({name, baseUrl, apiKey}, options);
 }
 
+/**
+ * Id de un modelo remoto tal como se enseña. Gemini lista los suyos como
+ * `models/gemini-…`: el prefijo no dice nada al usuario y alarga la cabecera.
+ * Solo es presentación: el id que se envía al proveedor no se toca.
+ */
+export function displayModelId(id: string): string {
+  return id.startsWith('models/') ? id.slice('models/'.length) : id;
+}
+
 /** Host de la URL base, para la fila de Ajustes. */
 export function hostOf(baseUrl: string): string {
   const match = baseUrl.match(/^https?:\/\/([^/?#]+)/i);

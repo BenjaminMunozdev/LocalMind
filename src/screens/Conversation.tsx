@@ -15,6 +15,7 @@ import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ModelStatus, UseLlamaModel} from '../hooks/useLlamaModel';
 import type {StoredBlock} from '../lib/storage';
+import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
 import CodeBlock from '../components/CodeBlock';
 import CopyAction from '../components/CopyAction';
@@ -437,7 +438,7 @@ export default function Conversation({
       {
         id: nextId('sys'),
         kind: 'system',
-        text: `modelo remoto · ${providerName ?? 'proveedor'} · ${active.model} · la conversación sale del dispositivo`,
+        text: `modelo remoto · ${providerName ?? 'proveedor'} · ${displayModelId(active.model)} · la conversación sale del dispositivo`,
         level: 'info',
       },
     ]);
@@ -811,8 +812,11 @@ export default function Conversation({
             {stats.stopReason === 'contextFull' && (
               <Text style={s.statusItem}>ventana agotada</Text>
             )}
+            {/* En remoto es el max_tokens que se manda en cada petición. */}
             {stats.stopReason === 'limit' && (
-              <Text style={s.statusItem}>tope de salida</Text>
+              <Text style={s.statusItem}>
+                {stats.origin === 'remote' ? 'límite del proveedor' : 'tope de salida'}
+              </Text>
             )}
             {stats.stopReason === 'filtered' && (
               <Text style={s.statusItem}>cortada por el proveedor</Text>

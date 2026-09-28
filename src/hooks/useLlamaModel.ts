@@ -19,7 +19,7 @@ import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {loadLocalEngine} from '../lib/engines/local';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
-import {resolveProviderConfig} from '../lib/providers';
+import {displayModelId, resolveProviderConfig} from '../lib/providers';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
@@ -621,7 +621,12 @@ export function useLlamaModel(): UseLlamaModel {
     boot?.kind === 'local' ? 'loading' : boot ? 'ready' : 'idle',
   );
   const [modelName, setModelName] = useState<string | null>(
-    boot?.kind === 'local' ? boot.name : boot?.model ?? null,
+    // El nombre es para enseñar; el id que viaja sale de activeModel.
+    boot?.kind === 'local'
+      ? boot.name
+      : boot
+      ? displayModelId(boot.model)
+      : null,
   );
   const [activeModel, setActiveModelState] = useState<ActiveModel | null>(boot);
   const activeModelRef = useRef<ActiveModel | null>(boot);
@@ -1041,7 +1046,7 @@ export function useLlamaModel(): UseLlamaModel {
       const active: ActiveModel = {kind: 'remote', providerId, model: modelId};
       saveActiveModel(active);
       setActiveModel(active);
-      setModelName(modelId);
+      setModelName(displayModelId(modelId));
       setError(null);
       setGpuEnabled(false);
       setLoadProgress(0);

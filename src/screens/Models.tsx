@@ -12,6 +12,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
 import {switchModel} from '../lib/modelSwitch';
 import {
+  displayModelId,
   keyNeedsAttention,
   keyStateLabel,
   keyStateOf,
@@ -128,7 +129,7 @@ function RemoteRow({
 }) {
   const [touched, setTouched] = useState(false);
   const meta = [
-    info?.name ? modelId : null,
+    info?.name ? displayModelId(modelId) : null,
     info?.contextLength
       ? `ctx ${info.contextLength.toLocaleString('es-ES')}`
       : null,
@@ -148,7 +149,7 @@ function RemoteRow({
       <View style={s.rowHead}>
         <Text style={s.mark}>{active ? '›' : ''}</Text>
         <Text style={s.name} numberOfLines={1}>
-          {info?.name ?? modelId}
+          {info?.name ?? displayModelId(modelId)}
         </Text>
         {active && <Text style={s.resident}>ACTIVO</Text>}
       </View>

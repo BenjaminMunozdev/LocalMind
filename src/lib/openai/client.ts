@@ -53,6 +53,19 @@ export interface ClientOptions {
 }
 
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
+/**
+ * Tope de salida de cada petición remota.
+ *
+ * Sin él, OpenRouter reserva saldo contra el máximo de salida del modelo
+ * (131072 en muchos) antes de generar, y responde 402 aunque la respuesta
+ * vaya a ser corta. 8192 no corta respuestas normales —unas seis mil
+ * palabras, o varios cientos de líneas de código— y la reserva baja en el
+ * mismo factor. Si un proveedor para aquí, finish_reason es 'length' y la UI
+ * lo dice como límite del proveedor. Ojo: en un modelo que razona, el
+ * razonamiento también cuenta contra este tope.
+ */
+export const REMOTE_MAX_TOKENS = 8192;
+
 /** Listar modelos es una petición corta: si tarda esto, algo va mal. */
 const LIST_TIMEOUT_MS = 20_000;
 
@@ -106,8 +119,8 @@ function toWire(message: ChatMessage): Record<string, unknown> {
 
 /**
  * Solo lo estándar. `top_k` y `min_p` no lo son, y `top_p` tampoco se manda:
- * algunos modelos de Claude rechazan `temperature` y `top_p` juntos. Sin
- * `max_tokens`, como en local: el límite honesto es la ventana del modelo.
+ * algunos modelos de Claude rechazan `temperature` y `top_p` juntos.
+ * `max_tokens` sí va siempre, a diferencia de en local: ver REMOTE_MAX_TOKENS.
  */
 export function buildChatBody(
   model: string,
@@ -120,6 +133,7 @@ export function buildChatBody(
     stream: true,
     ...(includeUsage ? {stream_options: {include_usage: true}} : {}),
     temperature: request.temperature,
+    max_tokens: REMOTE_MAX_TOKENS,
     ...(request.tools ? {tools: request.tools} : {}),
     ...(request.tool_choice ? {tool_choice: request.tool_choice} : {}),
     ...(request.parallel_tool_calls !== undefined

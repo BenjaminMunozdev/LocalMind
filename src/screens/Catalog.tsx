@@ -14,7 +14,7 @@ import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {switchModel} from '../lib/modelSwitch';
 import {listModels} from '../lib/openai/client';
 import {ProviderError} from '../lib/openai/errors';
-import {resolveProviderConfig} from '../lib/providers';
+import {displayModelId, resolveProviderConfig} from '../lib/providers';
 import {
   loadCatalog,
   loadFavorites,
@@ -43,7 +43,7 @@ function CatalogRow({
   onToggleFavorite: () => void;
 }) {
   const meta = [
-    model.name ? model.id : null,
+    model.name ? displayModelId(model.id) : null,
     model.contextLength
       ? `ctx ${model.contextLength.toLocaleString('es-ES')}`
       : null,
@@ -60,7 +60,7 @@ function CatalogRow({
         <View style={s.rowHead}>
           <Text style={s.mark}>{active ? '›' : ''}</Text>
           <Text style={s.name} numberOfLines={1}>
-            {model.name ?? model.id}
+            {model.name ?? displayModelId(model.id)}
           </Text>
         </View>
         {meta ? (

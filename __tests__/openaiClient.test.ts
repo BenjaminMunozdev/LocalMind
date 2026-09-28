@@ -15,6 +15,7 @@ import {
   listModels,
   normalizeBaseUrl,
   parseModelList,
+  REMOTE_MAX_TOKENS,
   streamChat,
   type ProviderConfig,
 } from '../src/lib/openai/client';
@@ -139,7 +140,22 @@ describe('petición', () => {
       stream: true,
       stream_options: {include_usage: true},
       temperature: 0.7,
+      max_tokens: REMOTE_MAX_TOKENS,
     });
+  });
+
+  it('manda siempre un max_tokens que no corta respuestas normales', () => {
+    // Sin él, OpenRouter reserva saldo contra el máximo del modelo (131072)
+    // y responde 402 aunque la respuesta sea corta.
+    const {call} = start();
+    expect(JSON.parse(call.request.body!).max_tokens).toBe(8192);
+    expect(REMOTE_MAX_TOKENS).toBe(8192);
+    // También sin stream_options y con herramientas: va en toda petición.
+    expect(buildChatBody('m', request, false).max_tokens).toBe(8192);
+    expect(
+      buildChatBody('m', {...request, tools: [{type: 'function', function: {name: 'f'}}]}, true)
+        .max_tokens,
+    ).toBe(8192);
   });
 
   it('las herramientas viajan tal cual cuando se piden', () => {

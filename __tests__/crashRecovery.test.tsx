@@ -252,7 +252,7 @@ describe('al volver', () => {
     const text = textOf(second);
     expect(text).toContain(QUESTION);
     expect(text).toContain('la memoria');
-    expect(text).toContain('INCOMPLETO');
+    expect(text).toContain('incompleto');
     expect(text).toContain('el modelo no lo recuerda');
 
     await ReactTestRenderer.act(() => second.unmount());
@@ -275,7 +275,7 @@ describe('al volver', () => {
     const second = await mount();
     // Mientras recarga: progreso a la vista y la conversación en su sitio.
     const loading = textOf(second);
-    expect(loading).toContain('cargando');
+    expect(loading).toContain('Cargando');
     // textOf junta los nodos con espacios: el porcentaje llega partido.
     expect(loading).toMatch(/40 ?%/);
     expect(loading).toContain(QUESTION);

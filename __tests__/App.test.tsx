@@ -57,7 +57,7 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   const inHistory = textOf(tree);
   expect(inHistory).toContain('historial');
   expect(inHistory).toContain('Ninguna conversación guardada');
-  expect(inHistory).not.toContain('EMPEZAR POR');
+  expect(inHistory).not.toContain('¿En qué te ayudo?');
 
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'open-settings'}).props.onPress();
@@ -69,7 +69,7 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   // Una pantalla a la vez: la conversación no sigue montada debajo.
   // «EMPEZAR POR» es del estado vacío de conversación; el marcador de
   // posición del campo no vale, que es una prop y no texto renderizado.
-  expect(inSettings).not.toContain('EMPEZAR POR');
+  expect(inSettings).not.toContain('¿En qué te ayudo?');
 
   // Atrás desde ajustes vuelve al historial, no al chat: es de donde vino.
   await ReactTestRenderer.act(async () => {
@@ -80,7 +80,7 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   await ReactTestRenderer.act(async () => {
     expect(backHandler(spy)()).toBe(true);
   });
-  expect(textOf(tree)).toContain('EMPEZAR POR');
+  expect(textOf(tree)).toContain('¿En qué te ayudo?');
 
   spy.mockRestore();
   await ReactTestRenderer.act(() => tree.unmount());
@@ -185,7 +185,7 @@ test('empezar una conversación nueva fuera del chat la deja en blanco al volver
   });
 
   expect(textOf(tree)).not.toContain('la de antes');
-  expect(textOf(tree)).toContain('EMPEZAR POR');
+  expect(textOf(tree)).toContain('¿En qué te ayudo?');
   // La anterior sigue entera y la nueva no se llevó una copia.
   expect(storage.loadSession(oldId).blocks).toHaveLength(1);
   expect(storage.loadSession(storage.currentSessionId())).toBeNull();

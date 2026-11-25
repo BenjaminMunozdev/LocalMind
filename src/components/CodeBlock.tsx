@@ -1,74 +1,61 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import CopyAction from './CopyAction';
-import {color, hairline, metric, space, type} from '../theme';
+import {color, hairline, icon, layout, radius, space, type} from '../theme';
 
 /**
- * Bloque de código: franja llena de bg.card, con trazo arriba y abajo, y
- * numeración de línea en text.disabled.
+ * Lo que sobra de la zona de copiar alrededor del icono: se descuenta de la
+ * sangría para que el icono, y no su zona, quede alineado con el texto.
+ */
+const COPY_INSET = (layout.action.hit - icon.action) / 2;
+
+/**
+ * Bloque de código: tarjeta en bg.card con borde sutil, el código en mono y
+ * copiar en la esquina superior derecha. El lenguaje, si viene, va a la
+ * izquierda en la misma fila.
  *
  * Sin resaltado por sintaxis: haría falta un tokenizador por lenguaje que el
- * proyecto no tiene. El cuerpo va entero en text.primary.
+ * proyecto no tiene.
  */
 export default function CodeBlock({lang, code}: {lang: string; code: string}) {
-  const lines = code.replace(/\n$/, '').split('\n');
-  const width = String(lines.length).length;
+  const body = code.replace(/\n$/, '');
 
   return (
     <View style={s.block}>
       {/* La cabecera existe siempre: sin lenguaje sigue sosteniendo copiar. */}
       <View style={s.head}>
-        <Text style={s.headText}>{lang ? lang.toUpperCase() : ''}</Text>
+        <Text style={s.lang} numberOfLines={1}>
+          {lang}
+        </Text>
         <CopyAction text={code} testID="copy-code" />
       </View>
-      <View>
-        {lines.map((line, i) => (
-          <View key={i} style={s.line}>
-            <Text style={[s.number, {minWidth: width * space.unit * 2}]}>
-              {i + 1}
-            </Text>
-            <Text style={s.code}>{line || ' '}</Text>
-          </View>
-        ))}
-      </View>
+      <Text style={s.code}>{body || ' '}</Text>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   block: {
-    marginTop: metric.code.top,
+    marginHorizontal: space.screen,
+    marginVertical: layout.code.gap,
     backgroundColor: color.bg.card,
-    borderTopWidth: hairline,
-    borderBottomWidth: hairline,
-    borderColor: color.border.divider,
-    paddingTop: metric.code.padTop,
-    paddingBottom: metric.code.padBottom,
+    borderWidth: hairline,
+    borderColor: color.border.subtle,
+    borderRadius: radius.card,
+    paddingBottom: layout.code.pad,
   },
   head: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingHorizontal: space.screen,
-    marginBottom: metric.code.headGap,
+    alignItems: 'center',
+    paddingLeft: layout.code.pad,
+    paddingRight: layout.code.pad - COPY_INSET,
+    paddingTop: layout.code.pad - COPY_INSET,
   },
-  headText: {
-    ...type.label,
-    color: color.text.tertiary,
-  },
-  line: {
-    flexDirection: 'row',
-    paddingHorizontal: space.screen,
-  },
-  number: {
-    ...type.mono,
-    color: color.text.disabled,
-    textAlign: 'right',
-    marginRight: metric.code.numberGap,
-  },
+  lang: {...type.label, color: color.text.tertiary, flexShrink: 1},
   code: {
     ...type.mono,
     color: color.text.primary,
-    flex: 1,
+    paddingHorizontal: layout.code.pad,
   },
 });

@@ -52,7 +52,7 @@ jest.mock('llama.rn', () => ({
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
 import {resetAll, saveChatState} from '../src/lib/storage';
-import {metric} from '../src/theme';
+import {layout} from '../src/theme';
 import {pick} from '@react-native-documents/picker';
 
 let llm!: UseLlamaModel;
@@ -136,7 +136,7 @@ describe('lectura durante la generación', () => {
     expect(textOf(tree)).toContain('qué tal');
     // La respuesta, ya cerrada en el transcript.
     expect(textOf(tree)).toContain('una respuesta');
-    expect(textOf(tree)).not.toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -149,17 +149,17 @@ describe('lectura durante la generación', () => {
     await ReactTestRenderer.act(async () => {
       scrollBy(tree, 1400);
     });
-    expect(textOf(tree)).not.toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
 
     // Llega contenido nuevo mientras lee: se anuncia, no se salta.
     await ask(tree, 'qué tal');
-    expect(textOf(tree)).toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).toContain('Hay contenido nuevo abajo');
 
     // Bajar a mano cierra el aviso.
     await ReactTestRenderer.act(async () => {
       tree.root.findByProps({testID: 'jump-to-end'}).props.onPress();
     });
-    expect(textOf(tree)).not.toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -172,12 +172,12 @@ describe('lectura durante la generación', () => {
       scrollBy(tree, 1400);
     });
     await ask(tree, 'qué tal');
-    expect(textOf(tree)).toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).toContain('Hay contenido nuevo abajo');
 
     await ReactTestRenderer.act(async () => {
       scrollBy(tree, 0);
     });
-    expect(textOf(tree)).not.toContain('hay contenido nuevo abajo');
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -200,7 +200,7 @@ describe('entrada', () => {
     const style = Array.isArray(input.props.style)
       ? Object.assign({}, ...input.props.style)
       : input.props.style;
-    expect(style.maxHeight).toBe(metric.footer.inputMaxHeight);
+    expect(style.maxHeight).toBe(layout.composer.inputMaxHeight);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

@@ -1,23 +1,21 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text} from 'react-native';
+import {Pressable, StyleSheet} from 'react-native';
 import {copyText} from '../lib/clipboard';
-import {color, space, type} from '../theme';
+import Icon from './Icon';
+import {color, icon, layout, space} from '../theme';
 
 /** Cuánto se queda «copiado» en pantalla antes de volver a «copiar». */
 const FEEDBACK_MS = 1500;
 
-/**
- * Zona táctil de 44 sin alterar el ritmo vertical: la etiqueta mide su cuerpo
- * de letra y el resto lo pone el hitSlop, repartido arriba y abajo.
- */
-const SLOP = (space.touch - type.label.fontSize) / 2;
+/** De los 36 de la zona dibujada a los 44 de zona táctil mínima. */
+const SLOP = (space.touch - layout.action.hit) / 2;
 
 /**
- * Acción de copiar, en el tono de las acciones secundarias.
+ * Botón de copiar: icono de 16 en una zona de 36.
  *
- * La confirmación no gasta acento —que está reservado al estado vivo— sino el
- * tono de énfasis, y se retira sola: un aviso que hay que descartar a mano
- * sobraría para algo que ya ha pasado.
+ * Al copiar, el icono pasa a una marca durante un momento y vuelve solo: un
+ * aviso que hay que descartar a mano sobraría para algo que ya ha pasado. La
+ * etiqueta accesible dice lo mismo que el icono.
  */
 export default function CopyAction({
   text,
@@ -50,13 +48,27 @@ export default function CopyAction({
   }, [text]);
 
   return (
-    <Pressable testID={testID} onPress={onPress} hitSlop={SLOP}>
-      <Text style={done ? s.done : s.label}>{done ? 'copiado' : 'copiar'}</Text>
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      hitSlop={SLOP}
+      accessibilityRole="button"
+      accessibilityLabel={done ? 'copiado' : 'copiar'}
+      style={s.hit}>
+      <Icon
+        name={done ? 'check' : 'copy'}
+        size={icon.action}
+        tint={done ? color.text.primary : color.text.tertiary}
+      />
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  label: {...type.label, color: color.text.secondary},
-  done: {...type.label, color: color.text.primary},
+  hit: {
+    width: layout.action.hit,
+    height: layout.action.hit,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

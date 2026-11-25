@@ -37,20 +37,11 @@ function press(tree: ReactTestRenderer.ReactTestRenderer, testID: string) {
   node.props.onPress();
 }
 
-function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
-  const walk = (node: any): string => {
-    if (node == null) {
-      return '';
-    }
-    if (typeof node === 'string') {
-      return node;
-    }
-    if (Array.isArray(node)) {
-      return node.map(walk).join(' ');
-    }
-    return walk(node.children);
-  };
-  return walk(tree.toJSON());
+/** El botón es un icono: lo que dice está en su etiqueta accesible. */
+function copyLabel(tree: ReactTestRenderer.ReactTestRenderer): string {
+  return tree.root
+    .findAllByProps({testID: 'copy-answer'})
+    .find(n => typeof n.props.onPress === 'function')!.props.accessibilityLabel;
 }
 
 const CODE = ['Mira:', '```js', 'const a = 1;', '```', ''].join('\n');
@@ -91,18 +82,17 @@ describe('copiar', () => {
     saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], []);
     const tree = await mount();
 
-    expect(textOf(tree)).toContain('copiar');
-    expect(textOf(tree)).not.toContain('copiado');
+    expect(copyLabel(tree)).toBe('copiar');
 
     await ReactTestRenderer.act(async () => {
       press(tree, 'copy-answer');
     });
-    expect(textOf(tree)).toContain('copiado');
+    expect(copyLabel(tree)).toBe('copiado');
 
     await ReactTestRenderer.act(async () => {
       jest.advanceTimersByTime(2000);
     });
-    expect(textOf(tree)).not.toContain('copiado');
+    expect(copyLabel(tree)).toBe('copiar');
 
     await ReactTestRenderer.act(() => tree.unmount());
     jest.useRealTimers();

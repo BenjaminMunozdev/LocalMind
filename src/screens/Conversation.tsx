@@ -1,9 +1,15 @@
-import React, {useState, useRef, useEffect, useCallback} from 'react';
+import React, {
+  memo,
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  useMemo,
+} from 'react';
 import {
   AppState,
   View,
   Text,
-  TextInput,
   ScrollView,
   StyleSheet,
   StatusBar,
@@ -22,6 +28,7 @@ import type {StoredBlock} from '../lib/storage';
 import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
 import CodeBlock from '../components/CodeBlock';
+import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
 import Icon from '../components/Icon';
 import {
@@ -94,7 +101,8 @@ function ModelBlock({
   /** Línea de métricas, solo si hay datos reales para este turno. */
   metrics?: string | null;
 }) {
-  const segments = splitSegments(text);
+  // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
+  const segments = useMemo(() => splitSegments(text), [text]);
 
   return (
     <View style={s.turn}>
@@ -198,7 +206,11 @@ function SystemBlock({text, level}: {text: string; level: string}) {
   );
 }
 
-function RenderBlock({
+/**
+ * Memoizado: un bloque cerrado no cambia, así que ni los tokens del turno en
+ * curso ni nada de la pantalla tienen por qué volver a dibujarlo.
+ */
+const RenderBlock = memo(function RenderBlockInner({
   block,
   metrics,
 }: {
@@ -223,7 +235,7 @@ function RenderBlock({
     default:
       return null;
   }
-}
+});
 
 /** "3.2k / 8.0k" — miles con una decimal. */
 function formatTokens(n: number): string {
@@ -296,7 +308,6 @@ export default function Conversation({
   const [blocks, setBlocks] = useState<Block[]>(
     () => llm.currentBlocks() as Block[],
   );
-  const [input, setInput] = useState('');
 
   // Streaming state (kept separate for performance — only StreamBlock re-renders per token)
   const [streamText, setStreamText] = useState('');
@@ -599,25 +610,24 @@ export default function Conversation({
 
   /* ─── Send message ─── */
 
+  // Devuelve si el texto se consumió, para que el cuadro sepa si vaciarse.
   const send = useCallback(
-    (raw: string) => {
+    (raw: string): boolean => {
       const text = raw.trim();
       if (!text) {
-        return;
+        return false;
       }
 
       // /model command → open picker
       if (text.toLowerCase() === '/model') {
-        setInput('');
         llm.pickAndLoadModel();
-        return;
+        return true;
       }
 
       if (llm.status !== 'ready') {
-        return;
+        return false;
       }
 
-      setInput('');
       const asked: Block[] = [
         ...blocks,
         {id: nextId('u'), kind: 'user', text},
@@ -707,18 +717,29 @@ export default function Conversation({
             },
           ]);
         });
+      return true;
     },
     [blocks, llm, persistPartial],
   );
 
-  const handleSend = useCallback(() => send(input), [input, send]);
-  const handleStop = useCallback(() => llm.stopGeneration(), [llm]);
+  // El cuadro de texto está memoizado: necesita callbacks que no cambien en
+  // cada render. `send` y `llm` sí cambian (con cada token, el hook devuelve
+  // un objeto nuevo), así que se leen a través de una ref.
+  const latestRef = useRef({send, llm});
+  latestRef.current = {send, llm};
+  const handleSend = useCallback(
+    (text: string) => latestRef.current.send(text),
+    [],
+  );
+  const handleStop = useCallback(() => {
+    latestRef.current.llm.stopGeneration();
+  }, []);
+  const composerRef = useRef<ComposerHandle>(null);
 
   /* ─── Derived ─── */
 
   const showEmptyState =
     blocks.length === 0 && !isStreaming && llm.status !== 'loading';
-  const canSend = llm.status === 'ready' && input.trim().length > 0;
 
   // Por debajo de 10 tok/s el entero miente: 2,4 no es 2. Un decimal ahí,
   // entero por encima, que es como se lee el dato final.
@@ -752,8 +773,10 @@ export default function Conversation({
   const lastMetrics = stats ? statsLine(stats) : null;
 
   const usage = llm.contextUsage;
-  const showContext =
-    usage !== null && usage.total > 0 && usage.used / usage.total > CONTEXT_WARN;
+  const contextLabel =
+    usage !== null && usage.total > 0 && usage.used / usage.total > CONTEXT_WARN
+      ? `${formatTokens(usage.used)} / ${formatTokens(usage.total)}`
+      : null;
 
   /* ─── Render ─── */
 
@@ -894,7 +917,7 @@ export default function Conversation({
             {STARTERS.map(starter => (
               <Pressable
                 key={starter}
-                onPress={() => setInput(starter)}
+                onPress={() => composerRef.current?.setText(starter)}
                 accessibilityRole="button"
                 style={({pressed}) => [
                   s.suggestion,
@@ -907,76 +930,19 @@ export default function Conversation({
         )}
 
         {/* ── Cuadro de texto ── */}
-        <View
-          style={[
-            s.composerWrap,
-            {
-              paddingBottom:
-                (keyboardUp ? 0 : insets.bottom) + layout.composer.marginBottom,
-            },
-          ]}>
-          <View style={s.composer}>
-            {/*
-              Crece hacia arriba hasta cinco líneas y a partir de ahí
-              desplaza. `submitBehavior='submit'` mantiene el retorno como
-              envío pese al multiline —los mensajes cortos son el caso de cada
-              día—, así que el salto de línea entra pegando texto.
-            */}
-            <TextInput
-              value={input}
-              onChangeText={setInput}
-              onSubmitEditing={handleSend}
-              placeholder={getPlaceholder(llm.status)}
-              placeholderTextColor={color.text.secondary}
-              selectionColor={color.text.secondary}
-              style={s.input}
-              multiline
-              submitBehavior="submit"
-              returnKeyType="send"
-              editable={!llm.isInputBlocked}
-            />
-            <View style={s.controls}>
-              {showContext && usage && (
-                <Text style={s.context}>
-                  {formatTokens(usage.used)} / {formatTokens(usage.total)}
-                </Text>
-              )}
-              {isStreaming ? (
-                <Pressable
-                  testID="stop"
-                  onPress={handleStop}
-                  hitSlop={BUTTON_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Detener"
-                  style={[s.round, s.roundOn]}>
-                  <Icon
-                    name="stop"
-                    size={icon.stopSquare}
-                    tint={color.button.primaryText}
-                  />
-                </Pressable>
-              ) : (
-                <Pressable
-                  testID="send"
-                  onPress={handleSend}
-                  disabled={!canSend}
-                  hitSlop={BUTTON_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Enviar"
-                  accessibilityState={{disabled: !canSend}}
-                  style={[s.round, canSend ? s.roundOn : s.roundOff]}>
-                  <Icon
-                    name="arrowUp"
-                    size={icon.send}
-                    tint={
-                      canSend ? color.button.primaryText : color.text.disabled
-                    }
-                  />
-                </Pressable>
-              )}
-            </View>
-          </View>
-        </View>
+        <Composer
+          ref={composerRef}
+          placeholder={getPlaceholder(llm.status)}
+          editable={!llm.isInputBlocked}
+          ready={llm.status === 'ready'}
+          streaming={isStreaming}
+          onSend={handleSend}
+          onStop={handleStop}
+          contextLabel={contextLabel}
+          bottomPad={
+            (keyboardUp ? 0 : insets.bottom) + layout.composer.marginBottom
+          }
+        />
       </KeyboardAvoidingView>
     </View>
   );
@@ -1136,39 +1102,4 @@ const s = StyleSheet.create({
   },
   jumpPressed: {backgroundColor: color.bg.userBubble},
   jumpText: {...type.label, color: color.text.secondary},
-
-  /* Cuadro de texto */
-  composerWrap: {paddingHorizontal: layout.composer.marginX},
-  composer: {
-    backgroundColor: color.bg.input,
-    borderRadius: radius.composer,
-    paddingTop: layout.composer.padTop,
-    paddingLeft: layout.composer.padLeft,
-    paddingRight: layout.composer.padRight,
-    paddingBottom: layout.composer.padBottom,
-    gap: layout.composer.rowGap,
-  },
-  input: {
-    ...type.input,
-    color: color.text.primary,
-    maxHeight: layout.composer.inputMaxHeight,
-    padding: 0,
-    margin: 0,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: layout.composer.controlGap,
-  },
-  context: {...type.label, color: color.text.tertiary},
-  round: {
-    width: layout.composer.button,
-    height: layout.composer.button,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  roundOn: {backgroundColor: color.button.primaryBg},
-  roundOff: {backgroundColor: color.border.control},
 });

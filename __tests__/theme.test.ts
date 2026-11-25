@@ -76,6 +76,7 @@ describe('escala tipográfica', () => {
     secondary: {fontSize: 13, family: fontFamily.regular},
     label: {fontSize: 12, family: fontFamily.regular},
     mono: {fontSize: 12, family: fontFamily.mono},
+    suggestion: {fontSize: 14, family: fontFamily.medium},
   } as const;
 
   it.each(Object.entries(expected))(

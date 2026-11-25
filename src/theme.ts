@@ -128,6 +128,8 @@ export const type = {
   label: {fontFamily: fontFamily.regular, fontSize: 12},
   /** 12 / 400, JetBrains Mono — líneas técnicas. */
   mono: {fontFamily: fontFamily.mono, fontSize: 12},
+  /** 14 / 500 — título de una sugerencia del estado vacío (fase 2). */
+  suggestion: {fontFamily: fontFamily.medium, fontSize: 14},
 } as const satisfies Record<string, TextStyle>;
 
 /* ─── Radios ─── */
@@ -167,6 +169,98 @@ export const space = {
 /** Grosor de borde. */
 export const hairline = 1;
 
+/* ─── Iconos ─── */
+
+/**
+ * Los iconos se dibujan con Views (src/components/Icon.tsx): el proyecto no
+ * tiene librería de iconos y una lo sería nativa. Aquí van el trazo y los
+ * tamaños; la geometría interna de cada icono es proporcional a su tamaño.
+ */
+export const icon = {
+  /** Trazo de todos los iconos. */
+  stroke: 2,
+  /** Menú y lápiz de la cabecera. La especificación no fija su tamaño. */
+  header: 22,
+  /** Flecha del selector de modelo y del razonamiento. */
+  chevron: 14,
+  /** Copiar, bajo cada respuesta y en los bloques de código. */
+  action: 16,
+  /** Mira dentro del logo del estado vacío. No especificado. */
+  logo: 20,
+  /** Flecha dentro del botón de enviar. No especificado. */
+  send: 16,
+  /** Cuadrado del botón de detener. */
+  stopSquare: 12,
+  stopRadius: 2,
+} as const;
+
+/* ─── Medidas de pantalla del rediseño ─── */
+
+/**
+ * Medidas que la especificación da pantalla por pantalla, con nombre. Las que
+ * la especificación no fija van marcadas como tales.
+ */
+export const layout = {
+  header: {
+    padY: 12,
+    padX: 8,
+    /** Nombre del modelo → chevron. No especificado. */
+    titleGap: 4,
+  },
+  empty: {
+    /** Cuadrado del logo. */
+    logo: 44,
+    /** Logo → saludo. */
+    greetingGap: 28,
+    /** Saludo → nota de privacidad. No especificado. */
+    noteGap: 8,
+  },
+  suggestion: {padY: 12, padX: 14},
+  bubble: {padY: 10, padX: 16, maxWidth: '75%'},
+  /** Fila de acciones bajo una respuesta. */
+  action: {
+    /** Zona táctil de copiar; el hitSlop la lleva a los 44. */
+    hit: 36,
+  },
+  reasoning: {
+    /** Chevron → «Razonamiento». No especificado. */
+    gap: 6,
+    /** Cabecera → texto desplegado. No especificado. */
+    textTop: 4,
+  },
+  code: {
+    /** Sangría interna del bloque. No especificado. */
+    pad: 12,
+    /** Separación con la prosa de alrededor. No especificado. */
+    gap: 12,
+  },
+  composer: {
+    marginX: 12,
+    marginBottom: 28,
+    padTop: 14,
+    padLeft: 16,
+    padRight: 10,
+    padBottom: 10,
+    /** Campo de texto → fila de controles. No especificado. */
+    rowGap: 8,
+    /** Entre controles de la misma fila. No especificado. */
+    controlGap: 8,
+    /** Botones redondos: adjuntar, enviar, detener. */
+    button: 36,
+    /** Tope al que deja de crecer el campo: cinco líneas de 16 × 1.45. */
+    inputMaxHeight: 116,
+  },
+  /** Píldora de «contenido nuevo abajo». No especificada. */
+  jump: {padX: 14, bottom: 12, gap: 6},
+  stream: {
+    /**
+     * Holgura para dar por bueno que la vista sigue pegada al fondo: lo justo
+     * para que un rebote no suelte el seguimiento.
+     */
+    bottomSlack: 12,
+  },
+} as const;
+
 /* ─── Medidas de las pantallas anteriores al rediseño ─── */
 
 /**
@@ -184,65 +278,20 @@ export const metric = {
     top: 6,
     /** Subtítulo de metadatos bajo el título. */
     metaTop: 7,
-    /** Cierre de la cabecera antes del trazo. */
-    bottom: 12,
-    /** Cabecera del selector: cierra más abajo que la de conversación. */
+    /** Cabecera del selector: cierra más abajo. */
     bottomLoose: 14,
   },
   turn: {
-    /** Hueco superior del primer turno. */
+    /** Hueco superior de una lista. */
     top: 20,
-    /** Hueco superior de los turnos siguientes. */
-    topLoose: 24,
-    /** Etiqueta de sección → contenido. */
-    labelGap: 9,
-  },
-  code: {
-    /** Hueco sobre la franja. */
-    top: 14,
-    padTop: 11,
-    padBottom: 13,
-    /** Cabecera de lenguaje → primera línea. */
-    headGap: 10,
-    /** Numeración → código. */
-    numberGap: 14,
   },
   status: {
-    /** Hueco sobre la fila de estado. */
-    top: 14,
-    /** Separación entre datos de la fila. */
+    /** Separación entre datos de una fila. */
     gap: 18,
   },
   footer: {
-    /** Alto de la fila de modelo. */
-    rowY: 9,
-    /** Fila de entrada. */
-    inputTop: 15,
+    /** Hueco entre los elementos de una fila de entrada. */
     inputGap: 11,
-    inputBottom: 26,
-    /**
-     * Tope al que deja de crecer la entrada de varias líneas: cinco líneas de
-     * cuerpo.
-     */
-    inputMaxHeight: 120,
-  },
-  stream: {
-    /**
-     * Holgura para dar por bueno que la vista sigue pegada al fondo: la mitad
-     * de un turno, lo justo para que un rebote no suelte el seguimiento.
-     */
-    bottomSlack: 12,
-  },
-  empty: {
-    bottom: 30,
-    leadTop: 12,
-    /** Ancho máximo del párrafo de apoyo. */
-    leadWidth: 300,
-    labelTop: 34,
-    listTop: 4,
-    /** Fila de arranque sugerido. */
-    rowY: 15,
-    rowGap: 11,
   },
   settings: {
     /** Etiqueta de sección: la primera abre más arriba que las siguientes. */

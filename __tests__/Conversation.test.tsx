@@ -46,9 +46,9 @@ describe('Conversación', () => {
     });
 
     const text = textOf(tree);
-    expect(text).toContain('conversación');
-    expect(text).toContain('sin mensajes');
-    expect(text).toContain('EMPEZAR POR');
+    expect(text).toContain('Elegir modelo');
+    expect(text).toContain('¿En qué te ayudo?');
+    expect(text).toContain('Explícame este trozo de código');
 
     await ReactTestRenderer.act(() => {
       tree.unmount();
@@ -66,7 +66,7 @@ describe('Conversación', () => {
       require('react-native').TextInput as any,
     );
     expect(input.props.editable).toBe(true);
-    expect(input.props.placeholder).toBe('carga un modelo para empezar');
+    expect(input.props.placeholder).toBe('Carga un modelo para empezar');
 
     await ReactTestRenderer.act(() => {
       tree.unmount();
@@ -87,9 +87,8 @@ describe('Conversación', () => {
       tree = ReactTestRenderer.create(<Harness />);
     });
 
-    // Plegado: se anuncia y se mide, pero no se lee.
-    expect(textOf(tree)).toContain('RAZONAMIENTO');
-    expect(textOf(tree)).toContain('2 líneas');
+    // Plegado: se anuncia, pero no se lee.
+    expect(textOf(tree)).toContain('Razonamiento');
     expect(textOf(tree)).not.toContain('primero esto');
     expect(textOf(tree)).toContain('La respuesta');
 
@@ -123,7 +122,7 @@ describe('Conversación', () => {
     // Ya no hay nada que confirmar: no se pierde, se archiva.
     expect(spy).not.toHaveBeenCalled();
     expect(textOf(tree)).not.toContain('hola');
-    expect(textOf(tree)).toContain('sin mensajes');
+    expect(textOf(tree)).toContain('¿En qué te ayudo?');
 
     const index = loadIndex();
     expect(index.sessions).toHaveLength(1);

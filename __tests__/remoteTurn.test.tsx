@@ -402,34 +402,31 @@ describe('turno remoto', () => {
 /* ─── Textos según el motor ─── */
 
 describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
-  it('con un .gguf: en este equipo, y nada toca la red', async () => {
+  it('con un .gguf: el nombre del archivo, y nada toca la red', async () => {
     const tree = await mount();
     await ReactTestRenderer.act(async () => {
       await llm.pickAndLoadModel();
       await llm.newConversation();
     });
     const text = textOf(tree);
-    expect(text).toContain('modelo.gguf · en este equipo');
+    expect(text).toContain('modelo.gguf');
     expect(text).toContain('Nada de lo que escribas aquí toca la red.');
-    expect(text).not.toContain('vía ');
+    expect(text).not.toContain('se envía a');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('con un remoto: vía el proveedor, y que todo se le envía', async () => {
+  it('con un remoto: el modelo, y que todo se le envía al proveedor', async () => {
     const provider = await openRouter();
     saveActiveModel({kind: 'remote', providerId: provider.id, model: MODEL});
     const tree = await mount();
     const text = textOf(tree);
 
-    expect(text).toContain(`${MODEL} · vía openrouter · 0 msj`);
-    expect(text).not.toContain('en este equipo');
+    expect(text).toContain(MODEL);
     expect(text).toContain(
       'Lo que escribas se envía a openrouter, junto con toda la conversación.',
     );
     expect(text).not.toContain('toca la red');
-    // El pie dice con quién se habla.
-    expect(text).toContain(`modelo · ${MODEL} · openrouter ▸`);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -447,9 +444,8 @@ describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
     await ask(tree, 'hola');
 
     const text = textOf(tree);
-    // Cabecera, pie y aviso de modelo remoto, sin el prefijo.
-    expect(text).toContain('gemini-3.8-flash · vía gemini');
-    expect(text).toContain('modelo · gemini-3.8-flash · gemini ▸');
+    // Cabecera y aviso de modelo remoto, sin el prefijo.
+    expect(llm.modelName).toBe('gemini-3.8-flash');
     expect(text).toContain('modelo remoto · gemini · gemini-3.8-flash ·');
     expect(text).not.toContain('models/');
     // Al proveedor le llega el id tal cual lo dio su lista.
@@ -469,7 +465,7 @@ describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
       key: {kind: 'keep'},
     });
     const tree = await mount();
-    expect(textOf(tree)).toContain('vía or-casa');
+    expect(textOf(tree)).toContain('se envía a or-casa');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

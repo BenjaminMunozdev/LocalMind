@@ -199,12 +199,12 @@ export default function Settings({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
           <Text style={s.title}>ajustes</Text>
-          <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+          <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
             <Text style={s.actionText}>cerrar</Text>
           </Pressable>
         </View>
@@ -261,7 +261,7 @@ export default function Settings({
               <Pressable
                 testID="ctx-down"
                 onPress={() => stepContext(-1)}
-                hitSlop={space.rhythm * 3}>
+                hitSlop={space.unit * 3}>
                 <Text style={s.step}>−</Text>
               </Pressable>
               <Text style={s.stepValue} testID="ctx-value">
@@ -270,7 +270,7 @@ export default function Settings({
               <Pressable
                 testID="ctx-up"
                 onPress={() => stepContext(1)}
-                hitSlop={space.rhythm * 3}>
+                hitSlop={space.unit * 3}>
                 <Text style={s.step}>+</Text>
               </Pressable>
             </View>
@@ -289,7 +289,7 @@ export default function Settings({
             onPress={() =>
               updateSettings({enableThinking: !settings.enableThinking})
             }
-            hitSlop={space.rhythm * 3}
+            hitSlop={space.unit * 3}
             style={s.controlRowCenter}>
             <Text style={s.controlLabel}>razonamiento</Text>
             <Text style={settings.enableThinking ? s.value : s.valueOff}>
@@ -308,7 +308,7 @@ export default function Settings({
           <Pressable
             testID="keepalive-toggle"
             onPress={() => updateSettings({keepAlive: !settings.keepAlive})}
-            hitSlop={space.rhythm * 3}
+            hitSlop={space.unit * 3}
             style={s.controlRowCenter}>
             <Text style={s.controlLabel}>mantener vivo en segundo plano</Text>
             <Text style={settings.keepAlive ? s.value : s.valueOff}>
@@ -334,7 +334,7 @@ export default function Settings({
               maxLength={MAX_PROMPT_CHARS}
               multiline
               autoFocus
-              selectionColor={color.accent}
+              selectionColor={color.text.secondary}
               textAlignVertical="top"
             />
           ) : (
@@ -347,7 +347,7 @@ export default function Settings({
             <Pressable
               testID="prompt-edit"
               onPress={togglePrompt}
-              hitSlop={space.rhythm * 3}
+              hitSlop={space.unit * 3}
               style={s.action}>
               <Text style={s.actionText}>{editing ? 'listo' : 'editar'}</Text>
             </Pressable>
@@ -381,7 +381,7 @@ export default function Settings({
           </Pressable>
         )}
 
-        <Text style={[s.note, {paddingBottom: insets.bottom + space.blockLoose}]}>
+        <Text style={[s.note, {paddingBottom: insets.bottom + metric.listBottom}]}>
           Un modelo .gguf infiere en el dispositivo: lo que escribas no sale
           de él, salvo las búsquedas web que pida el modelo. Con un modelo
           remoto, cada mensaje viaja a su proveedor junto con toda la
@@ -396,15 +396,15 @@ export default function Settings({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottomLoose,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.strong,
+    borderBottomColor: color.border.subtle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -412,19 +412,19 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     minHeight: space.touch,
   },
-  title: {...type.lead, color: color.fg.hi},
+  title: {...type.headerTitle, color: color.text.primary},
   action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.meta, color: color.fg.dim},
+  actionText: {...type.label, color: color.text.secondary},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
   section: {
-    ...type.nano,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.settings.sectionGap,
   },
   sectionFirst: {paddingTop: metric.settings.sectionTop},
@@ -440,21 +440,21 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  controlLabel: {...type.body, color: color.fg.hi},
-  meta: {...type.meta, color: color.fg.mute},
+  controlLabel: {...type.body, color: color.text.primary},
+  meta: {...type.label, color: color.text.tertiary},
 
   tempBlock: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.tempTop,
     paddingBottom: metric.settings.tempBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  // Valor editable: el acento sí manda aquí.
+  // Valor editable: va en text.primary.
   value: {
     ...type.body,
     fontFamily: fontFamily.semibold,
-    color: color.accent,
+    color: color.text.primary,
   },
   slider: {
     marginTop: metric.settings.sliderTop,
@@ -465,8 +465,8 @@ const s = StyleSheet.create({
     lineHeight: metric.settings.sliderLineHeight,
     letterSpacing: metric.settings.sliderTracking,
   },
-  sliderOn: {color: color.accent},
-  sliderOff: {color: color.rule.strong},
+  sliderOn: {color: color.text.primary},
+  sliderOff: {color: color.border.subtle},
   rangeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -474,11 +474,11 @@ const s = StyleSheet.create({
   },
 
   ctxBlock: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.ctxTop,
     paddingBottom: metric.settings.ctxBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   stepper: {
     flexDirection: 'row',
@@ -488,49 +488,49 @@ const s = StyleSheet.create({
   step: {
     // El artboard pide 17px con peso normal: la escala solo tiene 17 en
     // `lead`, que es 600. Se toman sus métricas con la familia regular.
-    ...type.lead,
+    ...type.headerTitle,
     fontFamily: fontFamily.regular,
-    color: color.fg.dim,
+    color: color.text.secondary,
     width: metric.settings.stepWidth,
     textAlign: 'center',
   },
   stepValue: {
     ...type.body,
     fontFamily: fontFamily.semibold,
-    color: color.fg.hi,
+    color: color.text.primary,
     minWidth: metric.settings.valueWidth,
     textAlign: 'right',
   },
   valueOff: {
     ...type.body,
     fontFamily: fontFamily.semibold,
-    color: color.fg.mute,
+    color: color.text.tertiary,
   },
   ctxNote: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.settings.ctxNoteTop,
   },
 
   promptBlock: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.promptTop,
     paddingBottom: metric.settings.promptBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   quote: {
-    ...type.ui,
-    color: color.fg.base,
+    ...type.secondary,
+    color: color.text.primary,
     borderLeftWidth: hairline,
-    borderLeftColor: color.rule.strong,
-    paddingLeft: space.quote,
+    borderLeftColor: color.border.subtle,
+    paddingLeft: metric.quote,
     // El TextInput trae relleno propio en Android; se anula para que la cita
     // caiga sobre el mismo trazo esté o no en edición.
     paddingVertical: 0,
     paddingRight: 0,
   },
-  quoteEditing: {borderLeftColor: color.accent},
+  quoteEditing: {borderLeftColor: color.text.primary},
   promptMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -539,58 +539,58 @@ const s = StyleSheet.create({
   },
 
   localNote: {
-    ...type.meta,
-    color: color.fg.base,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.primary,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.settings.sectionGap,
   },
 
   /* Proveedores: filas como las del selector de modelos. */
   providerRow: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.rowTop,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
+  pressed: {backgroundColor: color.bg.input},
   providerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.models.metaTop,
   },
   // Sin color de error en la paleta y con el acento reservado al estado vivo,
   // una clave que hay que volver a poner se distingue por subir de tono.
   providerAttention: {
-    ...type.meta,
-    color: color.fg.base,
+    ...type.label,
+    color: color.text.primary,
     marginTop: metric.models.metaTop,
   },
   providerEmpty: {
-    ...type.meta,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.promptTop,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   addProvider: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.actionY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
 
   note: {
-    ...type.meta,
+    ...type.label,
     lineHeight: metric.settings.noteLineHeight,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.noteTop,
   },
 });

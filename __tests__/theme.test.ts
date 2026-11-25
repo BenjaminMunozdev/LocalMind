@@ -1,61 +1,96 @@
 /**
- * Fija los valores de la hoja "tokens" para que nadie los derive por accidente.
- * Si un test de estos falla, o cambió el handoff o alguien inventó un valor.
+ * Fija los valores de la especificación del rediseño para que nadie los
+ * derive por accidente. Si un test de estos falla, o cambió la especificación
+ * o alguien inventó un valor.
  *
  * @format
  */
 
-import {color, fontFamily, hairline, space, type} from '../src/theme';
+import {color, fontFamily, hairline, radius, space, type} from '../src/theme';
 
-describe('paleta', () => {
-  it('coincide con la hoja, token a token', () => {
-    expect(color.bg.base).toBe('#0A0A0A');
-    expect(color.bg.inset).toBe('#121212');
-    expect(color.bg.press).toBe('#101010');
-    expect(color.rule.hair).toBe('#1F1F1F');
-    expect(color.rule.strong).toBe('#2A2A2A');
-    expect(color.fg.hi).toBe('#EDEDE8');
-    expect(color.fg.base).toBe('#C9C9C2');
-    expect(color.fg.dim).toBe('#9A9A93');
-    expect(color.fg.mute).toBe('#7E7E77');
-    expect(color.fg.ghost).toBe('#5E5E58');
-    expect(color.code.string).toBe('#A8A399');
-    expect(color.accent).toBe('#F2A93B');
+describe('colores', () => {
+  it('coinciden con la especificación, token a token', () => {
+    expect(color.bg).toEqual({
+      app: '#121212',
+      card: '#181818',
+      input: '#212121',
+      userBubble: '#2A2A2A',
+      drawer: '#171717',
+      drawerSelected: '#262626',
+      sheet: '#1C1C1C',
+      sheetSelected: '#262626',
+    });
+    expect(color.scrim).toBe('rgba(0,0,0,0.6)');
+    expect(color.border).toEqual({
+      subtle: '#2E2E2E',
+      control: '#3A3A3A',
+      divider: '#262626',
+    });
+    expect(color.text).toEqual({
+      primary: '#ECECEC',
+      secondary: '#A3A3A3',
+      tertiary: '#8F8F8F',
+      disabled: '#6B6B6B',
+    });
+    expect(color.accent).toEqual({fill: '#2E2620', on: '#E8D9C8'});
+    expect(color.success).toBe('#6FCF97');
+    expect(color.button).toEqual({
+      primaryBg: '#ECECEC',
+      primaryText: '#121212',
+    });
   });
 
-  it('no tiene tokens de más ni de menos', () => {
-    expect(Object.keys(color.bg).sort()).toEqual(['base', 'inset', 'press']);
-    expect(Object.keys(color.rule).sort()).toEqual(['hair', 'strong']);
-    expect(Object.keys(color.fg).sort()).toEqual([
-      'base',
-      'dim',
-      'ghost',
-      'hi',
-      'mute',
+  it('no tiene grupos de más ni de menos', () => {
+    expect(Object.keys(color).sort()).toEqual([
+      'accent',
+      'bg',
+      'border',
+      'button',
+      'scrim',
+      'success',
+      'text',
     ]);
-    expect(Object.keys(color.code)).toEqual(['string']);
+  });
+});
+
+describe('familias', () => {
+  it('son los PostScript names de los .ttf empaquetados', () => {
+    expect(fontFamily).toEqual({
+      regular: 'Inter-Regular',
+      medium: 'Inter-Medium',
+      semibold: 'Inter-SemiBold',
+      mono: 'JetBrainsMono-Regular',
+    });
   });
 });
 
 describe('escala tipográfica', () => {
-  // El peso de la hoja va codificado en la familia, no en fontWeight.
+  // El peso va codificado en la familia, no en fontWeight.
   const expected = {
-    nano: {fontSize: 10, lineHeight: 14, family: fontFamily.semibold},
-    meta: {fontSize: 11, lineHeight: 17, family: fontFamily.regular},
-    ui: {fontSize: 13, lineHeight: 21, family: fontFamily.regular},
-    code: {fontSize: 13, lineHeight: 21, family: fontFamily.regular},
-    body: {fontSize: 15, lineHeight: 24, family: fontFamily.regular},
-    lead: {fontSize: 17, lineHeight: 24, family: fontFamily.semibold},
-    display: {fontSize: 22, lineHeight: 28, family: fontFamily.semibold},
+    greeting: {fontSize: 24, family: fontFamily.semibold, ratio: 1.3},
+    headerTitle: {fontSize: 16, family: fontFamily.semibold},
+    input: {fontSize: 16, family: fontFamily.regular, ratio: 1.45},
+    body: {fontSize: 16, family: fontFamily.regular, ratio: 1.55},
+    item: {fontSize: 15, family: fontFamily.medium},
+    button: {fontSize: 14, family: fontFamily.semibold},
+    secondary: {fontSize: 13, family: fontFamily.regular},
+    label: {fontSize: 12, family: fontFamily.regular},
+    mono: {fontSize: 12, family: fontFamily.mono},
   } as const;
 
   it.each(Object.entries(expected))(
-    'type.%s conserva tamaño, interlineado y peso',
+    'type.%s conserva tamaño, peso e interlineado',
     (name, spec) => {
-      const style = type[name as keyof typeof type];
+      const style: {fontSize: number; fontFamily: string; lineHeight?: number} =
+        type[name as keyof typeof type];
       expect(style.fontSize).toBe(spec.fontSize);
-      expect(style.lineHeight).toBe(spec.lineHeight);
       expect(style.fontFamily).toBe(spec.family);
+      if ('ratio' in spec) {
+        expect(style.lineHeight).toBeCloseTo(spec.fontSize * spec.ratio, 5);
+      } else {
+        // Sin interlineado en la especificación: no se inventa.
+        expect(style).not.toHaveProperty('lineHeight');
+      }
     },
   );
 
@@ -65,59 +100,50 @@ describe('escala tipográfica', () => {
     }
   });
 
-  it('usa las familias empaquetadas, no la fuente del sistema', () => {
-    for (const style of Object.values(type)) {
-      expect(style.fontFamily).toMatch(/^JetBrainsMono-/);
+  it('solo type.mono usa JetBrains Mono', () => {
+    for (const [name, style] of Object.entries(type)) {
+      expect(style.fontFamily).toMatch(
+        name === 'mono' ? /^JetBrainsMono-/ : /^Inter-/,
+      );
     }
-  });
-
-  it('convierte el tracking de em a puntos con em × fontSize', () => {
-    expect(type.nano.letterSpacing).toBeCloseTo(0.14 * 10, 5);
-    expect(type.meta.letterSpacing).toBeCloseTo(0.04 * 11, 5);
-    expect(type.lead.letterSpacing).toBeCloseTo(-0.01 * 17, 5);
-    expect(type.display.letterSpacing).toBeCloseTo(-0.01 * 22, 5);
-  });
-
-  it('no inventa tracking donde la hoja no lo especifica', () => {
-    expect(type.ui).not.toHaveProperty('letterSpacing');
-    expect(type.code).not.toHaveProperty('letterSpacing');
-    expect(type.body).not.toHaveProperty('letterSpacing');
   });
 
   it('no tiene escalones de más', () => {
-    expect(Object.keys(type).sort()).toEqual([
-      'body',
-      'code',
-      'display',
-      'lead',
-      'meta',
-      'nano',
-      'ui',
-    ]);
+    expect(Object.keys(type).sort()).toEqual(Object.keys(expected).sort());
   });
 });
 
-describe('reglas', () => {
-  it('mantiene las medidas de la hoja', () => {
-    expect(space.gutter).toBe(16);
-    expect(space.quote).toBe(14);
-    expect(space.touch).toBe(44);
-    expect(space.rhythm).toBe(4);
-    expect(space.block).toBe(20);
-    expect(space.blockLoose).toBe(24);
+describe('radios', () => {
+  it('coinciden con la especificación', () => {
+    expect(radius).toEqual({
+      composer: 26,
+      card: 18,
+      chip: 16,
+      userBubble: 20,
+      sheetTop: 24,
+      logo: 14,
+      search: 12,
+      listItem: 10,
+      pill: 999,
+    });
+  });
+});
+
+describe('espaciado', () => {
+  it('mantiene las medidas de la especificación', () => {
+    expect(space).toEqual({
+      unit: 4,
+      screen: 16,
+      message: 20,
+      card: 12,
+      touch: 44,
+    });
     expect(hairline).toBe(1);
   });
 
-  it('todo espaciado es múltiplo del ritmo vertical', () => {
-    for (const value of [space.gutter, space.block, space.blockLoose, space.touch]) {
-      expect(value % space.rhythm).toBe(0);
+  it('todo espaciado es múltiplo de la base', () => {
+    for (const value of Object.values(space)) {
+      expect(value % space.unit).toBe(0);
     }
-  });
-
-  it('no expone radio ni sombra: el diseño los prohíbe', () => {
-    const theme = require('../src/theme');
-    expect(theme).not.toHaveProperty('radius');
-    expect(theme).not.toHaveProperty('shadow');
-    expect(theme).not.toHaveProperty('elevation');
   });
 });

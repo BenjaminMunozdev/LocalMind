@@ -4,12 +4,11 @@ import CopyAction from './CopyAction';
 import {color, hairline, metric, space, type} from '../theme';
 
 /**
- * Bloque de código: franja llena de bg.inset, con trazo arriba y abajo, y
- * numeración de línea en fg.ghost.
+ * Bloque de código: franja llena de bg.card, con trazo arriba y abajo, y
+ * numeración de línea en text.disabled.
  *
  * Sin resaltado por sintaxis: haría falta un tokenizador por lenguaje que el
- * proyecto no tiene. El cuerpo va entero en fg.base, y code.string queda sin
- * usar hasta que exista ese resaltado.
+ * proyecto no tiene. El cuerpo va entero en text.primary.
  */
 export default function CodeBlock({lang, code}: {lang: string; code: string}) {
   const lines = code.replace(/\n$/, '').split('\n');
@@ -25,7 +24,7 @@ export default function CodeBlock({lang, code}: {lang: string; code: string}) {
       <View>
         {lines.map((line, i) => (
           <View key={i} style={s.line}>
-            <Text style={[s.number, {minWidth: width * space.rhythm * 2}]}>
+            <Text style={[s.number, {minWidth: width * space.unit * 2}]}>
               {i + 1}
             </Text>
             <Text style={s.code}>{line || ' '}</Text>
@@ -39,10 +38,10 @@ export default function CodeBlock({lang, code}: {lang: string; code: string}) {
 const s = StyleSheet.create({
   block: {
     marginTop: metric.code.top,
-    backgroundColor: color.bg.inset,
+    backgroundColor: color.bg.card,
     borderTopWidth: hairline,
     borderBottomWidth: hairline,
-    borderColor: color.rule.hair,
+    borderColor: color.border.divider,
     paddingTop: metric.code.padTop,
     paddingBottom: metric.code.padBottom,
   },
@@ -50,26 +49,26 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     marginBottom: metric.code.headGap,
   },
   headText: {
-    ...type.nano,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
   },
   line: {
     flexDirection: 'row',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
   },
   number: {
-    ...type.code,
-    color: color.fg.ghost,
+    ...type.mono,
+    color: color.text.disabled,
     textAlign: 'right',
     marginRight: metric.code.numberGap,
   },
   code: {
-    ...type.code,
-    color: color.fg.base,
+    ...type.mono,
+    color: color.text.primary,
     flex: 1,
   },
 });

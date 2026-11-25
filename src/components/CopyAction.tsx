@@ -7,10 +7,10 @@ import {color, space, type} from '../theme';
 const FEEDBACK_MS = 1500;
 
 /**
- * Zona táctil de 44 sin alterar el ritmo vertical: la etiqueta mide lo que
- * mide una nano y el resto lo pone el hitSlop, repartido arriba y abajo.
+ * Zona táctil de 44 sin alterar el ritmo vertical: la etiqueta mide su cuerpo
+ * de letra y el resto lo pone el hitSlop, repartido arriba y abajo.
  */
-const SLOP = (space.touch - type.nano.lineHeight) / 2;
+const SLOP = (space.touch - type.label.fontSize) / 2;
 
 /**
  * Acción de copiar, en el tono de las acciones secundarias.
@@ -57,6 +57,6 @@ export default function CopyAction({
 }
 
 const s = StyleSheet.create({
-  label: {...type.nano, color: color.fg.dim},
-  done: {...type.nano, color: color.fg.hi},
+  label: {...type.label, color: color.text.secondary},
+  done: {...type.label, color: color.text.primary},
 });

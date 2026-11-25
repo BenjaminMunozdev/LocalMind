@@ -2,28 +2,28 @@
   "migIndex": 1,
   "data": [
     {
-      "path": "assets/fonts/JetBrainsMono-Bold.ttf",
-      "sha1": "8a0806a42bb8c44290735c17fbb439b8d8c08ec5"
+      "path": "assets/fonts/Inter-Medium.ttf",
+      "sha1": "c1d25d8c10adb45a970e71c387bbd6380f10992d"
     },
     {
-      "path": "assets/fonts/JetBrainsMono-Italic.ttf",
-      "sha1": "936cdfc58bebc8b39e9aeaad3f2c92e9efc8aec4"
+      "path": "assets/fonts/Inter-Regular.ttf",
+      "sha1": "6e3430f906a4b42b4b63fd8f33e498a43d9f8d84"
     },
     {
-      "path": "assets/fonts/JetBrainsMono-Medium.ttf",
-      "sha1": "5bf8fa15598c049508345993d774fae5e0722d42"
+      "path": "assets/fonts/Inter-SemiBold.ttf",
+      "sha1": "b4bdaf6bdd6a479b46c452a7bbae13f5cb2079bf"
     },
     {
       "path": "assets/fonts/JetBrainsMono-Regular.ttf",
       "sha1": "50fc729787e6133b511444b185c7397bd3ccd3da"
     },
     {
-      "path": "assets/fonts/JetBrainsMono-SemiBold.ttf",
-      "sha1": "3660d46e706af24cf531ae2098c8bb4c14dc4847"
+      "path": "assets/fonts/OFL-Inter.txt",
+      "sha1": "174b037934980ddcad39144da3ce7b0f9d73546c"
     },
     {
-      "path": "assets/fonts/OFL.txt",
-      "sha1": "35e88dc68a9284b42fff88613e72b3ce7eef97a2"
+      "path": "assets/fonts/OFL-JetBrainsMono.txt",
+      "sha1": "c8c36c1ce0cd353f58c6e9d3443e35295c165cdf"
     }
   ]
 }

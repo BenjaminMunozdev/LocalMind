@@ -21,7 +21,7 @@ import CodeBlock from '../components/CodeBlock';
 import CopyAction from '../components/CopyAction';
 import {color, hairline, metric, space, type} from '../theme';
 
-const r = space.rhythm;
+const r = space.unit;
 
 /** Margen para que el desplazamiento cierre antes de medir el fondo. */
 const SETTLE_MS = 60;
@@ -685,7 +685,7 @@ export default function Conversation({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       {/*
         También en Android hace falta `padding`. Con targetSdk 36 el sistema
@@ -874,7 +874,7 @@ export default function Conversation({
               onChangeText={setInput}
               onSubmitEditing={handleSend}
               placeholder={getPlaceholder(llm.status)}
-              placeholderTextColor={color.fg.mute}
+              placeholderTextColor={color.text.tertiary}
               style={s.input}
               multiline
               submitBehavior="submit"
@@ -899,16 +899,16 @@ export default function Conversation({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   /* Cabecera */
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   headerRow: {
     flexDirection: 'row',
@@ -920,40 +920,40 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     minHeight: space.touch,
   },
-  title: {...type.lead, color: color.fg.hi},
-  action: {...type.meta, color: color.fg.dim},
+  title: {...type.headerTitle, color: color.text.primary},
+  action: {...type.label, color: color.text.secondary},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
   /* Turnos */
-  stream: {paddingTop: metric.turn.top, paddingBottom: space.blockLoose},
+  stream: {paddingTop: metric.turn.top, paddingBottom: metric.listBottom},
   turn: {marginBottom: metric.turn.topLoose},
   label: {
-    ...type.nano,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     marginBottom: metric.turn.labelGap,
   },
-  gutter: {paddingHorizontal: space.gutter},
+  gutter: {paddingHorizontal: space.screen},
   quote: {
-    marginHorizontal: space.gutter,
+    marginHorizontal: space.screen,
     borderLeftWidth: hairline,
-    borderLeftColor: color.rule.strong,
-    paddingLeft: space.quote,
+    borderLeftColor: color.border.subtle,
+    paddingLeft: metric.quote,
   },
-  body: {...type.body, color: color.fg.base},
-  meta: {...type.meta, color: color.fg.mute},
-  caret: {color: color.accent},
+  body: {...type.body, color: color.text.primary},
+  meta: {...type.label, color: color.text.tertiary},
+  caret: {color: color.text.primary},
 
   /* Razonamiento: borrador plegado, sin acento y en el tono más apagado. */
   reasoningHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    paddingRight: space.gutter,
+    paddingRight: space.screen,
     minHeight: space.touch,
   },
   headerActions: {flexDirection: 'row', gap: metric.status.gap},
@@ -961,34 +961,34 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    paddingRight: space.gutter,
+    paddingRight: space.screen,
   },
-  reasoningHint: {...type.meta, color: color.fg.ghost},
-  reasoningText: {...type.ui, color: color.fg.mute},
+  reasoningHint: {...type.label, color: color.text.disabled},
+  reasoningText: {...type.secondary, color: color.text.tertiary},
 
   /* Estado vacío */
   empty: {
     flexGrow: 1,
     justifyContent: 'flex-end',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.empty.bottom,
   },
-  display: {...type.display, color: color.fg.hi},
+  display: {...type.greeting, color: color.text.primary},
   emptyLead: {
-    ...type.ui,
-    color: color.fg.mute,
+    ...type.secondary,
+    color: color.text.tertiary,
     marginTop: metric.empty.leadTop,
     maxWidth: metric.empty.leadWidth,
   },
   emptyLabel: {
-    ...type.nano,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.empty.labelTop,
   },
   starters: {
     marginTop: metric.empty.listTop,
     borderTopWidth: hairline,
-    borderTopColor: color.rule.hair,
+    borderTopColor: color.border.divider,
   },
   starter: {
     flexDirection: 'row',
@@ -997,68 +997,68 @@ const s = StyleSheet.create({
     paddingVertical: metric.empty.rowY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
-  pressedRow: {backgroundColor: color.bg.press},
-  starterText: {...type.body, color: color.fg.base, flex: 1},
-  caretMark: {...type.body, color: color.accent},
+  pressed: {backgroundColor: color.bg.input},
+  pressedRow: {backgroundColor: color.bg.input},
+  starterText: {...type.body, color: color.text.primary, flex: 1},
+  caretMark: {...type.body, color: color.text.primary},
 
   /* Aviso de contenido nuevo: misma fila que la de modelo del pie. */
   pendingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.footer.rowY,
     minHeight: space.touch,
     borderTopWidth: hairline,
-    borderTopColor: color.rule.hair,
+    borderTopColor: color.border.divider,
   },
-  pendingText: {...type.meta, color: color.fg.mute},
+  pendingText: {...type.label, color: color.text.tertiary},
 
   /* Estado de generación */
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: metric.status.gap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.status.top,
-    paddingBottom: space.rhythm * 2,
+    paddingBottom: space.unit * 2,
   },
-  statusLive: {...type.meta, color: color.accent},
-  statusItem: {...type.meta, color: color.fg.mute},
+  statusLive: {...type.label, color: color.text.primary},
+  statusItem: {...type.label, color: color.text.tertiary},
   stop: {marginLeft: 'auto', justifyContent: 'center', minHeight: space.touch},
 
   /* Pie */
-  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.footer.rowY,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  footerText: {...type.meta, color: color.fg.mute},
-  footerStrong: {color: color.fg.base},
+  footerText: {...type.label, color: color.text.tertiary},
+  footerStrong: {color: color.text.primary},
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: metric.footer.inputGap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.footer.inputTop,
     minHeight: space.touch,
   },
   input: {
     ...type.body,
-    color: color.fg.base,
+    color: color.text.primary,
     flex: 1,
     maxHeight: metric.footer.inputMaxHeight,
     padding: 0,
     margin: 0,
   },
   sendHit: {justifyContent: 'center', minHeight: space.touch},
-  send: {...type.nano, color: color.fg.dim},
-  sendOff: {...type.nano, color: color.fg.ghost},
+  send: {...type.label, color: color.text.secondary},
+  sendOff: {...type.label, color: color.text.disabled},
 });

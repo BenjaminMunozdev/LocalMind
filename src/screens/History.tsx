@@ -16,7 +16,7 @@ import {
   type SessionMeta,
 } from '../lib/storage';
 import {relativeTime} from '../lib/time';
-import {color, fontFamily, hairline, metric, space, type} from '../theme';
+import {color, hairline, metric, space, type} from '../theme';
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -148,12 +148,12 @@ export default function History({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
           <Text style={s.lead}>historial</Text>
-          <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+          <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
             <Text style={s.actionText}>cerrar</Text>
           </Pressable>
         </View>
@@ -210,15 +210,15 @@ export default function History({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottomLoose,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.strong,
+    borderBottomColor: color.border.subtle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -226,24 +226,24 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     minHeight: space.touch,
   },
-  lead: {...type.lead, color: color.fg.hi},
+  lead: {...type.headerTitle, color: color.text.primary},
   action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.meta, color: color.fg.dim},
+  actionText: {...type.label, color: color.text.secondary},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
   // Misma fila que el selector de modelos: mismo contenido y misma medida.
   row: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.rowTop,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
+  pressed: {backgroundColor: color.bg.input},
   rowHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -251,17 +251,16 @@ const s = StyleSheet.create({
   },
   mark: {
     ...type.body,
-    color: color.accent,
+    color: color.text.primary,
     width: metric.models.markWidth,
   },
   title: {
-    ...type.body,
-    fontFamily: fontFamily.medium,
+    ...type.item,
     lineHeight: metric.models.nameLineHeight,
-    color: color.fg.hi,
+    color: color.text.primary,
     flex: 1,
   },
-  current: {...type.nano, color: color.accent},
+  current: {...type.label, color: color.text.primary},
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -270,32 +269,32 @@ const s = StyleSheet.create({
     marginTop: metric.models.metaTop,
     paddingLeft: metric.models.metaIndent,
   },
-  meta: {...type.meta, color: color.fg.mute},
-  hint: {...type.meta, color: color.fg.dim},
+  meta: {...type.label, color: color.text.tertiary},
+  hint: {...type.label, color: color.text.secondary},
 
   empty: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.turn.top,
   },
-  emptyText: {...type.ui, color: color.fg.mute},
+  emptyText: {...type.secondary, color: color.text.tertiary},
 
-  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
   settings: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.actionY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  settingsText: {...type.meta, color: color.fg.dim},
-  settingsHint: {...type.meta, color: color.fg.mute},
+  settingsText: {...type.label, color: color.text.secondary},
+  settingsHint: {...type.label, color: color.text.tertiary},
   note: {
-    ...type.meta,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.noteTop,
   },
 });

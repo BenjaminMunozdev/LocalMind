@@ -25,7 +25,7 @@ import {
   type CatalogModel,
 } from '../lib/storage';
 import {relativeTime} from '../lib/time';
-import {color, fontFamily, hairline, metric, space, type} from '../theme';
+import {color, hairline, metric, space, type} from '../theme';
 
 /* ─── Fila ─── */
 
@@ -73,7 +73,7 @@ function CatalogRow({
       <Pressable
         testID={`star-${model.id}`}
         onPress={onToggleFavorite}
-        hitSlop={space.rhythm * 3}
+        hitSlop={space.unit * 3}
         style={s.star}>
         <Text style={favorite ? s.starOn : s.starOff}>
           {favorite ? '★' : '☆'}
@@ -239,7 +239,7 @@ export default function Catalog({
         <View style={s.header}>
           <View style={s.headerRow}>
             <Text style={s.title}>modelos</Text>
-            <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+            <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
               <Text style={s.actionText}>cerrar</Text>
             </Pressable>
           </View>
@@ -251,7 +251,7 @@ export default function Catalog({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <View style={s.header}>
@@ -262,7 +262,7 @@ export default function Catalog({
             <Pressable
               testID="catalog-close"
               onPress={onClose}
-              hitSlop={space.rhythm * 3}
+              hitSlop={space.unit * 3}
               style={s.action}>
               <Text style={s.actionText}>cerrar</Text>
             </Pressable>
@@ -281,15 +281,15 @@ export default function Catalog({
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="buscar, o escribir un id"
-            placeholderTextColor={color.fg.ghost}
-            selectionColor={color.accent}
+            placeholderTextColor={color.text.disabled}
+            selectionColor={color.text.secondary}
             style={s.search}
           />
           <Pressable
             testID="catalog-refresh"
             onPress={refresh}
             disabled={fetchState.kind === 'loading'}
-            hitSlop={space.rhythm * 3}>
+            hitSlop={space.unit * 3}>
             <Text style={fetchState.kind === 'loading' ? s.live : s.actionText}>
               {fetchState.kind === 'loading' ? 'pidiendo' : 'actualizar'}
             </Text>
@@ -335,7 +335,7 @@ export default function Catalog({
               </Text>
             )
           }
-          contentContainerStyle={{paddingBottom: insets.bottom + space.blockLoose}}
+          contentContainerStyle={{paddingBottom: insets.bottom + metric.listBottom}}
         />
       </KeyboardAvoidingView>
     </View>
@@ -345,15 +345,15 @@ export default function Catalog({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottomLoose,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.strong,
+    borderBottomColor: color.border.subtle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -361,12 +361,12 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     minHeight: space.touch,
   },
-  title: {...type.lead, color: color.fg.hi, flexShrink: 1},
+  title: {...type.headerTitle, color: color.text.primary, flexShrink: 1},
   action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.meta, color: color.fg.dim},
+  actionText: {...type.label, color: color.text.secondary},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
@@ -375,82 +375,81 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: metric.footer.inputGap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  caretMark: {...type.body, color: color.accent},
+  caretMark: {...type.body, color: color.text.primary},
   search: {
     ...type.body,
-    color: color.fg.base,
+    color: color.text.primary,
     flex: 1,
     padding: 0,
     margin: 0,
   },
-  live: {...type.meta, color: color.accent},
+  live: {...type.label, color: color.text.primary},
   // Sin color de error en la paleta: el error se distingue por subir de tono.
   error: {
-    ...type.meta,
-    color: color.fg.hi,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.primary,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.metaTop,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
 
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: metric.models.barGap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.rowTop,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
+  pressed: {backgroundColor: color.bg.input},
   rowText: {flex: 1},
   rowHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: metric.models.markGap,
   },
-  mark: {...type.body, color: color.accent, width: metric.models.markWidth},
+  mark: {...type.body, color: color.text.primary, width: metric.models.markWidth},
   name: {
-    ...type.body,
-    fontFamily: fontFamily.medium,
+    ...type.item,
     lineHeight: metric.models.nameLineHeight,
-    color: color.fg.hi,
+    color: color.text.primary,
     flex: 1,
   },
   meta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.models.metaTop,
     paddingLeft: metric.models.metaIndent,
   },
   star: {justifyContent: 'center', minHeight: space.touch},
-  starOn: {...type.body, color: color.fg.hi},
-  starOff: {...type.body, color: color.fg.ghost},
+  starOn: {...type.body, color: color.text.primary},
+  starOff: {...type.body, color: color.text.disabled},
 
   manual: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: metric.models.barGap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.actionY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   manualText: {flexShrink: 1},
-  manualHint: {...type.meta, color: color.fg.mute},
+  manualHint: {...type.label, color: color.text.tertiary},
   emptyText: {
-    ...type.ui,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.secondary,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.turn.top,
   },
 });

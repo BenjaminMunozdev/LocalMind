@@ -134,7 +134,7 @@ function App() {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
 });
 
 export default App;

@@ -225,7 +225,7 @@ export default function Provider({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <View style={s.header}>
@@ -234,7 +234,7 @@ export default function Provider({
             <Pressable
               testID="provider-close"
               onPress={onClose}
-              hitSlop={space.rhythm * 3}
+              hitSlop={space.unit * 3}
               style={s.action}>
               <Text style={s.actionText}>cerrar</Text>
             </Pressable>
@@ -258,7 +258,7 @@ export default function Provider({
                     key={preset.name}
                     testID={`preset-${preset.name}`}
                     onPress={() => applyPreset(preset)}
-                    hitSlop={space.rhythm * 2}
+                    hitSlop={space.unit * 2}
                     style={s.preset}>
                     <Text style={s.actionText}>{preset.name}</Text>
                   </Pressable>
@@ -281,8 +281,8 @@ export default function Provider({
               autoCapitalize="none"
               autoCorrect={false}
               placeholder="openrouter"
-              placeholderTextColor={color.fg.ghost}
-              selectionColor={color.accent}
+              placeholderTextColor={color.text.disabled}
+              selectionColor={color.text.secondary}
               style={s.input}
             />
             {errors.name ? <Text style={s.error}>{errors.name}</Text> : null}
@@ -302,8 +302,8 @@ export default function Provider({
               autoCorrect={false}
               keyboardType="url"
               placeholder="https://…/v1"
-              placeholderTextColor={color.fg.ghost}
-              selectionColor={color.accent}
+              placeholderTextColor={color.text.disabled}
+              selectionColor={color.text.secondary}
               style={s.input}
             />
             {/* El error no tapa la pista: es justo cuando más hace falta. */}
@@ -324,7 +324,7 @@ export default function Provider({
                 touched();
                 setNeedsKey(v => !v);
               }}
-              hitSlop={space.rhythm * 3}
+              hitSlop={space.unit * 3}
               style={s.toggleRow}>
               <Text style={s.label}>lleva clave</Text>
               <Text style={needsKey ? s.value : s.valueOff}>
@@ -341,7 +341,7 @@ export default function Provider({
                     touched();
                     setReplacing(true);
                   }}
-                  hitSlop={space.rhythm * 3}>
+                  hitSlop={space.unit * 3}>
                   <Text style={s.actionText}>reemplazar</Text>
                 </Pressable>
               </View>
@@ -362,8 +362,8 @@ export default function Provider({
                   autoComplete="off"
                   importantForAutofill="no"
                   placeholder="pega la clave"
-                  placeholderTextColor={color.fg.ghost}
-                  selectionColor={color.accent}
+                  placeholderTextColor={color.text.disabled}
+                  selectionColor={color.text.secondary}
                   style={[s.input, s.keyInput]}
                 />
                 {errors.key ? (
@@ -443,15 +443,15 @@ export default function Provider({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottomLoose,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.strong,
+    borderBottomColor: color.border.subtle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -459,20 +459,20 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     minHeight: space.touch,
   },
-  title: {...type.lead, color: color.fg.hi},
+  title: {...type.headerTitle, color: color.text.primary},
   action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.meta, color: color.fg.dim},
-  actionOff: {...type.meta, color: color.fg.ghost},
+  actionText: {...type.label, color: color.text.secondary},
+  actionOff: {...type.label, color: color.text.disabled},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
   section: {
-    ...type.nano,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.settings.sectionGap,
   },
   sectionFirst: {paddingTop: metric.settings.sectionTop},
@@ -482,47 +482,47 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: metric.status.gap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.settings.ctxBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   preset: {justifyContent: 'center', minHeight: space.touch},
 
   field: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.promptTop,
     paddingBottom: metric.settings.ctxBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
   // Entrada como la cita del system prompt: trazo a la izquierda, sin caja.
   input: {
     ...type.body,
-    color: color.fg.base,
+    color: color.text.primary,
     borderLeftWidth: hairline,
-    borderLeftColor: color.rule.strong,
-    paddingLeft: space.quote,
+    borderLeftColor: color.border.subtle,
+    paddingLeft: metric.quote,
     paddingVertical: 0,
     paddingRight: 0,
     minHeight: space.touch,
   },
   keyInput: {marginTop: metric.settings.promptMetaTop},
   fieldNote: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.settings.ctxNoteTop,
     flexShrink: 1,
   },
   // La misma nota, dentro de una fila: el margen lo pone la fila.
-  rowNote: {...type.meta, color: color.fg.mute, flexShrink: 1},
+  rowNote: {...type.label, color: color.text.tertiary, flexShrink: 1},
   // Sin color de error en la paleta: el error se distingue por subir de tono.
   error: {
-    ...type.meta,
-    color: color.fg.hi,
+    ...type.label,
+    color: color.text.primary,
     marginTop: metric.settings.ctxNoteTop,
   },
-  generalError: {paddingHorizontal: space.gutter},
+  generalError: {paddingHorizontal: space.screen},
 
   toggleRow: {
     flexDirection: 'row',
@@ -531,34 +531,34 @@ const s = StyleSheet.create({
     minHeight: space.touch,
     gap: metric.models.barGap,
   },
-  label: {...type.body, color: color.fg.hi},
-  value: {...type.body, fontFamily: fontFamily.semibold, color: color.accent},
-  valueOff: {...type.body, fontFamily: fontFamily.semibold, color: color.fg.mute},
+  label: {...type.body, color: color.text.primary},
+  value: {...type.body, fontFamily: fontFamily.semibold, color: color.text.primary},
+  valueOff: {...type.body, fontFamily: fontFamily.semibold, color: color.text.tertiary},
 
   actionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: metric.models.barGap,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.actionY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
-  // La prueba en curso es estado vivo: lleva el acento.
-  live: {...type.meta, color: color.accent},
-  probeResult: {...type.meta, color: color.fg.base, flexShrink: 1, textAlign: 'right'},
-  saveText: {...type.meta, color: color.fg.hi},
+  pressed: {backgroundColor: color.bg.input},
+  // La prueba en curso es estado vivo: va en text.primary.
+  live: {...type.label, color: color.text.primary},
+  probeResult: {...type.label, color: color.text.primary, flexShrink: 1, textAlign: 'right'},
+  saveText: {...type.label, color: color.text.primary},
 
   note: {
-    ...type.meta,
+    ...type.label,
     lineHeight: metric.settings.noteLineHeight,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.noteTop,
-    paddingBottom: space.blockLoose,
+    paddingBottom: metric.listBottom,
   },
-  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
 });

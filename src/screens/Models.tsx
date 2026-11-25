@@ -26,7 +26,7 @@ import {
   type CatalogModel,
   type StoredProvider,
 } from '../lib/storage';
-import {color, fontFamily, hairline, metric, space, type} from '../theme';
+import {color, hairline, metric, space, type} from '../theme';
 
 const GB = 1024 ** 3;
 /** Casillas de la barra de memoria del artboard. */
@@ -337,12 +337,12 @@ export default function Models({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.base} />
+      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
           <Text style={s.title}>modelos</Text>
-          <Pressable onPress={onClose} hitSlop={space.rhythm * 3} style={s.action}>
+          <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
             <Text style={s.actionText}>cerrar</Text>
           </Pressable>
         </View>
@@ -444,15 +444,15 @@ export default function Models({
 /* ─── Estilos ─── */
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.base},
+  root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
 
   header: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.header.top,
     paddingBottom: metric.header.bottomLoose,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.strong,
+    borderBottomColor: color.border.subtle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -460,23 +460,23 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     minHeight: space.touch,
   },
-  title: {...type.lead, color: color.fg.hi},
+  title: {...type.headerTitle, color: color.text.primary},
   action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.meta, color: color.fg.dim},
+  actionText: {...type.label, color: color.text.secondary},
   headerMeta: {
-    ...type.meta,
-    color: color.fg.mute,
+    ...type.label,
+    color: color.text.tertiary,
     marginTop: metric.header.metaTop,
   },
 
   row: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.rowTop,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  pressed: {backgroundColor: color.bg.press},
+  pressed: {backgroundColor: color.bg.input},
   rowHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -484,19 +484,16 @@ const s = StyleSheet.create({
   },
   mark: {
     ...type.body,
-    color: color.accent,
+    color: color.text.primary,
     width: metric.models.markWidth,
   },
   name: {
-    ...type.body,
-    // El artboard pide peso 500 e interlineado 22 para el nombre del modelo,
-    // que la escala de la hoja no contempla en type.body.
-    fontFamily: fontFamily.medium,
+    ...type.item,
     lineHeight: metric.models.nameLineHeight,
-    color: color.fg.hi,
+    color: color.text.primary,
     flex: 1,
   },
-  resident: {...type.nano, color: color.accent},
+  resident: {...type.label, color: color.text.primary},
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -505,9 +502,9 @@ const s = StyleSheet.create({
     marginTop: metric.models.metaTop,
     paddingLeft: metric.models.metaIndent,
   },
-  meta: {...type.meta, color: color.fg.mute},
+  meta: {...type.label, color: color.text.tertiary},
   // El acento queda para el estado vivo; una acción disponible no lo es.
-  hint: {...type.meta, color: color.fg.dim},
+  hint: {...type.label, color: color.text.secondary},
   barRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -515,52 +512,52 @@ const s = StyleSheet.create({
     marginTop: metric.models.barTop,
     paddingLeft: metric.models.metaIndent,
   },
-  barText: {...type.meta},
-  barOn: {color: color.accent},
-  barOff: {color: color.rule.strong},
+  barText: {...type.label},
+  barOn: {color: color.text.primary},
+  barOff: {color: color.border.subtle},
 
   empty: {
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.models.rowBottom,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
 
   /* Etiqueta de sección, como en ajustes. */
   section: {
-    ...type.nano,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.settings.sectionTopLoose,
     paddingBottom: metric.settings.sectionGap,
   },
   sectionFirst: {paddingTop: metric.settings.sectionTop},
   // Sin color de error en la paleta: lo que pide atención sube de tono.
   attention: {
-    ...type.meta,
-    color: color.fg.base,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.primary,
+    paddingHorizontal: space.screen,
     paddingBottom: metric.settings.sectionGap,
   },
-  emptyText: {...type.ui, color: color.fg.mute},
+  emptyText: {...type.secondary, color: color.text.tertiary},
 
-  footer: {borderTopWidth: hairline, borderTopColor: color.rule.strong},
+  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
   import: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.screen,
     paddingVertical: metric.models.actionY,
     minHeight: space.touch,
     borderBottomWidth: hairline,
-    borderBottomColor: color.rule.hair,
+    borderBottomColor: color.border.divider,
   },
-  importText: {...type.meta, color: color.fg.dim},
-  importHint: {...type.meta, color: color.fg.mute},
+  importText: {...type.label, color: color.text.secondary},
+  importHint: {...type.label, color: color.text.tertiary},
   note: {
-    ...type.meta,
-    color: color.fg.mute,
-    paddingHorizontal: space.gutter,
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
     paddingTop: metric.models.noteTop,
   },
 });

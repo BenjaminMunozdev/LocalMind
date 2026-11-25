@@ -1,174 +1,184 @@
 /**
- * Tema — transcripción literal de la hoja "tokens" (artboard 1e) del handoff
- * "Terminal Chat Local".
+ * Tema — tokens del rediseño "app de chat moderna".
  *
- * Los nombres son los de la hoja, sin renombrar ni añadir intermedios. Si algo
- * no aparece aquí, no está en la hoja: no se inventa, se pregunta.
- *
- * Superficie oscura única, acento con avaricia.
+ * Los nombres y valores son los de la especificación del rediseño, sin
+ * renombrar ni añadir intermedios. Si algo no aparece aquí, no está en la
+ * especificación: no se inventa, se pregunta.
  */
 
 import {type TextStyle} from 'react-native';
 
-/* ─── Familia tipográfica ─── */
+/* ─── Familias tipográficas ─── */
 
 /**
- * JetBrains Mono, empaquetada en assets/fonts.
+ * Inter para todo, JetBrains Mono solo para líneas técnicas (pasos del
+ * agente, línea de métricas, bloques de código). Las dos van empaquetadas en
+ * assets/fonts.
  *
  * Cada peso es una familia propia porque Android no compone pesos de fuentes
- * personalizadas: pedir fontWeight sobre una familia que ya es SemiBold
- * produce un bold sintetizado. Por eso la escala fija `fontFamily` y NUNCA
- * `fontWeight`; el peso de la hoja va codificado en el nombre.
+ * personalizadas: pedir fontWeight sobre una familia personalizada produce un
+ * bold sintetizado. Por eso la escala fija `fontFamily` y NUNCA `fontWeight`;
+ * el peso va codificado en el nombre.
  *
- * Las cadenas son los PostScript names de los .ttf, que aquí coinciden con el
+ * Las cadenas son los PostScript names de los .ttf, que coinciden con el
  * nombre de archivo, así que valen igual en iOS y en Android.
  */
 export const fontFamily = {
-  /** 400 */
-  regular: 'JetBrainsMono-Regular',
-  /** 500 */
-  medium: 'JetBrainsMono-Medium',
-  /** 600 */
-  semibold: 'JetBrainsMono-SemiBold',
-  /** 700 */
-  bold: 'JetBrainsMono-Bold',
-  /** 400 cursiva — comentarios dentro del bloque de código. */
-  italic: 'JetBrainsMono-Italic',
+  /** Inter 400 */
+  regular: 'Inter-Regular',
+  /** Inter 500 */
+  medium: 'Inter-Medium',
+  /** Inter 600 */
+  semibold: 'Inter-SemiBold',
+  /** JetBrains Mono 400 — solo líneas técnicas. */
+  mono: 'JetBrainsMono-Regular',
 } as const;
 
-/* ─── Paleta ─── */
+/* ─── Colores ─── */
 
 export const color = {
   bg: {
-    /** Lienzo único, sin capas. */
-    base: '#0A0A0A',
-    /** Bloque de código, franja llena. */
-    inset: '#121212',
-    /** Fila pulsada. En la hoja es «pulsada / hover»; en móvil, pressed. */
-    press: '#101010',
+    /** Fondo de todas las pantallas. */
+    app: '#121212',
+    /** Tarjetas dentro del chat, sugerencias. */
+    card: '#181818',
+    /** Cuadro de texto, buscador, fondos elevados. */
+    input: '#212121',
+    /** Burbuja de los mensajes del usuario. */
+    userBubble: '#2A2A2A',
+    /** Menú lateral. */
+    drawer: '#171717',
+    /** Conversación activa en el menú. */
+    drawerSelected: '#262626',
+    /** Hoja inferior (selector de modelo). */
+    sheet: '#1C1C1C',
+    /** Opción elegida en la hoja. */
+    sheetSelected: '#262626',
   },
-  rule: {
-    /** 1px entre elementos hermanos. */
-    hair: '#1F1F1F',
-    /** 1px entre zonas · sangría de cita. */
-    strong: '#2A2A2A',
+  /** Fondo detrás del menú y de la hoja. */
+  scrim: 'rgba(0,0,0,0.6)',
+  border: {
+    /** Borde de tarjetas y sugerencias. */
+    subtle: '#2E2E2E',
+    /** Botones con contorno, asa de la hoja. */
+    control: '#3A3A3A',
+    /** Separadores dentro del menú. */
+    divider: '#262626',
   },
-  fg: {
-    /** Títulos, valores, énfasis. */
-    hi: '#EDEDE8',
-    /** Cuerpo de mensaje y código. */
-    base: '#C9C9C2',
-    /** Acciones secundarias · 6.7:1. */
-    dim: '#9A9A93',
-    /** Metadatos y etiquetas · 4.7:1, mínimo AA. */
-    mute: '#7E7E77',
-    /** Numeración y estado inactivo · 3.0:1. Nunca texto. */
-    ghost: '#5E5E58',
+  text: {
+    /** Texto principal. */
+    primary: '#ECECEC',
+    /** Descripciones, flecha del selector. */
+    secondary: '#A3A3A3',
+    /** Etiquetas de sección, métricas, horas. */
+    tertiary: '#8F8F8F',
+    /** Pasos pendientes, controles inactivos. */
+    disabled: '#6B6B6B',
   },
-  code: {
-    /** Literales · único matiz del código. */
-    string: '#A8A399',
+  /**
+   * El acento café es solo un relleno. Nunca va como color de texto o de
+   * icono sobre el fondo de la app: casi no se distingue. Sobre él, el texto
+   * siempre va en `accent.on`.
+   */
+  accent: {
+    /** Relleno: logo, botón Agente, contador. */
+    fill: '#2E2620',
+    /** Texto e iconos sobre accent.fill, punto de estado. */
+    on: '#E8D9C8',
   },
-  /** Solo estado vivo: cursor, en memoria, activo, valor editable. */
-  accent: '#F2A93B',
+  /** Marcas de completado. */
+  success: '#6FCF97',
+  button: {
+    /** Botón principal (enviar, confirmar). */
+    primaryBg: '#ECECEC',
+    /** Texto e icono sobre el botón principal. */
+    primaryText: '#121212',
+  },
 } as const;
 
 /* ─── Escala tipográfica ─── */
 
 /**
- * La hoja da el tracking en em. React Native solo acepta `letterSpacing` en
- * puntos absolutos, así que se convierte con em × fontSize y se deja el valor
- * exacto, sin redondear:
+ * La especificación da el interlineado como múltiplo del tamaño; React Native
+ * lo pide en puntos, así que se deja el producto exacto, sin redondear:
  *
- *   nano    +.14em × 10 =  1.4
- *   meta    +.04em × 11 =  0.44
- *   lead    -.01em × 17 = -0.17
- *   display -.01em × 22 = -0.22
+ *   greeting 24 × 1.3  = 31.2
+ *   input    16 × 1.45 = 23.2
+ *   body     16 × 1.55 = 24.8
+ *
+ * Donde la especificación no da interlineado, no se fija: manda el de la
+ * fuente.
  */
 export const type = {
-  /** 10/14 · 600 · +.14em — etiquetas de sección. */
-  nano: {
-    fontFamily: fontFamily.semibold,
-    fontSize: 10,
-    lineHeight: 14,
-    letterSpacing: 1.4,
-  },
-  /** 11/17 · 400 · +.04em — metadatos. */
-  meta: {
-    fontFamily: fontFamily.regular,
-    fontSize: 11,
-    lineHeight: 17,
-    letterSpacing: 0.44,
-  },
-  /** 13/21 · 400 — etiqueta de control y prosa densa. */
-  ui: {
-    fontFamily: fontFamily.regular,
-    fontSize: 13,
-    lineHeight: 21,
-  },
-  /** 13/21 · 400 — código. Mismas métricas que ui, distinto propósito. */
-  code: {
-    fontFamily: fontFamily.regular,
-    fontSize: 13,
-    lineHeight: 21,
-  },
-  /** 15/24 · 400 — cuerpo del mensaje. Mínimo legible a una mano. */
-  body: {
-    fontFamily: fontFamily.regular,
-    fontSize: 15,
-    lineHeight: 24,
-  },
-  /** 17/24 · 600 · -.01em — título de pantalla. */
-  lead: {
-    fontFamily: fontFamily.semibold,
-    fontSize: 17,
-    lineHeight: 24,
-    letterSpacing: -0.17,
-  },
-  /** 22/28 · 600 · -.01em — estado vacío. */
-  display: {
-    fontFamily: fontFamily.semibold,
-    fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: -0.22,
-  },
+  /** 24 / 600 / 1.3 — saludo del estado vacío. */
+  greeting: {fontFamily: fontFamily.semibold, fontSize: 24, lineHeight: 31.2},
+  /** 16 / 600 — nombre del modelo en la cabecera. */
+  headerTitle: {fontFamily: fontFamily.semibold, fontSize: 16},
+  /** 16 / 400 / 1.45 — cuadro de texto y burbuja del usuario. */
+  input: {fontFamily: fontFamily.regular, fontSize: 16, lineHeight: 23.2},
+  /** 16 / 400 / 1.55 — respuestas del modelo. */
+  body: {fontFamily: fontFamily.regular, fontSize: 16, lineHeight: 24.8},
+  /** 15 / 500 — ítems del menú y de la hoja, títulos de tarjeta. */
+  item: {fontFamily: fontFamily.medium, fontSize: 15},
+  /** 14 / 600 — botones. */
+  button: {fontFamily: fontFamily.semibold, fontSize: 14},
+  /** 13 / 400 — descripciones bajo un título. */
+  secondary: {fontFamily: fontFamily.regular, fontSize: 13},
+  /** 12 / 400 — etiquetas de sección y métricas. */
+  label: {fontFamily: fontFamily.regular, fontSize: 12},
+  /** 12 / 400, JetBrains Mono — líneas técnicas. */
+  mono: {fontFamily: fontFamily.mono, fontSize: 12},
 } as const satisfies Record<string, TextStyle>;
 
-/* ─── Reglas de la hoja, como medidas ─── */
+/* ─── Radios ─── */
+
+export const radius = {
+  composer: 26,
+  card: 18,
+  chip: 16,
+  userBubble: 20,
+  sheetTop: 24,
+  logo: 14,
+  search: 12,
+  listItem: 10,
+  /** Botones redondos y píldoras. */
+  pill: 999,
+} as const;
+
+/* ─── Espaciado ─── */
 
 /**
- * Las seis reglas del handoff. Las que son numéricas viven aquí para que
- * ningún componente necesite un literal de medida.
+ * Base de 4. Nada lleva ancho fijo: todo es flex y se adapta (el diseño está
+ * pensado a 390 de ancho).
  */
 export const space = {
-  /** Sangría base. */
-  gutter: 16,
-  /** Sangría de cita, después del trazo de 1px. */
-  quote: 14,
-  /** Unidad de ritmo vertical: todo espaciado es múltiplo de esta. */
-  rhythm: 4,
-  /** Separación entre bloques. La hoja los fija a 20 y 24. */
-  block: 20,
-  blockLoose: 24,
-  /** Zona táctil mínima, aunque el trazo visible sea de 1px. */
+  /** Unidad base: todo espaciado es múltiplo de esta. */
+  unit: 4,
+  /** Margen lateral de pantalla. */
+  screen: 16,
+  /** Separación entre mensajes. */
+  message: 20,
+  /** Separación entre tarjeta y tarjeta. */
+  card: 12,
+  /** Zona táctil mínima en todo lo que se toca, aunque el icono sea más chico. */
   touch: 44,
 } as const;
 
-/** Grosor único de trazo. No hay otros. */
+/** Grosor de borde. */
 export const hairline = 1;
 
-/* ─── Medidas de los artboards ─── */
+/* ─── Medidas de las pantallas anteriores al rediseño ─── */
 
 /**
- * Valores que los artboards fijan de forma explícita.
- *
- * El ritmo de 4 gobierna la separación vertical entre elementos; estas son
- * sangrías internas, huecos horizontales y anchos, donde el diseño manda con
- * su propio número. Están aquí, y no en los componentes, para que ninguna
- * pantalla necesite un literal y para que cada valor siga siendo rastreable
- * hasta el artboard del que sale.
+ * Medidas del diseño de terminal que siguen usando las pantallas mientras no
+ * les llega su fase del rediseño. Cada fase borra el bloque de su pantalla al
+ * restilizarla; cuando no quede ninguna, este objeto desaparece.
  */
 export const metric = {
+  /** Sangría tras el trazo de una cita. */
+  quote: 14,
+  /** Hueco al pie de una lista desplazable. */
+  listBottom: 24,
   header: {
     /** Hueco sobre el título, bajo la barra del sistema. */
     top: 6,
@@ -212,17 +222,14 @@ export const metric = {
     inputBottom: 26,
     /**
      * Tope al que deja de crecer la entrada de varias líneas: cinco líneas de
-     * cuerpo. El artboard dibuja la entrada de una sola línea y no fija este
-     * valor; sale de 5 × el interlineado de `type.body`.
+     * cuerpo.
      */
     inputMaxHeight: 120,
   },
   stream: {
     /**
-     * Holgura para dar por bueno que la vista sigue pegada al fondo. El
-     * artboard no dibuja el desplazamiento, así que este valor no sale de la
-     * hoja: es la mitad de un turno, lo justo para que un rebote no suelte el
-     * seguimiento.
+     * Holgura para dar por bueno que la vista sigue pegada al fondo: la mitad
+     * de un turno, lo justo para que un rebote no suelte el seguimiento.
      */
     bottomSlack: 12,
   },
@@ -248,9 +255,9 @@ export const metric = {
     sliderTop: 12,
     sliderPadY: 4,
     sliderLineHeight: 18,
-    /** +.02em sobre 15px, para que las casillas no se peguen. */
+    /** Para que las casillas no se peguen. */
     sliderTracking: 0.3,
-    /** 26 de alto + 9 arriba y abajo = los 44 de zona táctil de la hoja. */
+    /** 26 de alto + 9 arriba y abajo = 44 de zona táctil. */
     sliderHitSlop: 9,
     rangeTop: 8,
     /** Bloque de ventana de contexto. */
@@ -291,14 +298,3 @@ export const metric = {
     noteBottom: 26,
   },
 } as const;
-
-/**
- * Reglas sin expresión numérica, aquí para que queden junto a las demás:
- *
- * - Un separador o el otro: nunca trazo de 1px y espacio grande a la vez.
- * - El acento no colorea texto largo ni superficies, solo estado.
- * - Sin radio, sin sombra, sin degradado, sin icono decorativo.
- *
- * De la tercera se sigue que este módulo no expone radios ni sombras: si un
- * componente los necesitara, es que se ha desviado del diseño.
- */

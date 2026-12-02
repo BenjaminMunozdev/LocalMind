@@ -83,7 +83,11 @@ describe('copiar', () => {
   });
 
   it('confirma la copia y vuelve sola a su sitio', async () => {
-    jest.useFakeTimers();
+    // Solo los temporizadores: con nextTick y microtareas falsas, el render
+    // del test siguiente se queda esperando una promesa que nunca avanza.
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+    });
     saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], []);
     const tree = await mount();
 

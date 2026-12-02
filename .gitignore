@@ -76,3 +76,6 @@ yarn-error.log
 
 # Librerías Hexagon que el build de llama.rn copia a los assets
 android/app/src/main/assets/ggml-hexagon/
+
+# APK compilado guardado fuera de build/
+apk/

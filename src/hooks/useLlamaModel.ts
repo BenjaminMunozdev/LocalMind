@@ -32,7 +32,10 @@ import {
 import {
   deleteSession,
   clearActiveModel,
+  beginModelLoad,
   clearModelRef,
+  endModelLoad,
+  loadPendingLoad,
   currentSessionId,
   loadActiveModel,
   loadCatalog,
@@ -141,6 +144,11 @@ export interface UseLlamaModel {
   error: string | null;
   loadProgress: number;
   gpuEnabled: boolean;
+  /**
+   * El modelo cargado entró en modo reducido (contexto de reserva, sin GPU)
+   * porque su carga anterior cerró la app.
+   */
+  reducedLoad: boolean;
   lowMemory: boolean;
 
   pickAndLoadModel: () => Promise<void>;
@@ -637,6 +645,7 @@ export function useLlamaModel(): UseLlamaModel {
   const [error, setError] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [gpuEnabled, setGpuEnabled] = useState(false);
+  const [reducedLoad, setReducedLoad] = useState(false);
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
@@ -826,14 +835,24 @@ export function useLlamaModel(): UseLlamaModel {
         sizeBytes: loadModelRef()?.path === path ? loadModelRef()!.sizeBytes : 0,
       });
 
-      const engine = await loadLocalEngine(
-        path,
-        {
-          lowMemory: lowMemoryRef.current,
-          contextTokens: settingsRef.current.contextTokens,
-        },
-        setLoadProgress,
-      );
+      // Si la carga anterior de este archivo cerró la app, esta va directo
+      // al modo reducido: el primario no avisa antes de tumbar el proceso.
+      const safe = beginModelLoad(path) > 0;
+      let engine;
+      try {
+        engine = await loadLocalEngine(
+          path,
+          {
+            lowMemory: lowMemoryRef.current,
+            contextTokens: settingsRef.current.contextTokens,
+            safe,
+          },
+          setLoadProgress,
+        );
+      } finally {
+        // Un error que llegó hasta aquí no cerró la app: la marca sobra.
+        endModelLoad();
+      }
       if (selection !== selectionRef.current) {
         // Mientras se mapeaba, el usuario eligió otro modelo: este sobra.
         await engine.release().catch(() => {});
@@ -847,6 +866,7 @@ export function useLlamaModel(): UseLlamaModel {
       setContextTotal(engine.contextTokens);
       setContextUsed(0);
       setGpuEnabled(engine.gpu);
+      setReducedLoad(safe);
       setLoadProgress(100);
       setStatus('ready');
       setModelsVersion(v => v + 1);
@@ -902,6 +922,20 @@ export function useLlamaModel(): UseLlamaModel {
           setModelName(null);
           setActiveModel(null);
           setStatus('idle');
+        }
+        return;
+      }
+
+      // Si ya falló también en modo reducido, no se reintenta solo: cada
+      // arranque volvería a cerrar la app. Queda en manos del usuario.
+      const pending = loadPendingLoad();
+      if (pending && pending.path === saved.path && pending.crashes >= 1) {
+        if (!cancelled) {
+          setError(
+            `${saved.name} cerró la app al cargarse, también en modo reducido. ` +
+              'Prueba con un modelo más pequeño o una cuantización menor.',
+          );
+          setStatus('error');
         }
         return;
       }
@@ -1547,6 +1581,7 @@ export function useLlamaModel(): UseLlamaModel {
     error,
     loadProgress,
     gpuEnabled,
+    reducedLoad,
     lowMemory,
     pickAndLoadModel,
     sendMessage,

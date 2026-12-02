@@ -46,6 +46,8 @@ const KEYS = {
   settingsSystemPrompt: 'settings.systemPrompt',
   settingsEnableThinking: 'settings.enableThinking',
   settingsKeepAlive: 'settings.keepAlive',
+  /** Carga local que empezó y no terminó: ver `beginModelLoad`. */
+  modelLoading: 'model.loading',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */
@@ -884,6 +886,75 @@ export function saveModelRef(ref: ModelRef): void {
 export function clearModelRef(): void {
   if (loadActiveModel()?.kind === 'local') {
     clearActiveModel();
+  }
+}
+
+/* ─── Carga en curso ─── */
+
+/**
+ * Un .gguf que no cabe no siempre lanza: si el sistema mata el proceso por
+ * memoria, o el backend nativo aborta, la app se cierra sin que llegue ningún
+ * error a JS y el intento de reserva nunca corre. Por eso la carga se apunta
+ * antes de empezar (MMKV escribe en el acto) y se borra al terminar. Si al
+ * volver a abrir la marca sigue ahí, esa carga cerró la app.
+ */
+export interface PendingLoad {
+  path: string;
+  /** Cargas de este archivo que empezaron y cerraron la app. */
+  crashes: number;
+}
+
+export function loadPendingLoad(): PendingLoad | null {
+  const s = ready();
+  if (!s) {
+    return null;
+  }
+  try {
+    const raw = s.getString(KEYS.modelLoading);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.path === 'string' &&
+      typeof parsed?.crashes === 'number'
+    ) {
+      return {path: parsed.path, crashes: parsed.crashes};
+    }
+  } catch {
+    // Marca ilegible: como si no hubiera.
+  }
+  return null;
+}
+
+/**
+ * Apunta que empieza la carga de `path` y devuelve cuántas veces esa misma
+ * carga cerró antes la app. Una marca de otro archivo ya no sirve y se pisa.
+ */
+export function beginModelLoad(path: string): number {
+  const previous = loadPendingLoad();
+  const crashes = previous?.path === path ? previous.crashes + 1 : 0;
+  const s = ready();
+  if (s) {
+    try {
+      s.set(KEYS.modelLoading, JSON.stringify({path, crashes}));
+    } catch {
+      // Sin marca solo se pierde la protección, no la carga.
+    }
+  }
+  return crashes;
+}
+
+/** La carga terminó, bien o con un error que sí llegó a JS. */
+export function endModelLoad(): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.remove(KEYS.modelLoading);
+  } catch {
+    // Nada que hacer.
   }
 }
 

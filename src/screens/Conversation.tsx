@@ -399,6 +399,18 @@ export default function Conversation({
           text: `modelo cargado · ${llm.modelName}${llm.gpuEnabled ? ' · gpu' : ' · cpu'}`,
           level: 'success',
         },
+        ...(llm.reducedLoad
+          ? [
+              {
+                id: nextId('sys'),
+                kind: 'system' as const,
+                text:
+                  'modo reducido: la carga anterior de este modelo cerró la app, ' +
+                  'así que ahora usa menos contexto y no usa la GPU',
+                level: 'info' as const,
+              },
+            ]
+          : []),
       ]);
     }
 
@@ -409,7 +421,7 @@ export default function Conversation({
         {id: nextId('sys'), kind: 'system', text: llm.error!, level: 'error'},
       ]);
     }
-  }, [llm.status, llm.error, llm.modelName, llm.gpuEnabled]);
+  }, [llm.status, llm.error, llm.modelName, llm.gpuEnabled, llm.reducedLoad]);
 
   /* ─── Aviso de modelo remoto ─── */
 

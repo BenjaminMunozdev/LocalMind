@@ -288,10 +288,14 @@ function createLocalEngine(
  * Si el contexto primario no cabe en RAM se reintenta con el de reserva, más
  * pequeño y sin GPU, antes de rendirse. Cualquier otro fallo se propaga tal
  * cual.
+ *
+ * Con `safe` se va directo a la reserva: es para un archivo cuya carga
+ * anterior cerró la app sin dejar error, donde el primario no tiene segunda
+ * oportunidad.
  */
 export async function loadLocalEngine(
   path: string,
-  options: {lowMemory: boolean; contextTokens: number | null},
+  options: {lowMemory: boolean; contextTokens: number | null; safe?: boolean},
   onProgress: (percent: number) => void,
 ): Promise<LocalEngine> {
   const {primary, fallback} = getInitParams(
@@ -300,6 +304,13 @@ export async function loadLocalEngine(
   );
   let context: LlamaContext;
   let effectiveCtx = primary.n_ctx;
+  if (options.safe) {
+    context = await initLlama({model: path, ...fallback}, progress =>
+      onProgress(Math.round(progress)),
+    );
+    effectiveCtx = fallback.n_ctx;
+    return finishLoad(context, effectiveCtx);
+  }
   try {
     context = await initLlama({model: path, ...primary}, progress =>
       onProgress(Math.round(progress)),
@@ -329,6 +340,13 @@ export async function loadLocalEngine(
     }
   }
 
+  return finishLoad(context, effectiveCtx);
+}
+
+async function finishLoad(
+  context: LlamaContext,
+  effectiveCtx: number,
+): Promise<LocalEngine> {
   // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
   // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
   let jinjaOk = false;

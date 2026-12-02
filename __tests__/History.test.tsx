@@ -60,6 +60,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     error: null,
     loadProgress: 100,
     gpuEnabled: false,
+    reducedLoad: false,
     lowMemory: false,
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),

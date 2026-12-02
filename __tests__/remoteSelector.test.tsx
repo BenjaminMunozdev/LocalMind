@@ -81,6 +81,12 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
   } as unknown as UseLlamaModel;
 }
 
+/**
+ * Árboles montados en el test. Desmontarlos al final apaga los temporizadores
+ * de las listas virtualizadas, que si no siguen vivos después del test.
+ */
+const mounted: ReactTestRenderer.ReactTestRenderer[] = [];
+
 async function mountModels(llm: UseLlamaModel) {
   const onClose = jest.fn();
   const onOpenCatalog = jest.fn();
@@ -90,6 +96,7 @@ async function mountModels(llm: UseLlamaModel) {
       <Models llm={llm} onClose={onClose} onOpenCatalog={onOpenCatalog} />,
     );
   });
+  mounted.push(tree);
   return {tree, onClose, onOpenCatalog};
 }
 
@@ -102,6 +109,7 @@ async function mountCatalog(llm: UseLlamaModel, providerId: string) {
       <Catalog llm={llm} providerId={providerId} onClose={onClose} onPicked={onPicked} />,
     );
   });
+  mounted.push(tree);
   return {tree, onClose, onPicked};
 }
 
@@ -124,7 +132,11 @@ beforeEach(async () => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  const trees = mounted.splice(0);
+  await ReactTestRenderer.act(async () => {
+    trees.forEach(t => t.unmount());
+  });
   jest.restoreAllMocks();
 });
 
@@ -385,6 +397,7 @@ describe('ajustes con un remoto activo', () => {
         <Settings llm={llm} onClose={() => {}} onOpenProvider={() => {}} />,
       );
     });
+    mounted.push(tree);
     return tree;
   }
 

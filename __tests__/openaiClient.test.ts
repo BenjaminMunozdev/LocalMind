@@ -95,6 +95,19 @@ const sse = (payload: unknown) => `data: ${JSON.stringify(payload)}\n\n`;
 const delta = (d: Record<string, unknown>, finish: string | null = null) =>
   sse({choices: [{index: 0, delta: d, finish_reason: finish}]});
 
+/**
+ * Streams abiertos por cada test. Los que el test no cierra dejarían armado el
+ * temporizador de inactividad (60 s), que al vencer rechaza fuera del test y
+ * tumba al worker de Jest.
+ */
+const openStreams: ReturnType<typeof streamChat>[] = [];
+
+afterEach(async () => {
+  const pending = openStreams.splice(0);
+  pending.forEach(st => st.abort());
+  await Promise.all(pending.map(st => st.result.catch(() => {})));
+});
+
 function start(
   server = fakeServer(),
   opts: {now?: () => number; idleTimeoutMs?: number; config?: ProviderConfig} = {},
@@ -107,6 +120,7 @@ function start(
     d => deltas.push(d),
     {transport: server.transport, now: opts.now, idleTimeoutMs: opts.idleTimeoutMs},
   );
+  openStreams.push(stream);
   return {stream, deltas, server, call: server.calls[0]};
 }
 

@@ -1,97 +1,45 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# LocalMind
 
-# Getting Started
+Cliente de IA para Android con estética de terminal. Corre modelos de lenguaje **dentro del teléfono**, sin conexión, y también puede usar modelos en la nube a través de cualquier API compatible con OpenAI. La app no trae IA ni clave propia: cada usuario usa su propio modelo o su propia API.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+Proyecto personal en desarrollo. No está publicado en Play Store.
 
-## Step 1: Start Metro
+## Qué hace hoy
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+**Motor local**
+- Carga modelos `.gguf` elegidos desde el almacenamiento del teléfono y los ejecuta con [llama.rn](https://github.com/mybigday/llama.rn) (llama.cpp).
+- Ajusta solo la ventana de contexto según la RAM disponible y, si el modelo no cabe, reintenta con una configuración de reserva.
+- Usa la plantilla de chat del propio modelo y muestra aparte el razonamiento de los modelos que "piensan".
+- La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso.
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+**Motor remoto**
+- Cualquier proveedor con API compatible con OpenAI. Trae atajos para OpenRouter, Groq, Gemini y Ollama (este último por HTTPS, por ejemplo vía Tailscale).
+- Respuestas en streaming (SSE sobre XHR), con lista de modelos del proveedor, búsqueda y favoritos.
+- Las claves de API se guardan cifradas con el **Android Keystore** mediante un módulo nativo en Kotlin; nunca quedan en texto plano.
+- Antes de enviar a la nube una conversación que hasta ese momento solo estaba en el dispositivo, la app lo pregunta.
 
-```sh
-# Using npm
-npm start
+**Conversación**
+- Búsqueda web opcional: el modelo puede pedir una búsqueda (`[BUSCAR:consulta]`), la app la intercepta en el stream, consulta DuckDuckGo y le devuelve los resultados (RAG, como máximo una búsqueda por turno).
+- Historial de conversaciones, copiar respuestas o bloques de código, entrada de varias líneas.
+- Interfaz propia de tipo terminal con JetBrains Mono, sin librería de navegación.
 
-# OR using Yarn
-yarn start
-```
+## Stack
 
-## Step 2: Build and run your app
+React Native 0.86 · TypeScript · llama.rn · MMKV · Kotlin (módulos nativos: Keystore, servicio en primer plano) · Jest
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+## Ejecutar
 
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
-```
-
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+Requisitos: Node 22+, Android SDK y un teléfono Android 8.0+ (para el motor local se recomiendan 8 GB de RAM o más).
 
 ```sh
-bundle install
+npm install
+npm start          # Metro
+npm run android    # compila e instala en el dispositivo conectado
+npm test           # pruebas
 ```
 
-Then, and every time you update your native dependencies, run:
+Para el motor local, descarga un modelo `.gguf` (por ejemplo desde Hugging Face) y elígelo en la pantalla **Modelos**. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
 
-```sh
-bundle exec pod install
-```
+## Autor
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+Benjamín Muñoz · [Portafolio](https://portafolio-orcin-eta-59.vercel.app/) · [GitHub](https://github.com/BenjaminMunozdev)

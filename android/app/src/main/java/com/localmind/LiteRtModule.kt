@@ -113,7 +113,17 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                     }
                 }
                 if (loaded == null) {
-                    loaded = open(path, Backend.CPU(), maxNumTokens, cacheDir)
+                    loaded = try {
+                        open(path, Backend.CPU(), maxNumTokens, cacheDir)
+                    } catch (t: Throwable) {
+                        // Si antes falló la GPU, los dos motivos: el de la CPU
+                        // solo ("no está en el modelo") no explica nada.
+                        val cpuError = t.message ?: t.javaClass.simpleName
+                        throw RuntimeException(
+                            if (gpuError != null) "GPU: $gpuError · CPU: $cpuError" else cpuError,
+                            t,
+                        )
+                    }
                 }
                 engine = loaded
                 Log.i(

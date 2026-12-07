@@ -78,6 +78,24 @@ describe('carga', () => {
     expect(engine.gpuError).toBe('sin OpenCL');
   });
 
+  it('un .litertlm solo para GPU explica por qué no carga en CPU', async () => {
+    const raw = new Error(
+      'Failed to create engine: NOT_FOUND: tf_lite_prefill_decode not found in the model.',
+    );
+    native.load.mockRejectedValueOnce(raw);
+    await expect(
+      loadLiteRtEngine('/m/a-gpu.litertlm', {lowMemory: false, contextTokens: null, safe: true}),
+    ).rejects.toThrow(/solo corre en GPU.*vuelve a cargarlo desde modelos/);
+    native.load.mockRejectedValueOnce(raw);
+    await expect(
+      loadLiteRtEngine('/m/a-gpu.litertlm', {lowMemory: false, contextTokens: null}),
+    ).rejects.toThrow(/solo corre en GPU, y la GPU falló/);
+    native.load.mockRejectedValueOnce(new Error('otra cosa'));
+    await expect(
+      loadLiteRtEngine('/m/a.litertlm', {lowMemory: false, contextTokens: null}),
+    ).rejects.toThrow('otra cosa');
+  });
+
   it('estima la memoria con el tamaño del archivo', async () => {
     const modelBytes = 2.5 * GiB;
     const engine = await loadLiteRtEngine('/m/a.litertlm', {

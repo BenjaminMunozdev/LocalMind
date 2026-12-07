@@ -111,6 +111,11 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 
+    // Segundo motor local, para los .litertlm. Versión fija: su API cambia
+    // entre menores, y cada una exige un Kotlin mínimo (0.20.x: metadatos 2.4,
+    // los lee el 2.3.21 del proyecto).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {

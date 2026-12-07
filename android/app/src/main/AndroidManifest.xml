@@ -27,7 +27,13 @@
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true"
       android:largeHeap="true">
+      <!--
+        GPU para llama.rn y LiteRT-LM. libvndksupport.so la pide el acelerador
+        de LiteRT para abrir el OpenCL del fabricante. Sin ellas no se cae
+        nada: se carga en CPU.
+      -->
       <uses-native-library android:name="libOpenCL.so" android:required="false" />
+      <uses-native-library android:name="libvndksupport.so" android:required="false" />
 
       <activity
         android:name=".MainActivity"

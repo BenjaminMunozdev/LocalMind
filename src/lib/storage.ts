@@ -48,6 +48,8 @@ const KEYS = {
   settingsKeepAlive: 'settings.keepAlive',
   /** Carga local que empezó y no terminó: ver `beginModelLoad`. */
   modelLoading: 'model.loading',
+  /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
+  litertGpuFailed: 'litert.gpuFailed',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */
@@ -955,6 +957,56 @@ export function endModelLoad(): void {
     s.remove(KEYS.modelLoading);
   } catch {
     // Nada que hacer.
+  }
+}
+
+/* ─── GPU de LiteRT-LM ─── */
+
+/**
+ * Archivos .litertlm que ya fallaron en GPU aquí. Probar la GPU cuesta una
+ * carga entera antes de caer a CPU, y en un equipo donde no va no va a ir la
+ * próxima vez: se apunta y se carga directo en CPU.
+ */
+function readGpuFailed(): string[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(s.getString(KEYS.litertGpuFailed) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(p => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasGpuFailed(path: string): boolean {
+  return readGpuFailed().includes(path);
+}
+
+export function markGpuFailed(path: string): void {
+  const s = ready();
+  const current = readGpuFailed();
+  if (!s || current.includes(path)) {
+    return;
+  }
+  try {
+    s.set(KEYS.litertGpuFailed, JSON.stringify([...current, path]));
+  } catch {
+    // Sin la marca se vuelve a probar la GPU, nada más.
+  }
+}
+
+export function forgetGpuFailed(path: string): void {
+  const s = ready();
+  const current = readGpuFailed();
+  if (!s || !current.includes(path)) {
+    return;
+  }
+  try {
+    s.set(KEYS.litertGpuFailed, JSON.stringify(current.filter(p => p !== path)));
+  } catch {
+    // Queda apuntado; solo cuesta cargar en CPU.
   }
 }
 

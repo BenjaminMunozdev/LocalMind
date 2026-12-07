@@ -65,6 +65,7 @@ import Conversation from '../src/screens/Conversation';
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
 import {loadModelRef, resetAll} from '../src/lib/storage';
 import {pick} from '@react-native-documents/picker';
+import {initLlama} from 'llama.rn';
 
 const native = NativeModules.LocalMindKeepAlive;
 
@@ -171,6 +172,33 @@ describe('mantener vivo activado', () => {
     await loadModel();
 
     expect(native.start).toHaveBeenCalledWith('modelo.gguf en memoria');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el servicio entra antes de mapear el modelo, no al terminar', async () => {
+    const tree = await mount();
+    await loadModel();
+
+    const init = initLlama as jest.Mock;
+    expect(native.start).toHaveBeenNthCalledWith(1, 'cargando modelo.gguf');
+    // La carga es la fase de más memoria: el servicio tiene que estar antes.
+    expect(native.start.mock.invocationCallOrder[0]).toBeLessThan(
+      init.mock.invocationCallOrder[init.mock.invocationCallOrder.length - 1],
+    );
+    expect(native.start).toHaveBeenLastCalledWith('modelo.gguf en memoria');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('si la carga falla, el servicio se para', async () => {
+    const tree = await mount();
+    (initLlama as jest.Mock).mockRejectedValueOnce(new Error('gguf inválido'));
+    await loadModel();
+
+    expect(native.start).toHaveBeenCalledWith('cargando modelo.gguf');
+    expect(native.stop).toHaveBeenCalled();
+    expect(llm.status).toBe('error');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

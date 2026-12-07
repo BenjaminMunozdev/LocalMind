@@ -82,6 +82,34 @@ export function estimateReleasableBytes(
   return repack ? modelBytes ?? 0 : 0;
 }
 
+/* ─── LiteRT-LM ─── */
+
+/**
+ * LiteRT-LM no reordena nada: carga los pesos una vez, en la GPU o en
+ * memoria del proceso, y reserva la caché KV entera para `maxNumTokens` al
+ * empezar. Sin cifras propias todavía, la misma KV por token que arriba y
+ * más margen para el acelerador (kernels compilados, buffers de la GPU).
+ */
+const LITERT_OVERHEAD = 512 * MiB;
+
+export function estimateLiteRtNeedBytes(modelBytes: number, nCtx: number): number {
+  return modelBytes + nCtx * KV_PER_TOKEN + LITERT_OVERHEAD;
+}
+
+/** Si un .litertlm cabe en lo libre. Sin datos, sí. */
+export function planLiteRtLoad(input: {
+  modelBytes: number | null;
+  availBytes: number | null;
+  nCtx: number;
+}): {needBytes: number; fits: boolean} {
+  const {modelBytes, availBytes, nCtx} = input;
+  if (!modelBytes || modelBytes <= 0 || availBytes == null) {
+    return {needBytes: 0, fits: true};
+  }
+  const needBytes = estimateLiteRtNeedBytes(modelBytes, nCtx);
+  return {needBytes, fits: needBytes <= availBytes};
+}
+
 export function planLoad(input: {
   modelBytes: number | null;
   availBytes: number | null;

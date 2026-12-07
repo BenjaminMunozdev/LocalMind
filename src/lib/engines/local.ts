@@ -182,6 +182,8 @@ function toToolCalls(result: NativeCompletionResult): ToolCall[] {
 
 export interface LocalEngine extends ChatEngine {
   readonly kind: 'local';
+  /** Quién ejecuta el modelo: llama.rn (.gguf) o LiteRT-LM (.litertlm). */
+  readonly runtime: 'llama';
   /**
    * Si el contexto acepta la plantilla jinja del propio .gguf. Con false se
    * usa la ruta heredada: sin razonamiento separado y con las stop words a
@@ -259,6 +261,7 @@ function createLocalEngine(
 
   return {
     kind: 'local',
+    runtime: 'llama',
     usingJinja,
     gpu: context.gpu,
     contextTokens,

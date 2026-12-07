@@ -65,6 +65,33 @@ NativeModules.LocalMindMemory = {
   })),
 };
 
+// LiteRT-LM. Por defecto carga en GPU y responde "hola" en dos trozos, que
+// llegan como el nativo los manda: eventos y después la promesa. Los tests que
+// quieren otra cosa cambian `send` o `load` con mockImplementation.
+NativeModules.LocalMindLiteRt = {
+  load: jest.fn(async (_path, options) => ({
+    backend: options.preferGpu ? 'gpu' : 'cpu',
+    maxNumTokens: options.maxNumTokens,
+  })),
+  reset: jest.fn(async () => {}),
+  send: jest.fn(async () => {
+    const {DeviceEventEmitter} = require('react-native');
+    DeviceEventEmitter.emit('LocalMindLiteRtDelta', {content: 'ho'});
+    DeviceEventEmitter.emit('LocalMindLiteRtDelta', {content: 'la'});
+    return {
+      interrupted: false,
+      chunks: 2,
+      ttftMs: 120,
+      decodeMs: 100,
+      decodeTokens: 2,
+      decodeTokensPerSecond: 20,
+      contextTokens: 42,
+    };
+  }),
+  stop: jest.fn(async () => {}),
+  release: jest.fn(async () => {}),
+};
+
 // Almacén de secretos: el Keystore no existe fuera del binario. Este guarda en
 // memoria, sin cifrar, y deja simular lo que en el dispositivo pasa solo: una
 // entrada que ya no se puede abrir, o un Keystore que falla al escribir.

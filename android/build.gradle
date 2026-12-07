@@ -5,7 +5,9 @@ buildscript {
         compileSdkVersion = 36
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
-        kotlinVersion = "2.1.20"
+        // RN 0.86 trae 2.1.20. LiteRT-LM (litertlm-android) viene compilado
+        // con metadatos de Kotlin 2.3/2.4, que un compilador 2.1 no lee.
+        kotlinVersion = "2.3.21"
     }
     repositories {
         google()
@@ -14,7 +16,7 @@ buildscript {
     dependencies {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
     }
 }
 

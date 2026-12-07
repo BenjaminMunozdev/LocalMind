@@ -308,6 +308,7 @@ const FIT_BLIND = 0.5;
 
 /** Lo que dice la notificación permanente en cada estado. */
 const aliveText = (name: string | null) => `${name ?? 'modelo'} en memoria`;
+const loadingText = (name: string) => `cargando ${name}`;
 const ALIVE_GENERATING = 'generando respuesta';
 
 /**
@@ -835,6 +836,14 @@ export function useLlamaModel(): UseLlamaModel {
         sizeBytes: loadModelRef()?.path === path ? loadModelRef()!.sizeBytes : 0,
       });
 
+      // El servicio entra con la carga, no al terminarla. El pico de memoria
+      // está al final de la carga, y sin servicio la app es un proceso más en
+      // segundo plano en cuanto se apaga la pantalla o el usuario sale: el
+      // lmkd la mataba justo ahí, cerca del 100 %.
+      if (settingsRef.current.keepAlive) {
+        startKeepAlive(loadingText(name));
+      }
+
       // Si la carga anterior de este archivo cerró la app, esta va directo
       // al modo reducido: el primario no avisa antes de tumbar el proceso.
       const safe = beginModelLoad(path) > 0;
@@ -849,6 +858,13 @@ export function useLlamaModel(): UseLlamaModel {
           },
           setLoadProgress,
         );
+      } catch (err) {
+        // Sin modelo no hay nada que sostener. Si entretanto se eligió otro,
+        // el servicio es de esa carga y se queda.
+        if (selection === selectionRef.current) {
+          stopKeepAlive();
+        }
+        throw err;
       } finally {
         // Un error que llegó hasta aquí no cerró la app: la marca sobra.
         endModelLoad();

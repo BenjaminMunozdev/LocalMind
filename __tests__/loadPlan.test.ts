@@ -7,7 +7,9 @@
  */
 
 import {
+  estimateLiteRtNeedBytes,
   estimateNeedBytes,
+  planLiteRtLoad,
   planLoad,
   UBATCH_FULL,
   UBATCH_LEAN,
@@ -52,5 +54,26 @@ describe('planLoad', () => {
     const full = estimateNeedBytes(2 * GiB, 4096, true);
     expect(full - lean).toBeGreaterThan(2 * GiB);
     expect(estimateNeedBytes(2 * GiB, 8192, false)).toBeGreaterThan(lean);
+  });
+});
+
+describe('planLiteRtLoad', () => {
+  it('sin datos, cabe', () => {
+    expect(planLiteRtLoad({modelBytes: null, availBytes: 4 * GiB, nCtx: 4096})).toEqual({
+      needBytes: 0,
+      fits: true,
+    });
+    expect(planLiteRtLoad({modelBytes: 2 * GiB, availBytes: null, nCtx: 4096}).fits).toBe(true);
+  });
+
+  it('los pesos una sola vez, más la ventana entera', () => {
+    const need = estimateLiteRtNeedBytes(2.5 * GiB, 4096);
+    expect(need).toBeGreaterThan(2.5 * GiB);
+    expect(need).toBeLessThan(estimateNeedBytes(2.5 * GiB, 4096, true));
+    expect(estimateLiteRtNeedBytes(2.5 * GiB, 8192)).toBeGreaterThan(need);
+    expect(planLiteRtLoad({modelBytes: 2.5 * GiB, availBytes: need, nCtx: 4096}).fits).toBe(true);
+    expect(planLiteRtLoad({modelBytes: 2.5 * GiB, availBytes: need - 1, nCtx: 4096}).fits).toBe(
+      false,
+    );
   });
 });

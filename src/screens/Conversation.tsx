@@ -365,7 +365,14 @@ export default function Conversation({
   // El seguimiento se suelta al subir y no vuelve hasta que el usuario baja.
   // Pegarse al fondo en cada token hacía imposible releer lo anterior sin
   // esperar a que la respuesta terminara.
+  //
+  // Solo lo suelta el dedo. Un evento de scroll también llega a mitad de la
+  // animación hacia el fondo, y si el texto crece más rápido que ella (a 33
+  // tok/s con LiteRT, sí) ese evento ve contenido de sobra por debajo y
+  // parecía que el usuario había subido: el aviso salía y la vista se quedaba
+  // quieta con la respuesta corriendo.
   const atBottomRef = useRef(true);
+  const draggingRef = useRef(false);
   const [pinned, setPinned] = useState(true);
   const [pending, setPending] = useState(false);
 
@@ -392,14 +399,25 @@ export default function Conversation({
       const slack =
         contentSize.height - layoutMeasurement.height - contentOffset.y;
       const bottom = slack <= layout.stream.bottomSlack;
-      atBottomRef.current = bottom;
-      setPinned(bottom);
       if (bottom) {
+        atBottomRef.current = true;
+        setPinned(true);
         setPending(false);
+      } else if (draggingRef.current) {
+        atBottomRef.current = false;
+        setPinned(false);
       }
     },
     [],
   );
+
+  // El arrastre y la inercia que deja son del usuario; lo demás, no.
+  const onUserScrollStart = useCallback(() => {
+    draggingRef.current = true;
+  }, []);
+  const onUserScrollEnd = useCallback(() => {
+    draggingRef.current = false;
+  }, []);
 
   useEffect(() => {
     if (atBottomRef.current) {
@@ -886,6 +904,10 @@ export default function Conversation({
               contentContainerStyle={s.stream}
               keyboardShouldPersistTaps="handled"
               onScroll={onScroll}
+              onScrollBeginDrag={onUserScrollStart}
+              onScrollEndDrag={onUserScrollEnd}
+              onMomentumScrollBegin={onUserScrollStart}
+              onMomentumScrollEnd={onUserScrollEnd}
               scrollEventThrottle={SETTLE_MS}
               showsVerticalScrollIndicator={false}>
               {blocks.map(b => (

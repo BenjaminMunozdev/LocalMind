@@ -81,9 +81,20 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   return walk(tree.toJSON());
 }
 
-/** Un desplazamiento con `slack` píxeles de contenido por debajo del borde. */
-function scrollBy(tree: ReactTestRenderer.ReactTestRenderer, slack: number) {
+/**
+ * Un desplazamiento con `slack` píxeles de contenido por debajo del borde.
+ * Por defecto es el usuario arrastrando; con `byUser` false es un evento sin
+ * dedo, como los que llegan a mitad de la animación hacia el fondo.
+ */
+function scrollBy(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  slack: number,
+  byUser = true,
+) {
   const view = tree.root.findByType(ScrollView);
+  if (byUser) {
+    view.props.onScrollBeginDrag();
+  }
   view.props.onScroll({
     nativeEvent: {
       contentOffset: {x: 0, y: 1400 - slack},
@@ -91,6 +102,9 @@ function scrollBy(tree: ReactTestRenderer.ReactTestRenderer, slack: number) {
       layoutMeasurement: {height: 600, width: 400},
     },
   });
+  if (byUser) {
+    view.props.onScrollEndDrag();
+  }
 }
 
 /** Carga el modelo del mock y espera a que el hook quede en ready. */
@@ -159,6 +173,21 @@ describe('lectura durante la generación', () => {
     await ReactTestRenderer.act(async () => {
       tree.root.findByProps({testID: 'jump-to-end'}).props.onPress();
     });
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un scroll sin dedo no suelta el seguimiento aunque el texto vaya por delante', async () => {
+    const tree = await mount();
+    await loadModel();
+
+    // La animación hacia el fondo informa de una posición que el texto ya
+    // dejó atrás: no es que el usuario haya subido.
+    await ReactTestRenderer.act(async () => {
+      scrollBy(tree, 1400, false);
+    });
+    await ask(tree, 'qué tal');
     expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
 
     await ReactTestRenderer.act(() => tree.unmount());

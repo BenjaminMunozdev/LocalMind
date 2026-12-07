@@ -39,6 +39,7 @@ const CATALOG: InstalledModel[] = [
     path: '/models/qwen2.5-coder-7b.abc.gguf',
     sizeBytes: 4.1 * GB,
     isLoaded: true,
+    runtime: 'llama',
     contextLength: 32768,
     quantization: 'Q4_K_M',
   },
@@ -48,6 +49,7 @@ const CATALOG: InstalledModel[] = [
     path: '/models/phi-3.5-mini.def.gguf',
     sizeBytes: 2.2 * GB,
     isLoaded: false,
+    runtime: 'llama',
     contextLength: 4096,
     quantization: 'Q4_K_M',
   },
@@ -60,6 +62,8 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     error: null,
     loadProgress: 100,
     gpuEnabled: false,
+    gpuError: null,
+    localRuntime: null,
     reducedLoad: false,
     memoryWarning: null,
     lowMemory: false,
@@ -201,7 +205,10 @@ describe('Modelos', () => {
       row.props.onPress();
     });
 
-    expect(llm.checkModelFit).toHaveBeenCalledWith(CATALOG[1].sizeBytes);
+    expect(llm.checkModelFit).toHaveBeenCalledWith(
+      CATALOG[1].sizeBytes,
+      CATALOG[1].path,
+    );
     expect(llm.loadModelByPath).not.toHaveBeenCalled();
     const [title, message, buttons] = spy.mock.calls[0] as any[];
     expect(title).toBe(CATALOG[1].name);

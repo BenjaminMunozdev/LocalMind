@@ -25,6 +25,8 @@ import type {
   UseLlamaModel,
 } from '../hooks/useLlamaModel';
 import {memoryWarningText} from '../lib/memoryWarning';
+import {isLiteRtModel} from '../lib/engines/litert';
+import {loadedText, reducedLoadText} from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/storage';
 import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
@@ -467,7 +469,12 @@ export default function Conversation({
         {
           id: nextId('sys'),
           kind: 'system',
-          text: `modelo cargado · ${llm.modelName}${llm.gpuEnabled ? ' · gpu' : ' · cpu'}`,
+          text: loadedText({
+            modelName: llm.modelName,
+            gpuEnabled: llm.gpuEnabled,
+            gpuError: llm.gpuError,
+            localRuntime: llm.localRuntime,
+          }),
           level: 'success',
         },
         ...(llm.reducedLoad
@@ -475,9 +482,7 @@ export default function Conversation({
               {
                 id: nextId('sys'),
                 kind: 'system' as const,
-                text:
-                  'modo reducido: la carga anterior de este modelo cerró la app, ' +
-                  'así que ahora usa menos contexto y no usa la GPU',
+                text: reducedLoadText(llm.localRuntime),
                 level: 'info' as const,
               },
             ]
@@ -507,6 +512,8 @@ export default function Conversation({
     llm.error,
     llm.modelName,
     llm.gpuEnabled,
+    llm.gpuError,
+    llm.localRuntime,
     llm.reducedLoad,
     llm.memoryWarning,
   ]);
@@ -897,7 +904,9 @@ export default function Conversation({
               {llm.status === 'loading' && (
                 <View style={[s.turn, s.gutter]}>
                   <Text style={s.system} numberOfLines={1}>
-                    Cargando {llm.modelName} · {llm.loadProgress}%
+                    Cargando {llm.modelName}
+                    {/* LiteRT-LM no informa de su avance. */}
+                    {isLiteRtModel(llm.modelName ?? '') ? '…' : ` · ${llm.loadProgress}%`}
                   </Text>
                 </View>
               )}

@@ -38,6 +38,8 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     error: null,
     loadProgress: 100,
     gpuEnabled: false,
+    gpuError: null,
+    localRuntime: null,
     reducedLoad: false,
     memoryWarning: null,
     lowMemory: false,

@@ -22,7 +22,13 @@ import {
   loadLocalEngine,
   type LocalEngine,
 } from '../lib/engines/local';
-import {planLoad} from '../lib/engines/loadPlan';
+import {
+  isLiteRtModel,
+  LITERT_EXTENSION,
+  loadLiteRtEngine,
+  type LiteRtEngine,
+} from '../lib/engines/litert';
+import {planLiteRtLoad, planLoad} from '../lib/engines/loadPlan';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
@@ -42,6 +48,9 @@ import {
   clearModelRef,
   endModelLoad,
   loadPendingLoad,
+  forgetGpuFailed,
+  hasGpuFailed,
+  markGpuFailed,
   currentSessionId,
   loadActiveModel,
   loadCatalog,
@@ -83,6 +92,8 @@ export interface InstalledModel {
   sizeBytes: number;
   /** Si este modelo es el que está mapeado ahora mismo en memoria. */
   isLoaded: boolean;
+  /** Quién lo ejecuta: llama.rn (.gguf) o LiteRT-LM (.litertlm). */
+  runtime: 'llama' | 'litert';
   /** Ventana de contexto que declara el .gguf, si se pudo leer. */
   contextLength?: number;
   /** Cuantización del .gguf, si se pudo leer. */
@@ -157,6 +168,13 @@ export interface UseLlamaModel {
   loadProgress: number;
   gpuEnabled: boolean;
   /**
+   * Por qué el modelo cargado no usa la GPU, si se intentó y falló. Solo
+   * LiteRT-LM lo sabe: llama.rn cae a CPU sin decirlo.
+   */
+  gpuError: string | null;
+  /** Motor del modelo local cargado; null sin modelo o con un remoto. */
+  localRuntime: 'llama' | 'litert' | null;
+  /**
    * El modelo cargado entró en modo reducido (contexto de reserva, sin GPU)
    * porque su carga anterior cerró la app.
    */
@@ -169,11 +187,15 @@ export interface UseLlamaModel {
   lowMemory: boolean;
 
   /**
-   * Si un .gguf de ese tamaño probablemente no cabe en la memoria libre de
+   * Si un modelo de ese tamaño probablemente no cabe en la memoria libre de
    * ahora (contando lo que soltaría el modelo cargado). null si cabe o si no
-   * se pudo medir. Para avisar antes de cargar.
+   * se pudo medir. Para avisar antes de cargar. La ruta dice el formato: un
+   * .litertlm no ocupa lo mismo que un .gguf del mismo tamaño.
    */
-  checkModelFit: (sizeBytes: number) => Promise<MemoryShortfall | null>;
+  checkModelFit: (
+    sizeBytes: number,
+    path?: string,
+  ) => Promise<MemoryShortfall | null>;
 
   pickAndLoadModel: () => Promise<void>;
   sendMessage: (
@@ -512,20 +534,21 @@ export function modelFileName(
   sourceUri: string,
 ): string {
   const safe = originalName.replace(/[^A-Za-z0-9._-]/g, '_');
-  const base = safe.toLowerCase().endsWith('.gguf')
-    ? safe.slice(0, -'.gguf'.length)
+  const ext = isLiteRtModel(safe) ? LITERT_EXTENSION : '.gguf';
+  const base = safe.toLowerCase().endsWith(ext)
+    ? safe.slice(0, -ext.length)
     : safe;
   const discriminator =
     sizeBytes != null && sizeBytes > 0
       ? sizeBytes.toString(36)
       : shortHash(sourceUri);
-  return `${base}.${discriminator}.gguf`;
+  return `${base}.${discriminator}${ext}`;
 }
 
 /** Deshace modelFileName para mostrar el nombre original al usuario. */
 export function displayNameFromFileName(fileName: string): string {
-  const match = fileName.match(/^(.*)\.[a-z0-9]+\.gguf$/i);
-  return match ? `${match[1]}.gguf` : fileName;
+  const match = fileName.match(/^(.*)\.[a-z0-9]+\.(gguf|litertlm)$/i);
+  return match ? `${match[1]}.${match[2]}` : fileName;
 }
 
 /**
@@ -680,6 +703,10 @@ export function useLlamaModel(): UseLlamaModel {
   const [error, setError] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [gpuEnabled, setGpuEnabled] = useState(false);
+  const [gpuError, setGpuError] = useState<string | null>(null);
+  const [localRuntime, setLocalRuntime] = useState<'llama' | 'litert' | null>(
+    null,
+  );
   const [reducedLoad, setReducedLoad] = useState(false);
   const [memoryWarning, setMemoryWarning] = useState<MemoryShortfall | null>(
     null,
@@ -890,19 +917,28 @@ export function useLlamaModel(): UseLlamaModel {
         readAvailableMemory(),
         fileSizeOf(path),
       ]);
-      let engine;
+      let engine: LocalEngine | LiteRtEngine;
       try {
-        engine = await loadLocalEngine(
-          path,
-          {
-            lowMemory: lowMemoryRef.current,
-            contextTokens: settingsRef.current.contextTokens,
-            safe,
-            modelBytes,
-            availBytes,
-          },
-          setLoadProgress,
-        );
+        engine = isLiteRtModel(path)
+          ? await loadLiteRtEngine(path, {
+              lowMemory: lowMemoryRef.current,
+              contextTokens: settingsRef.current.contextTokens,
+              safe,
+              gpuFailed: hasGpuFailed(path),
+              modelBytes,
+              availBytes,
+            })
+          : await loadLocalEngine(
+              path,
+              {
+                lowMemory: lowMemoryRef.current,
+                contextTokens: settingsRef.current.contextTokens,
+                safe,
+                modelBytes,
+                availBytes,
+              },
+              setLoadProgress,
+            );
       } catch (err) {
         // Sin modelo no hay nada que sostener. Si entretanto se eligió otro,
         // el servicio es de esa carga y se queda.
@@ -927,6 +963,12 @@ export function useLlamaModel(): UseLlamaModel {
       setContextTotal(engine.contextTokens);
       setContextUsed(0);
       setGpuEnabled(engine.gpu);
+      setLocalRuntime(engine.runtime);
+      if (engine.runtime === 'litert' && engine.gpuError) {
+        // La próxima carga de este archivo va directo a CPU.
+        markGpuFailed(path);
+      }
+      setGpuError(engine.runtime === 'litert' ? engine.gpuError : null);
       setReducedLoad(safe);
       // Se carga igual: el aviso dice a qué atenerse, no decide por el usuario.
       const {fits, needBytes, availBytes: free} = engine.memory;
@@ -1107,6 +1149,8 @@ export function useLlamaModel(): UseLlamaModel {
     refreshProcessMemory();
     setModelName(null);
     setGpuEnabled(false);
+    setGpuError(null);
+    setLocalRuntime(null);
     setMemoryWarning(null);
     setLoadProgress(0);
     setError(null);
@@ -1116,7 +1160,7 @@ export function useLlamaModel(): UseLlamaModel {
 
   // ── ¿Cabe? Para avisar antes de cargar ──
   const checkModelFit = useCallback(
-    async (sizeBytes: number): Promise<MemoryShortfall | null> => {
+    async (sizeBytes: number, path?: string): Promise<MemoryShortfall | null> => {
       const free = await readAvailableMemory();
       if (free == null || !(sizeBytes > 0)) {
         return null;
@@ -1124,11 +1168,16 @@ export function useLlamaModel(): UseLlamaModel {
       // El modelo cargado se suelta antes de mapear el nuevo: lo suyo cuenta.
       const current = engineRef.current;
       const released =
-        current?.kind === 'local' ? (current as LocalEngine).memory.releasableBytes : 0;
+        current?.kind === 'local'
+          ? (current as LocalEngine | LiteRtEngine).memory.releasableBytes
+          : 0;
       const availBytes = free + released;
       // Con la ventana más chica que usaría el automático: si ni así cabe, avisa.
       const nCtx = settingsRef.current.contextTokens ?? AUTO_CTX_MIN;
-      const plan = planLoad({modelBytes: sizeBytes, availBytes, nCtx});
+      const plan =
+        path && isLiteRtModel(path)
+          ? planLiteRtLoad({modelBytes: sizeBytes, availBytes, nCtx})
+          : planLoad({modelBytes: sizeBytes, availBytes, nCtx});
       return plan.fits ? null : {needBytes: plan.needBytes, availBytes};
     },
     [],
@@ -1170,6 +1219,8 @@ export function useLlamaModel(): UseLlamaModel {
       setModelName(displayModelId(modelId));
       setError(null);
       setGpuEnabled(false);
+      setGpuError(null);
+      setLocalRuntime(null);
       setLoadProgress(0);
       setLastStats(null);
       setContextTotal(catalogContextOf(providerId, modelId));
@@ -1227,8 +1278,9 @@ export function useLlamaModel(): UseLlamaModel {
       });
 
       const fileName = result.name || 'model.gguf';
-      if (!fileName.toLowerCase().endsWith('.gguf')) {
-        setError('El archivo seleccionado no es un modelo .gguf');
+      const lower = fileName.toLowerCase();
+      if (!lower.endsWith('.gguf') && !isLiteRtModel(lower)) {
+        setError('El archivo seleccionado no es un modelo .gguf ni .litertlm');
         setStatus('error');
         return;
       }
@@ -1280,7 +1332,8 @@ export function useLlamaModel(): UseLlamaModel {
       const files = await fs.ls(MODELS_DIR);
       const models: InstalledModel[] = [];
       for (const fileName of files) {
-        if (!fileName.toLowerCase().endsWith('.gguf')) {
+        const litert = isLiteRtModel(fileName);
+        if (!fileName.toLowerCase().endsWith('.gguf') && !litert) {
           continue;
         }
         const path = `${MODELS_DIR}/${fileName}`;
@@ -1291,8 +1344,9 @@ export function useLlamaModel(): UseLlamaModel {
           // Sin tamaño fiable.
         }
         // Metadatos del archivo, no estado de la app: se leen de la cabecera
-        // del .gguf sin cargarlo en memoria.
-        const info = await readGgufInfo(path);
+        // del .gguf sin cargarlo en memoria. Un .litertlm no tiene esa
+        // cabecera, y su ventana la decide la carga.
+        const info = litert ? {} : await readGgufInfo(path);
 
         models.push({
           name: displayNameFromFileName(fileName),
@@ -1301,8 +1355,9 @@ export function useLlamaModel(): UseLlamaModel {
           sizeBytes,
           // Estado vivo, leído en el momento de la llamada.
           isLoaded: currentModelPathRef.current === path,
-          contextLength: info.contextLength,
-          quantization: info.quantization,
+          runtime: litert ? 'litert' : 'llama',
+          contextLength: 'contextLength' in info ? info.contextLength : undefined,
+          quantization: 'quantization' in info ? info.quantization : undefined,
         });
       }
       return models;
@@ -1332,6 +1387,7 @@ export function useLlamaModel(): UseLlamaModel {
       } catch {
         // Ya no estaba.
       }
+      forgetGpuFailed(path);
       setModelsVersion(v => v + 1);
     },
     [releaseModel],
@@ -1668,6 +1724,8 @@ export function useLlamaModel(): UseLlamaModel {
     error,
     loadProgress,
     gpuEnabled,
+    gpuError,
+    localRuntime,
     reducedLoad,
     memoryWarning,
     lowMemory,

@@ -58,6 +58,7 @@ function ModelRow({
 }) {
   const meta = [
     gb(model.sizeBytes),
+    model.runtime === 'litert' ? 'LiteRT' : null,
     model.contextLength ? `ctx ${model.contextLength.toLocaleString('es-ES')}` : null,
     model.quantization,
     model.isLoaded ? null : 'en disco',
@@ -306,7 +307,7 @@ export default function Models({
       // Si probablemente no cabe, se pregunta antes: una carga así puede
       // dejar la app casi sin responder o cerrarla. La decisión es del usuario.
       llm
-        .checkModelFit(model.sizeBytes)
+        .checkModelFit(model.sizeBytes, model.path)
         .catch(() => null)
         .then(shortfall => {
           if (!shortfall) {

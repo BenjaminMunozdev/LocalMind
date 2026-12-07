@@ -145,6 +145,37 @@ describe('carga', () => {
     expect(params.n_ubatch).toBe(128);
   });
 
+  it('la ventana automática baja hasta que el modelo cabe', async () => {
+    const at = async (availBytes: number) => {
+      (initLlama as jest.Mock).mockClear();
+      const engine = await loadLocalEngine(
+        '/m.gguf',
+        {lowMemory: false, contextTokens: null, modelBytes: 2.6 * GiB, availBytes},
+        () => {},
+      );
+      return {nCtx: (initLlama as jest.Mock).mock.calls[0][0].n_ctx, engine};
+    };
+    expect((await at(4 * GiB)).nCtx).toBe(8192);
+    expect((await at(3.3 * GiB)).nCtx).toBe(4096);
+    expect((await at(3.15 * GiB)).nCtx).toBe(2048);
+
+    // Ni con la mínima: se carga con la mínima y el motor lo dice.
+    const tight = await at(2 * GiB);
+    expect(tight.nCtx).toBe(2048);
+    expect(tight.engine.memory.fits).toBe(false);
+    expect(tight.engine.memory.needBytes).toBeGreaterThan(2 * GiB);
+    expect(tight.engine.memory.availBytes).toBe(2 * GiB);
+  });
+
+  it('la ventana elegida por el usuario no la baja la memoria', async () => {
+    await loadLocalEngine(
+      '/m.gguf',
+      {lowMemory: true, contextTokens: 16384, modelBytes: 2.6 * GiB, availBytes: 3 * GiB},
+      () => {},
+    );
+    expect((initLlama as jest.Mock).mock.calls[0][0].n_ctx).toBe(16384);
+  });
+
   it('la reserva nunca reordena los pesos', async () => {
     mockOomOnPrimary = true;
     await loadLocalEngine(

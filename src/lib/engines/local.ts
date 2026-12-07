@@ -23,32 +23,65 @@ import type {
   StopReason,
   ToolCall,
 } from '../chat/types';
-import {planLoad, UBATCH_LEAN} from './loadPlan';
+import {
+  estimateReleasableBytes,
+  estimateNeedBytes,
+  planLoad,
+  UBATCH_LEAN,
+  type LoadPlan,
+} from './loadPlan';
 
 /* ─── Carga ─── */
 
 /**
  * Ventana por defecto. 2048 se llenaba en una docena de mensajes. El detector
- * de RAM ya solo sirve para bajarla en equipos que no la aguantan.
+ * de RAM pone el techo según el equipo, y la memoria libre la baja de ahí
+ * hasta AUTO_CTX_MIN si el modelo no cabe.
  */
 export const AUTO_CTX = 8192;
 export const AUTO_CTX_LOW = 4096;
+export const AUTO_CTX_MIN = 2048;
+
+/**
+ * Ventana automática: la más grande, desde el techo del equipo, con la que el
+ * modelo cabe en la memoria libre. Si no cabe ni con la mínima, la mínima: es
+ * la que menos aprieta, y el aviso lo da quien carga. La preferencia del
+ * usuario no se toca.
+ */
+function chooseContext(
+  isLowMemory: boolean,
+  contextTokens: number | null,
+  memory: {modelBytes: number | null; availBytes: number | null},
+): {nCtx: number; plan: LoadPlan} {
+  if (contextTokens != null) {
+    return {nCtx: contextTokens, plan: planLoad({...memory, nCtx: contextTokens})};
+  }
+  const top = isLowMemory ? AUTO_CTX_LOW : AUTO_CTX;
+  const ladder = [top, ...[AUTO_CTX_LOW, AUTO_CTX_MIN].filter(c => c < top)];
+  for (const nCtx of ladder) {
+    const plan = planLoad({...memory, nCtx});
+    if (plan.fits) {
+      return {nCtx, plan};
+    }
+  }
+  const nCtx = ladder[ladder.length - 1];
+  return {nCtx, plan: planLoad({...memory, nCtx})};
+}
 
 /**
  * Init params por nivel de memoria. `contextTokens` es la preferencia del
  * usuario: si la hay manda sobre el automático, y si el contexto no cabe en
  * RAM sigue existiendo el intento de reserva.
  *
- * El repack y el micro-lote los decide el plan según la memoria libre (ver
- * loadPlan). La reserva va siempre en el modo que menos ocupa.
+ * El repack, el micro-lote y la ventana automática los decide la memoria
+ * libre (ver loadPlan). La reserva va siempre en el modo que menos ocupa.
  */
 function getInitParams(
   isLowMemory: boolean,
   contextTokens: number | null,
   memory: {modelBytes: number | null; availBytes: number | null},
 ) {
-  const nCtx = contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX);
-  const plan = planLoad({...memory, nCtx});
+  const {nCtx, plan} = chooseContext(isLowMemory, contextTokens, memory);
   return {
     plan,
     primary: {
@@ -158,12 +191,26 @@ export interface LocalEngine extends ChatEngine {
   readonly gpu: boolean;
   /** n_ctx efectivo: el primario, o el de reserva si aquel no cupo en RAM. */
   readonly contextTokens: number;
+  readonly memory: LocalMemory;
+}
+
+/** Cómo quedó cargado el modelo frente a la memoria libre. */
+export interface LocalMemory {
+  /** Si la estimación entraba en lo libre. Sin datos, true. */
+  fits: boolean;
+  /** Estimación de lo que ocupa, en bytes; 0 si no se pudo estimar. */
+  needBytes: number;
+  /** Memoria libre del sistema al empezar la carga; null si no se leyó. */
+  availBytes: number | null;
+  /** Lo que devuelve con seguridad al soltarlo: la copia reordenada. */
+  releasableBytes: number;
 }
 
 function createLocalEngine(
   context: LlamaContext,
   usingJinja: boolean,
   contextTokens: number,
+  memory: LocalMemory,
 ): LocalEngine {
   /**
    * Pendiente mientras hay una completion nativa en vuelo. Es lo único que hay
@@ -215,6 +262,7 @@ function createLocalEngine(
     usingJinja,
     gpu: context.gpu,
     contextTokens,
+    memory,
 
     async complete(request, onDelta: (delta: ChatDelta) => void) {
       /**
@@ -323,22 +371,32 @@ export async function loadLocalEngine(
   },
   onProgress: (percent: number) => void,
 ): Promise<LocalEngine> {
-  const {primary, fallback} = getInitParams(
+  const modelBytes = options.modelBytes ?? null;
+  const availBytes = options.availBytes ?? null;
+  const {plan, primary, fallback} = getInitParams(
     options.lowMemory,
     options.contextTokens,
-    {
-      modelBytes: options.modelBytes ?? null,
-      availBytes: options.availBytes ?? null,
-    },
+    {modelBytes, availBytes},
   );
+  /** Memoria de la carga que quedó, sea la primaria o la de reserva. */
+  const memoryOf = (nCtx: number, repack: boolean): LocalMemory => {
+    const needBytes = modelBytes ? estimateNeedBytes(modelBytes, nCtx, repack) : 0;
+    return {
+      fits: !modelBytes || availBytes == null || needBytes <= availBytes,
+      needBytes,
+      availBytes,
+      releasableBytes: estimateReleasableBytes(modelBytes, repack),
+    };
+  };
   let context: LlamaContext;
   let effectiveCtx = primary.n_ctx;
+  let memory = memoryOf(primary.n_ctx, plan.repack);
   if (options.safe) {
     context = await initLlama({model: path, ...fallback}, progress =>
       onProgress(Math.round(progress)),
     );
     effectiveCtx = fallback.n_ctx;
-    return finishLoad(context, effectiveCtx);
+    return finishLoad(context, effectiveCtx, memoryOf(fallback.n_ctx, false));
   }
   try {
     context = await initLlama({model: path, ...primary}, progress =>
@@ -360,6 +418,7 @@ export async function loadLocalEngine(
         onProgress(Math.round(progress)),
       );
       effectiveCtx = fallback.n_ctx;
+      memory = memoryOf(fallback.n_ctx, false);
     } catch (retryError: any) {
       throw new Error(
         'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
@@ -369,12 +428,13 @@ export async function loadLocalEngine(
     }
   }
 
-  return finishLoad(context, effectiveCtx);
+  return finishLoad(context, effectiveCtx, memory);
 }
 
 async function finishLoad(
   context: LlamaContext,
   effectiveCtx: number,
+  memory: LocalMemory,
 ): Promise<LocalEngine> {
   // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
   // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
@@ -390,5 +450,5 @@ async function finishLoad(
     jinjaOk = false;
   }
 
-  return createLocalEngine(context, jinjaOk, effectiveCtx);
+  return createLocalEngine(context, jinjaOk, effectiveCtx, memory);
 }

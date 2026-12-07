@@ -39,7 +39,9 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     loadProgress: 100,
     gpuEnabled: false,
     reducedLoad: false,
+    memoryWarning: null,
     lowMemory: false,
+    checkModelFit: jest.fn(async () => null),
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
     stopGeneration: jest.fn(async () => {}),
@@ -184,7 +186,9 @@ describe('Ajustes', () => {
     // La misma que va a cargar el hook, no una que decida la pantalla.
     expect(text).toContain(`${AUTO_CTX / 1024}k`);
     expect(text).toContain(String(AUTO_CTX));
-    expect(text).toContain('automático según la RAM');
+    // Es un techo: la carga lo baja si la memoria libre no alcanza.
+    expect(text).toContain('hasta');
+    expect(text).toContain('automático: baja si falta memoria libre');
     expect(text).toContain('se aplica al cargar');
 
     await ReactTestRenderer.act(() => tree.unmount());

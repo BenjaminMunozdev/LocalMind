@@ -69,6 +69,7 @@ import {
   type Settings,
   type ChatIndex,
   type ProviderTag,
+  type SessionOrigin,
   type StoredBlock,
   type StoredMessage,
 } from '../lib/storage';
@@ -828,13 +829,18 @@ export function useLlamaModel(): UseLlamaModel {
   /* ── Persistencia del chat ── */
 
   /** Con qué se habló, para el historial: proveedor y si salió del equipo. */
-  const originOf = useCallback(
-    () => ({
+  const originOf = useCallback(() => {
+    const engine = engineRef.current;
+    const local =
+      engine?.kind === 'local' ? (engine as LocalEngine | LiteRtEngine) : null;
+    return {
       provider: providerTagOf(activeModelRef.current),
+      engine: local
+        ? {runtime: local.runtime, backend: local.gpu ? 'gpu' : 'cpu'}
+        : null,
       leftDevice: leftDeviceRef.current,
-    }),
-    [],
-  );
+    } satisfies SessionOrigin;
+  }, []);
 
   const persistChat = useCallback(
     (blocks: StoredBlock[]) => {

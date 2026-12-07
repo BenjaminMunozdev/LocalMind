@@ -26,7 +26,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {hasGpuFailed, resetAll} from '../src/lib/storage';
+import {hasGpuFailed, loadIndex, resetAll} from '../src/lib/storage';
 import {loadedText, reducedLoadText} from '../src/lib/loadNotice';
 import {LITERT_AUTO_CTX_LOW} from '../src/lib/engines/litert';
 
@@ -134,6 +134,20 @@ describe('carga', () => {
     expect(llm.lastStats).toMatchObject({tokensPerSecond: 20, origin: 'local'});
     // El mock de device-info es un equipo de menos de 8 GB.
     expect(llm.contextUsage).toEqual({used: 42, total: LITERT_AUTO_CTX_LOW});
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el historial guarda motor y acelerador con la conversación', async () => {
+    const tree = await mount();
+    await pickModel();
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('hola', () => {});
+      llm.persistChat([{id: 'u1', kind: 'user', text: 'hola'}]);
+    });
+    expect(loadIndex().sessions[0]).toMatchObject({
+      model: 'gemma-4-E2B-it.litertlm',
+      engine: {runtime: 'litert', backend: 'gpu'},
+    });
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

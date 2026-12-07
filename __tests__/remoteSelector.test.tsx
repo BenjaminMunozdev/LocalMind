@@ -405,7 +405,7 @@ describe('ajustes con un remoto activo', () => {
     const tree = await mountSettings(
       makeLlm({activeModel: {kind: 'remote', providerId: provider.id, model: 'm'}}),
     );
-    expect(textOf(tree)).toContain('MOTOR LOCAL · .GGUF');
+    expect(textOf(tree)).toContain('MOTOR LOCAL · .GGUF · .LITERTLM');
     expect(has(tree, 'local-only-note')).toBe(true);
   });
 

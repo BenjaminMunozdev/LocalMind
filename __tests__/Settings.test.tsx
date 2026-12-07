@@ -13,6 +13,7 @@ import {
   DEFAULT_SETTINGS,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
+import {LITERT_AUTO_CTX} from '../src/lib/engines/litert';
 import {CONTEXT_STEPS, MAX_PROMPT_CHARS} from '../src/lib/storage';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
@@ -193,6 +194,24 @@ describe('Ajustes', () => {
     expect(text).toContain('automático: baja si falta memoria libre');
     expect(text).toContain('se aplica al cargar');
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con un .litertlm explica cómo usa LiteRT la ventana y la temperatura', async () => {
+    const tree = await mount(makeLlm({lowMemory: false, localRuntime: 'litert'}));
+    const text = textOf(tree);
+    // El automático de LiteRT, no el de llama.rn, y sin la escalera por memoria.
+    expect(text).toContain(String(LITERT_AUTO_CTX));
+    expect(text).not.toContain('baja si falta memoria libre');
+    expect(text).toContain('LiteRT la reserva entera al cargar');
+    expect(text).toContain('cambiarla la rehace');
+    expect(text).toContain('si no sabe razonar, no cambia nada');
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con un .gguf no habla de LiteRT', async () => {
+    const tree = await mount(makeLlm({localRuntime: 'llama'}));
+    expect(textOf(tree)).not.toContain('LiteRT');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

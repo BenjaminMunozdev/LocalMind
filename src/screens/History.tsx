@@ -13,6 +13,7 @@ import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {
   MAX_TOTAL_BYTES,
   type ChatIndex,
+  type EngineTag,
   type SessionMeta,
 } from '../lib/storage';
 import {relativeTime} from '../lib/time';
@@ -30,6 +31,11 @@ function size(bytes: number): string {
   }
   // Una conversación de dos líneas no son 0 KB: se redondea hacia arriba.
   return `${Math.max(1, Math.round(bytes / KB))} KB`;
+}
+
+/** Motor y acelerador de un modelo local: "LiteRT · gpu", "llama.cpp · cpu". */
+function engineLabel(engine: EngineTag): string {
+  return `${engine.runtime === 'litert' ? 'LiteRT' : 'llama.cpp'} · ${engine.backend}`;
 }
 
 /* ─── Fila ─── */
@@ -52,6 +58,8 @@ function SessionRow({
     `${session.blocks} ${session.blocks === 1 ? 'mensaje' : 'mensajes'}`,
     session.model && session.provider
       ? `${session.model} · ${session.provider.name}`
+      : session.model && session.engine
+      ? `${session.model} · ${engineLabel(session.engine)}`
       : session.model,
     session.leftDevice ? 'salió del dispositivo' : null,
     relativeTime(session.updatedAt),

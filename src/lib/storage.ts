@@ -114,6 +114,15 @@ export interface ProviderTag {
   name: string;
 }
 
+/**
+ * Con qué motor y en qué acelerador corrió un modelo local. Se guarda con la
+ * conversación: el mismo modelo en otro motor o en CPU no responde igual.
+ */
+export interface EngineTag {
+  runtime: 'llama' | 'litert';
+  backend: 'gpu' | 'cpu';
+}
+
 /** Lo que el índice sabe de una conversación sin abrirla. */
 export interface SessionMeta {
   id: string;
@@ -129,6 +138,8 @@ export interface SessionMeta {
   model: string | null;
   /** Presente solo si ese modelo era remoto. */
   provider?: ProviderTag;
+  /** Presente solo si ese modelo era local. */
+  engine?: EngineTag;
   /**
    * Algún turno de esta conversación salió del dispositivo. No vuelve a
    * false: basta un turno remoto para que el historial entero se haya enviado.
@@ -139,6 +150,7 @@ export interface SessionMeta {
 /** Cómo se describe el modelo de una conversación al guardarla. */
 export interface SessionOrigin {
   provider?: ProviderTag | null;
+  engine?: EngineTag | null;
   leftDevice?: boolean;
 }
 
@@ -509,6 +521,17 @@ function isProviderTag(value: unknown): value is ProviderTag {
   return typeof t.id === 'string' && typeof t.name === 'string';
 }
 
+function isEngineTag(value: unknown): value is EngineTag {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const t = value as Record<string, unknown>;
+  return (
+    (t.runtime === 'llama' || t.runtime === 'litert') &&
+    (t.backend === 'gpu' || t.backend === 'cpu')
+  );
+}
+
 function isSessionMeta(value: unknown): value is SessionMeta {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -530,11 +553,14 @@ function isSessionMeta(value: unknown): value is SessionMeta {
  * no se sabe no se puede afirmar.
  */
 function cleanMeta(meta: SessionMeta): SessionMeta {
-  const {provider, leftDevice, ...rest} = meta;
+  const {provider, engine, leftDevice, ...rest} = meta;
   return {
     ...rest,
     ...(isProviderTag(provider)
       ? {provider: {id: provider.id, name: provider.name}}
+      : {}),
+    ...(isEngineTag(engine)
+      ? {engine: {runtime: engine.runtime, backend: engine.backend}}
       : {}),
     ...(leftDevice === true ? {leftDevice: true} : {}),
   };
@@ -719,6 +745,7 @@ export function saveChatState(
       model,
       // El proveedor describe al modelo de ahora: va y viene con él.
       ...(origin.provider ? {provider: {...origin.provider}} : {}),
+      ...(origin.engine ? {engine: {...origin.engine}} : {}),
       // Salir del dispositivo no se deshace.
       ...(previous?.leftDevice || origin.leftDevice ? {leftDevice: true} : {}),
     };

@@ -1,0 +1,91 @@
+/**
+ * Plan de carga de un .gguf según la memoria que el sistema puede dar.
+ *
+ * En CPU, llama.cpp reordena los pesos al cargar (el "repack" de
+ * CPU_REPACK) para usar los kernels rápidos de ARM. Ese reordenamiento es una
+ * copia aparte en memoria anónima, del tamaño de casi todo el modelo, además
+ * del archivo mapeado. Y el buffer de cómputo crece con n_ubatch: con 512 son
+ * unos 500 MB, casi todo los logits de un vocabulario de 250k tokens.
+ *
+ * Medido en un POCO F6 (8 GB) con Qwen3.5-4B Q4_K_M: 2,6 GB mapeados + 2,6 GB
+ * de repack + 0,5 GB de cómputo no caben en lo que deja el sistema, y el
+ * proceso vive entrando y saliendo del swap a 0,1-1 tok/s; el lmkd mata la app
+ * cerca del final de la carga. Sin repack y con n_ubatch 128 el mismo modelo
+ * da 8 tok/s sin swap. El precio es el prompt: los kernels sin reordenar lo
+ * procesan a la mitad de velocidad.
+ *
+ * Por eso se elige con la memoria libre a la vista: con holgura, repack y
+ * lote grande; si no, sin repack y lote chico. Sin datos, lo prudente.
+ */
+
+const MiB = 1024 * 1024;
+
+/** n_ubatch con repack: el valor por defecto de llama.cpp. */
+export const UBATCH_FULL = 512;
+/** n_ubatch sin repack: el buffer de cómputo baja a una cuarta parte. */
+export const UBATCH_LEAN = 128;
+
+/**
+ * Cómputo por token del micro-lote. Medido: 504 MiB con 512 y 126 MiB con 128
+ * (Qwen3.5, 248k de vocabulario); 527 y 134 con Gemma 4 (262k). Con
+ * vocabularios más chicos sobra, que es el lado bueno para equivocarse.
+ */
+const COMPUTE_PER_UBATCH_TOKEN = MiB;
+
+/**
+ * Caché KV por token de contexto. Medido: 32 KiB en Qwen3.5-4B y 26 KiB en
+ * Gemma 4 E4B; un 8B denso con f16 llega a 128 KiB. 64 KiB cubre los
+ * modelos de 4B con margen.
+ */
+const KV_PER_TOKEN = 64 * 1024;
+
+/** El resto del proceso: React Native, la interfaz, la plantilla jinja. */
+const OVERHEAD = 256 * MiB;
+
+export interface LoadPlan {
+  /** Si se deja a llama.cpp reordenar los pesos (no_extra_bufts = !repack). */
+  repack: boolean;
+  nUbatch: number;
+  /** Lo que se estima que va a ocupar, en bytes; 0 si no se pudo estimar. */
+  needBytes: number;
+  /** Si la estimación entra en la memoria libre. Sin datos, true. */
+  fits: boolean;
+}
+
+/** Memoria estimada de un modelo cargado con o sin repack. */
+export function estimateNeedBytes(
+  modelBytes: number,
+  nCtx: number,
+  repack: boolean,
+): number {
+  const ubatch = repack ? UBATCH_FULL : UBATCH_LEAN;
+  return (
+    modelBytes * (repack ? 2 : 1) +
+    ubatch * COMPUTE_PER_UBATCH_TOKEN +
+    nCtx * KV_PER_TOKEN +
+    OVERHEAD
+  );
+}
+
+export function planLoad(input: {
+  modelBytes: number | null;
+  availBytes: number | null;
+  nCtx: number;
+}): LoadPlan {
+  const {modelBytes, availBytes, nCtx} = input;
+  if (!modelBytes || modelBytes <= 0 || availBytes == null) {
+    // Sin saber cuánto pesa o cuánto hay, el modo que no duplica los pesos.
+    return {repack: false, nUbatch: UBATCH_LEAN, needBytes: 0, fits: true};
+  }
+  const full = estimateNeedBytes(modelBytes, nCtx, true);
+  if (full <= availBytes) {
+    return {repack: true, nUbatch: UBATCH_FULL, needBytes: full, fits: true};
+  }
+  const lean = estimateNeedBytes(modelBytes, nCtx, false);
+  return {
+    repack: false,
+    nUbatch: UBATCH_LEAN,
+    needBytes: lean,
+    fits: lean <= availBytes,
+  };
+}

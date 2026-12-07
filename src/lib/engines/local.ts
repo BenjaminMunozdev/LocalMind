@@ -23,6 +23,7 @@ import type {
   StopReason,
   ToolCall,
 } from '../chat/types';
+import {planLoad, UBATCH_LEAN} from './loadPlan';
 
 /* ─── Carga ─── */
 
@@ -37,12 +38,24 @@ export const AUTO_CTX_LOW = 4096;
  * Init params por nivel de memoria. `contextTokens` es la preferencia del
  * usuario: si la hay manda sobre el automático, y si el contexto no cabe en
  * RAM sigue existiendo el intento de reserva.
+ *
+ * El repack y el micro-lote los decide el plan según la memoria libre (ver
+ * loadPlan). La reserva va siempre en el modo que menos ocupa.
  */
-function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
+function getInitParams(
+  isLowMemory: boolean,
+  contextTokens: number | null,
+  memory: {modelBytes: number | null; availBytes: number | null},
+) {
+  const nCtx = contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX);
+  const plan = planLoad({...memory, nCtx});
   return {
+    plan,
     primary: {
-      n_ctx: contextTokens ?? (isLowMemory ? AUTO_CTX_LOW : AUTO_CTX),
+      n_ctx: nCtx,
       n_batch: isLowMemory ? 512 : 1024,
+      n_ubatch: plan.nUbatch,
+      no_extra_bufts: !plan.repack,
       n_gpu_layers: 99,
       use_mlock: false,
       use_mmap: true,
@@ -50,6 +63,8 @@ function getInitParams(isLowMemory: boolean, contextTokens: number | null) {
     fallback: {
       n_ctx: isLowMemory ? 1024 : 2048,
       n_batch: 256,
+      n_ubatch: UBATCH_LEAN,
+      no_extra_bufts: true,
       n_gpu_layers: 0,
       use_mlock: false,
       use_mmap: true,
@@ -292,15 +307,29 @@ function createLocalEngine(
  * Con `safe` se va directo a la reserva: es para un archivo cuya carga
  * anterior cerró la app sin dejar error, donde el primario no tiene segunda
  * oportunidad.
+ *
+ * `modelBytes` y `availBytes` (tamaño del archivo y memoria libre del
+ * sistema) deciden si se reordenan los pesos; sin ellos se carga en el modo
+ * que menos ocupa.
  */
 export async function loadLocalEngine(
   path: string,
-  options: {lowMemory: boolean; contextTokens: number | null; safe?: boolean},
+  options: {
+    lowMemory: boolean;
+    contextTokens: number | null;
+    safe?: boolean;
+    modelBytes?: number | null;
+    availBytes?: number | null;
+  },
   onProgress: (percent: number) => void,
 ): Promise<LocalEngine> {
   const {primary, fallback} = getInitParams(
     options.lowMemory,
     options.contextTokens,
+    {
+      modelBytes: options.modelBytes ?? null,
+      availBytes: options.availBytes ?? null,
+    },
   );
   let context: LlamaContext;
   let effectiveCtx = primary.n_ctx;

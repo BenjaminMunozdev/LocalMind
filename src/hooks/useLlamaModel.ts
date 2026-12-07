@@ -16,6 +16,7 @@ import type {
   StopReason,
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
+import {readAvailableMemory} from '../lib/deviceMemory';
 import {loadLocalEngine} from '../lib/engines/local';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
@@ -439,6 +440,16 @@ function getMaxInteractions(isLowMemory: boolean): number {
 
 const {fs} = ReactNativeBlobUtil;
 
+/** Tamaño del .gguf en bytes, o null si no se pudo leer. */
+async function fileSizeOf(path: string): Promise<number | null> {
+  try {
+    const size = Number((await fs.stat(path)).size);
+    return size > 0 ? size : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Los .gguf viven en almacenamiento propio, no en caché: el sistema puede
  * vaciar CacheDir en cualquier momento y la ruta persistida quedaría muerta.
@@ -847,6 +858,12 @@ export function useLlamaModel(): UseLlamaModel {
       // Si la carga anterior de este archivo cerró la app, esta va directo
       // al modo reducido: el primario no avisa antes de tumbar el proceso.
       const safe = beginModelLoad(path) > 0;
+      // Lo libre se lee ahora, con el modelo anterior ya soltado: es lo que
+      // decide si cabe la copia reordenada de los pesos.
+      const [availBytes, modelBytes] = await Promise.all([
+        readAvailableMemory(),
+        fileSizeOf(path),
+      ]);
       let engine;
       try {
         engine = await loadLocalEngine(
@@ -855,6 +872,8 @@ export function useLlamaModel(): UseLlamaModel {
             lowMemory: lowMemoryRef.current,
             contextTokens: settingsRef.current.contextTokens,
             safe,
+            modelBytes,
+            availBytes,
           },
           setLoadProgress,
         );

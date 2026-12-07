@@ -79,6 +79,8 @@ import {
 } from '../src/hooks/useLlamaModel';
 import {pick} from '@react-native-documents/picker';
 import DeviceInfo from 'react-native-device-info';
+import {NativeModules} from 'react-native';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import {resetAll, saveSettings} from '../src/lib/storage';
 
 /* ─── Harness ─── */
@@ -401,6 +403,29 @@ describe('ventana de contexto', () => {
     expect(initParams()[1].n_ctx).toBe(8192);
     expect(llm.contextUsage?.total).toBe(8192);
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el repack lo decide la memoria libre del momento, no la RAM total', async () => {
+    const GiB = 1024 ** 3;
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const stat = ReactNativeBlobUtil.fs.stat as jest.Mock;
+    stat.mockResolvedValue({size: 2.6 * GiB});
+    memory.mockResolvedValueOnce({availBytes: 3.8 * GiB});
+
+    const tree = await mountAndLoadModel();
+    expect(initParams()[0].no_extra_bufts).toBe(true);
+    expect(initParams()[0].n_ubatch).toBe(128);
+
+    // Más tarde, con memoria de sobra, el mismo archivo sí se reordena.
+    memory.mockResolvedValueOnce({availBytes: 12 * GiB});
+    await ReactTestRenderer.act(async () => {
+      await llm.pickAndLoadModel();
+    });
+    expect(initParams()[1].no_extra_bufts).toBe(false);
+    expect(initParams()[1].n_ubatch).toBe(512);
+
+    stat.mockResolvedValue({size: 0});
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

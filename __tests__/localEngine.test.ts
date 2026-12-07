@@ -63,6 +63,8 @@ import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
 import {AUTO_CTX, loadLocalEngine} from '../src/lib/engines/local';
 
+const GiB = 1024 ** 3;
+
 const load = (onProgress: (n: number) => void = () => {}) =>
   loadLocalEngine('/m.gguf', {lowMemory: false, contextTokens: null}, onProgress);
 
@@ -100,6 +102,64 @@ describe('carga', () => {
     const engine = await load();
     expect(initLlama).toHaveBeenCalledTimes(2);
     expect(engine.contextTokens).toBe(2048);
+  });
+
+  it('con holgura deja reordenar los pesos y usa el micro-lote grande', async () => {
+    await loadLocalEngine(
+      '/m.gguf',
+      {
+        lowMemory: false,
+        contextTokens: null,
+        modelBytes: 2.6 * GiB,
+        availBytes: 8 * GiB,
+      },
+      () => {},
+    );
+    const params = (initLlama as jest.Mock).mock.calls[0][0];
+    expect(params.no_extra_bufts).toBe(false);
+    expect(params.n_ubatch).toBe(512);
+  });
+
+  it('si la copia reordenada no cabe, carga sin repack y con lote chico', async () => {
+    // El caso medido: Q4_K_M de 2,6 GB con 3,8 GB libres en un equipo de 8 GB.
+    await loadLocalEngine(
+      '/m.gguf',
+      {
+        lowMemory: true,
+        contextTokens: null,
+        modelBytes: 2.6 * GiB,
+        availBytes: 3.8 * GiB,
+      },
+      () => {},
+    );
+    const params = (initLlama as jest.Mock).mock.calls[0][0];
+    expect(params.no_extra_bufts).toBe(true);
+    expect(params.n_ubatch).toBe(128);
+    expect(params.n_ubatch).toBeLessThanOrEqual(params.n_batch);
+  });
+
+  it('sin saber la memoria libre, el modo que no duplica los pesos', async () => {
+    await load();
+    const params = (initLlama as jest.Mock).mock.calls[0][0];
+    expect(params.no_extra_bufts).toBe(true);
+    expect(params.n_ubatch).toBe(128);
+  });
+
+  it('la reserva nunca reordena los pesos', async () => {
+    mockOomOnPrimary = true;
+    await loadLocalEngine(
+      '/m.gguf',
+      {
+        lowMemory: false,
+        contextTokens: null,
+        modelBytes: 1 * GiB,
+        availBytes: 16 * GiB,
+      },
+      () => {},
+    );
+    const fallback = (initLlama as jest.Mock).mock.calls[1][0];
+    expect(fallback.no_extra_bufts).toBe(true);
+    expect(fallback.n_ubatch).toBe(128);
   });
 
   it('una plantilla que no valida deja el motor en la ruta heredada', async () => {

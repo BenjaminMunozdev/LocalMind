@@ -54,6 +54,17 @@ NativeModules.LocalMindKeepAlive = {
   releaseCpu: jest.fn(),
 };
 
+// Memoria libre del sistema. Por defecto, la de un equipo holgado: los tests
+// que quieren otra cosa la cambian con mockResolvedValue.
+NativeModules.LocalMindMemory = {
+  read: jest.fn(async () => ({
+    availBytes: 16 * 1024 ** 3,
+    totalBytes: 24 * 1024 ** 3,
+    thresholdBytes: 512 * 1024 ** 2,
+    lowMemory: false,
+  })),
+};
+
 // Almacén de secretos: el Keystore no existe fuera del binario. Este guarda en
 // memoria, sin cifrar, y deja simular lo que en el dispositivo pasa solo: una
 // entrada que ya no se puede abrir, o un Keystore que falla al escribir.

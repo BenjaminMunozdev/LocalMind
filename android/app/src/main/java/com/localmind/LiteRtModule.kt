@@ -3,6 +3,7 @@
 package com.localmind
 
 import android.os.SystemClock
+import android.util.Log
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -18,6 +19,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
@@ -88,6 +90,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
         worker.execute {
             try {
                 closeAll()
+                val loadStart = SystemClock.elapsedRealtime()
                 val maxNumTokens =
                     if (options.hasKey("maxNumTokens")) options.getInt("maxNumTokens") else null
                 val preferGpu = options.hasKey("preferGpu") && options.getBoolean("preferGpu")
@@ -113,6 +116,12 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                     loaded = open(path, Backend.CPU(), maxNumTokens, cacheDir)
                 }
                 engine = loaded
+                Log.i(
+                    TAG,
+                    "load backend=$backend maxNumTokens=$maxNumTokens " +
+                        "ms=${SystemClock.elapsedRealtime() - loadStart}" +
+                        (gpuError?.let { " gpuError=$it" } ?: ""),
+                )
 
                 val result = Arguments.createMap()
                 result.putString("backend", backend)
@@ -126,6 +135,10 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
     }
 
     private fun open(path: String, backend: Backend, maxNumTokens: Int?, cacheDir: String): Engine {
+        // Sin esto getBenchmarkInfo falla ("Benchmark is not enabled") y las
+        // métricas serían las nuestras, que cuentan entregas del callback y no
+        // tokens. La bandera se lee al crear el motor.
+        ExperimentalFlags.enableBenchmark = true
         val created = Engine(
             EngineConfig(
                 modelPath = path,
@@ -272,7 +285,9 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
         )
         synchronized(nativeLock) {
             if (conv === conversation) {
-                runCatching { conv.getBenchmarkInfo() }.getOrNull()?.let { info ->
+                runCatching { conv.getBenchmarkInfo() }
+                    .onFailure { Log.i(TAG, "sin métricas del motor: ${it.message}") }
+                    .getOrNull()?.let { info ->
                     if (info.lastDecodeTokenCount > 0) {
                         result.putInt("decodeTokens", info.lastDecodeTokenCount)
                         result.putDouble("decodeTokensPerSecond", info.lastDecodeTokensPerSecond)
@@ -282,11 +297,14 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                         result.putDouble("prefillTokensPerSecond", info.lastPrefillTokensPerSecond)
                     }
                 }
-                runCatching { conv.getTokenCount() }.getOrNull()
+                runCatching { conv.getTokenCount() }
+                    .onFailure { Log.i(TAG, "sin cuenta de tokens: ${it.message}") }
+                    .getOrNull()
                     ?.takeIf { it >= 0 }
                     ?.let { result.putInt("contextTokens", it) }
             }
         }
+        Log.i(TAG, "turn " + result.toHashMap().entries.joinToString(" ") { "${it.key}=${it.value}" })
         settle(t) { it.resolve(result) }
     }
 
@@ -352,6 +370,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
 
     companion object {
         const val NAME: String = "LocalMindLiteRt"
+        private const val TAG: String = "LocalMindLiteRt"
         const val EVENT_DELTA: String = "LocalMindLiteRtDelta"
         private const val THOUGHT_CHANNEL = "thought"
         private const val CANCEL_WAIT_MS = 5000L

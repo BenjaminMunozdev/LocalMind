@@ -276,6 +276,26 @@ function createLiteRtEngine(
 }
 
 /**
+ * Un .litertlm compilado solo para GPU (los "-gpu") no trae la variante de
+ * CPU, y LiteRT-LM lo dice así: "tf_lite_prefill_decode not found in the
+ * model". Eso se traduce a algo que se pueda entender y resolver.
+ */
+function explainLoadError(err: unknown, triedGpu: boolean): Error {
+  const message = String((err as any)?.message ?? err ?? '');
+  if (!/not found in the model/i.test(message)) {
+    return err instanceof Error ? err : new Error(message);
+  }
+  return new Error(
+    triedGpu
+      ? 'este .litertlm solo corre en GPU, y la GPU falló. ' +
+          'para usarlo en CPU hace falta la versión genérica del modelo (sin "-gpu")'
+      : 'este .litertlm solo corre en GPU, y esta carga iba en CPU porque la ' +
+          'anterior cerró la app. vuelve a cargarlo desde modelos para ' +
+          'intentarlo en GPU, o usa la versión genérica (sin "-gpu")',
+  );
+}
+
+/**
  * Carga un .litertlm. GPU primero salvo `safe` (la carga anterior de este
  * archivo cerró la app) o `gpuFailed` (ya falló antes en este equipo); si la
  * GPU falla ahora, el nativo carga en CPU y lo dice.
@@ -297,10 +317,13 @@ export async function loadLiteRtEngine(
   const modelBytes = options.modelBytes ?? null;
   const availBytes = options.availBytes ?? null;
   const plan = planLiteRtLoad({modelBytes, availBytes, nCtx});
-  const loaded = await native.load(path, {
-    maxNumTokens: nCtx,
-    preferGpu: !options.safe && !options.gpuFailed,
-  });
+  const preferGpu = !options.safe && !options.gpuFailed;
+  let loaded: LiteRtLoadResult;
+  try {
+    loaded = await native.load(path, {maxNumTokens: nCtx, preferGpu});
+  } catch (err) {
+    throw explainLoadError(err, preferGpu);
+  }
   return createLiteRtEngine(native, loaded, loaded.maxNumTokens ?? nCtx, {
     fits: plan.fits,
     needBytes: plan.needBytes,

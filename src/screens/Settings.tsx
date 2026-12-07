@@ -17,6 +17,7 @@ import {
   DEFAULT_SETTINGS,
   type UseLlamaModel,
 } from '../hooks/useLlamaModel';
+import {LITERT_AUTO_CTX, LITERT_AUTO_CTX_LOW} from '../lib/engines/litert';
 import {
   hostOf,
   keyNeedsAttention,
@@ -161,7 +162,15 @@ export default function Settings({
   // según la RAM, que la carga baja si la memoria libre no alcanza.
   // El automático lo decide el hook, no esta pantalla: si se duplica el
   // criterio, la nota acaba anunciando una ventana distinta de la que se carga.
-  const autoTokens = llm.lowMemory ? AUTO_CTX_LOW : AUTO_CTX;
+  // Con un .litertlm cargado, el automático es el de LiteRT-LM.
+  const litert = llm.localRuntime === 'litert';
+  const autoTokens = litert
+    ? llm.lowMemory
+      ? LITERT_AUTO_CTX_LOW
+      : LITERT_AUTO_CTX
+    : llm.lowMemory
+    ? AUTO_CTX_LOW
+    : AUTO_CTX;
   const isAuto = settings.contextTokens === null;
   const contextTokens = settings.contextTokens ?? autoTokens;
   const stepIndex = Math.max(0, STEPS.indexOf(contextTokens));
@@ -239,17 +248,24 @@ export default function Settings({
             <Text style={s.meta}>0.0 determinista</Text>
             <Text style={s.meta}>2.0 caótico</Text>
           </View>
+          {litert && (
+            <Text testID="litert-temp-note" style={s.ctxNote}>
+              con LiteRT va en la conversación del motor: cambiarla la rehace, y
+              el siguiente mensaje vuelve a procesar el historial
+            </Text>
+          )}
         </View>
 
         {/*
-          Estos tres son parámetros de llama.rn: con un modelo remoto no hay
-          nada a lo que aplicarlos. Se pueden tocar igual, y se usan al volver
-          a cargar un .gguf.
+          Estos tres son de los motores locales (llama.rn y LiteRT-LM): con un
+          modelo remoto no hay nada a lo que aplicarlos. Se pueden tocar
+          igual, y se usan al volver a cargar un modelo local.
         */}
-        <SectionLabel>MOTOR LOCAL · .GGUF</SectionLabel>
+        <SectionLabel>MOTOR LOCAL · .GGUF · .LITERTLM</SectionLabel>
         {llm.activeModel?.kind === 'remote' && (
           <Text testID="local-only-note" style={s.localNote}>
-            no aplican al modelo activo, que es remoto. se usan al cargar un .gguf
+            no aplican al modelo activo, que es remoto. se usan al cargar un
+            modelo local
           </Text>
         )}
 
@@ -275,12 +291,21 @@ export default function Settings({
               </Pressable>
             </View>
           </View>
-          <Text style={s.ctxNote}>
-            {isAuto ? 'hasta ' : ''}
-            {contextTokens} tokens
-            {isAuto ? ' · automático: baja si falta memoria libre' : ''} · se
-            aplica al cargar el modelo
-          </Text>
+          {litert ? (
+            <Text testID="litert-ctx-note" style={s.ctxNote}>
+              {contextTokens} tokens{isAuto ? ' · automático' : ''} · LiteRT la
+              reserva entera al cargar: no se ajusta a la memoria libre, y si
+              se llena la respuesta se corta y lo dice · se aplica al cargar el
+              modelo
+            </Text>
+          ) : (
+            <Text style={s.ctxNote}>
+              {isAuto ? 'hasta ' : ''}
+              {contextTokens} tokens
+              {isAuto ? ' · automático: baja si falta memoria libre' : ''} · se
+              aplica al cargar el modelo
+            </Text>
+          )}
         </View>
 
         {/* ── Razonamiento ── */}
@@ -298,7 +323,9 @@ export default function Settings({
             </Text>
           </Pressable>
           <Text style={s.ctxNote}>
-            {llm.usingJinja
+            {litert
+              ? 'se le pide al modelo; si no sabe razonar, no cambia nada. lo que razone sale aparte, plegado, y no vuelve al contexto'
+              : llm.usingJinja
               ? 'se pide en la plantilla del modelo. lo que el modelo razone igualmente sale aparte, plegado, y no vuelve al contexto'
               : 'este modelo no trae plantilla propia: no se puede pedir que deje de razonar, solo separarlo cuando aparezca'}
           </Text>

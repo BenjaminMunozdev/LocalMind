@@ -168,6 +168,26 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('una conversación local dice con qué motor y acelerador corrió', async () => {
+    const tree = await mount(
+      makeLlm({
+        ...INDEX,
+        sessions: [
+          {
+            ...INDEX.sessions[0],
+            model: 'gemma-4-E2B-it.litertlm',
+            engine: {runtime: 'litert', backend: 'gpu'},
+          },
+          {...INDEX.sessions[1], engine: {runtime: 'llama', backend: 'cpu'}},
+        ],
+      }),
+    );
+    const text = textOf(tree);
+    expect(text).toContain('8 mensajes · gemma-4-E2B-it.litertlm · LiteRT · gpu');
+    expect(text).toContain('4 mensajes · phi.gguf · llama.cpp · cpu');
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('una conversación solo local no se marca', async () => {
     const tree = await mount(makeLlm());
     expect(textOf(tree)).not.toContain('salió del dispositivo');

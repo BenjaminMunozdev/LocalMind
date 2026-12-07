@@ -61,7 +61,9 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     loadProgress: 100,
     gpuEnabled: false,
     reducedLoad: false,
+    memoryWarning: null,
     lowMemory: false,
+    checkModelFit: jest.fn(async () => null),
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
     stopGeneration: jest.fn(async () => {}),
@@ -179,6 +181,44 @@ describe('Modelos', () => {
     );
     expect(onClose).toHaveBeenCalled();
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('si probablemente no cabe, pregunta antes de cargar', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const onClose = jest.fn();
+    const llm = makeLlm({
+      checkModelFit: jest.fn(async () => ({
+        needBytes: 4.4 * GiB,
+        availBytes: 3.3 * GiB,
+      })),
+    });
+    const tree = await mount(llm, onClose);
+
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+
+    expect(llm.checkModelFit).toHaveBeenCalledWith(CATALOG[1].sizeBytes);
+    expect(llm.loadModelByPath).not.toHaveBeenCalled();
+    const [title, message, buttons] = spy.mock.calls[0] as any[];
+    expect(title).toBe(CATALOG[1].name);
+    expect(message).toContain('~4.4 GB');
+    expect(message).toContain('~3.3 GB libres');
+
+    // "cargar igual" carga; la decisión es del usuario.
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'cargar igual').onPress();
+    });
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(
+      CATALOG[1].path,
+      CATALOG[1].name,
+    );
+    expect(onClose).toHaveBeenCalled();
+
+    spy.mockRestore();
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

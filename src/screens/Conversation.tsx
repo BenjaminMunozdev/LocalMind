@@ -24,6 +24,7 @@ import type {
   ModelStatus,
   UseLlamaModel,
 } from '../hooks/useLlamaModel';
+import {memoryWarningText} from '../lib/memoryWarning';
 import type {StoredBlock} from '../lib/storage';
 import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
@@ -481,6 +482,16 @@ export default function Conversation({
               },
             ]
           : []),
+        ...(llm.memoryWarning
+          ? [
+              {
+                id: nextId('sys'),
+                kind: 'system' as const,
+                text: memoryWarningText(llm.memoryWarning),
+                level: 'info' as const,
+              },
+            ]
+          : []),
       ]);
     }
 
@@ -491,7 +502,14 @@ export default function Conversation({
         {id: nextId('sys'), kind: 'system', text: llm.error!, level: 'error'},
       ]);
     }
-  }, [llm.status, llm.error, llm.modelName, llm.gpuEnabled, llm.reducedLoad]);
+  }, [
+    llm.status,
+    llm.error,
+    llm.modelName,
+    llm.gpuEnabled,
+    llm.reducedLoad,
+    llm.memoryWarning,
+  ]);
 
   /* ─── Aviso de modelo remoto ─── */
 

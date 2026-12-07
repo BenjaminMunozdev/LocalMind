@@ -157,8 +157,8 @@ export default function Settings({
 
   /* ── Ventana de contexto ── */
 
-  // Sin valor guardado la ventana es automática: la misma que elige el hook
-  // según la RAM. Se muestra la efectiva, no un hueco.
+  // Sin valor guardado la ventana es automática: el techo que elige el hook
+  // según la RAM, que la carga baja si la memoria libre no alcanza.
   // El automático lo decide el hook, no esta pantalla: si se duplica el
   // criterio, la nota acaba anunciando una ventana distinta de la que se carga.
   const autoTokens = llm.lowMemory ? AUTO_CTX_LOW : AUTO_CTX;
@@ -276,9 +276,10 @@ export default function Settings({
             </View>
           </View>
           <Text style={s.ctxNote}>
+            {isAuto ? 'hasta ' : ''}
             {contextTokens} tokens
-            {isAuto ? ' · automático según la RAM' : ''} · se aplica al cargar
-            el modelo
+            {isAuto ? ' · automático: baja si falta memoria libre' : ''} · se
+            aplica al cargar el modelo
           </Text>
         </View>
 

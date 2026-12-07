@@ -17,7 +17,12 @@ import type {
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
 import {readAvailableMemory} from '../lib/deviceMemory';
-import {loadLocalEngine} from '../lib/engines/local';
+import {
+  AUTO_CTX_MIN,
+  loadLocalEngine,
+  type LocalEngine,
+} from '../lib/engines/local';
+import {planLoad} from '../lib/engines/loadPlan';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
@@ -139,6 +144,12 @@ export interface ProcessMemory {
   totalBytes: number;
 }
 
+/** Cuánto necesitaría un modelo y cuánto hay libre, en bytes. */
+export interface MemoryShortfall {
+  needBytes: number;
+  availBytes: number;
+}
+
 export interface UseLlamaModel {
   status: ModelStatus;
   modelName: string | null;
@@ -150,7 +161,19 @@ export interface UseLlamaModel {
    * porque su carga anterior cerró la app.
    */
   reducedLoad: boolean;
+  /**
+   * El modelo cargado probablemente no cabe en la memoria libre: puede ir
+   * muy lento o cerrarse. null si cabe o si no se pudo medir.
+   */
+  memoryWarning: MemoryShortfall | null;
   lowMemory: boolean;
+
+  /**
+   * Si un .gguf de ese tamaño probablemente no cabe en la memoria libre de
+   * ahora (contando lo que soltaría el modelo cargado). null si cabe o si no
+   * se pudo medir. Para avisar antes de cargar.
+   */
+  checkModelFit: (sizeBytes: number) => Promise<MemoryShortfall | null>;
 
   pickAndLoadModel: () => Promise<void>;
   sendMessage: (
@@ -658,6 +681,9 @@ export function useLlamaModel(): UseLlamaModel {
   const [loadProgress, setLoadProgress] = useState(0);
   const [gpuEnabled, setGpuEnabled] = useState(false);
   const [reducedLoad, setReducedLoad] = useState(false);
+  const [memoryWarning, setMemoryWarning] = useState<MemoryShortfall | null>(
+    null,
+  );
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
@@ -902,6 +928,11 @@ export function useLlamaModel(): UseLlamaModel {
       setContextUsed(0);
       setGpuEnabled(engine.gpu);
       setReducedLoad(safe);
+      // Se carga igual: el aviso dice a qué atenerse, no decide por el usuario.
+      const {fits, needBytes, availBytes: free} = engine.memory;
+      setMemoryWarning(
+        !fits && free != null ? {needBytes, availBytes: free} : null,
+      );
       setLoadProgress(100);
       setStatus('ready');
       setModelsVersion(v => v + 1);
@@ -1076,11 +1107,32 @@ export function useLlamaModel(): UseLlamaModel {
     refreshProcessMemory();
     setModelName(null);
     setGpuEnabled(false);
+    setMemoryWarning(null);
     setLoadProgress(0);
     setError(null);
     setStatus('idle');
     autoReleasedRef.current = null;
   }, [refreshProcessMemory, settleGeneration, setActiveModel]);
+
+  // ── ¿Cabe? Para avisar antes de cargar ──
+  const checkModelFit = useCallback(
+    async (sizeBytes: number): Promise<MemoryShortfall | null> => {
+      const free = await readAvailableMemory();
+      if (free == null || !(sizeBytes > 0)) {
+        return null;
+      }
+      // El modelo cargado se suelta antes de mapear el nuevo: lo suyo cuenta.
+      const current = engineRef.current;
+      const released =
+        current?.kind === 'local' ? (current as LocalEngine).memory.releasableBytes : 0;
+      const availBytes = free + released;
+      // Con la ventana más chica que usaría el automático: si ni así cabe, avisa.
+      const nCtx = settingsRef.current.contextTokens ?? AUTO_CTX_MIN;
+      const plan = planLoad({modelBytes: sizeBytes, availBytes, nCtx});
+      return plan.fits ? null : {needBytes: plan.needBytes, availBytes};
+    },
+    [],
+  );
 
   // ── Activar un modelo remoto ──
   const selectRemoteModel = useCallback(
@@ -1617,7 +1669,9 @@ export function useLlamaModel(): UseLlamaModel {
     loadProgress,
     gpuEnabled,
     reducedLoad,
+    memoryWarning,
     lowMemory,
+    checkModelFit,
     pickAndLoadModel,
     sendMessage,
     stopGeneration,

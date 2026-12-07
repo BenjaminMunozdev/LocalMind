@@ -67,6 +67,21 @@ export function estimateNeedBytes(
   );
 }
 
+/**
+ * Lo que un modelo ya cargado devuelve con seguridad al soltarlo, para
+ * sumarlo a lo libre antes de cargar otro: solo la copia reordenada. El
+ * archivo mapeado el sistema ya lo cuenta como libre, y el cómputo y la KV se
+ * estiman por lo alto: sumarlos inflaba lo libre y el aviso no salía en un
+ * caso justo (medido: el Nemotron con el Qwen cargado). Antes de cargar es
+ * mejor quedarse corto.
+ */
+export function estimateReleasableBytes(
+  modelBytes: number | null,
+  repack: boolean,
+): number {
+  return repack ? modelBytes ?? 0 : 0;
+}
+
 export function planLoad(input: {
   modelBytes: number | null;
   availBytes: number | null;

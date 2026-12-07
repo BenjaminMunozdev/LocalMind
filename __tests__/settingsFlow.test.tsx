@@ -429,6 +429,40 @@ describe('ventana de contexto', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('carga igual lo que no cabe, pero lo avisa; con espacio, no avisa', async () => {
+    const GiB = 1024 ** 3;
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const stat = ReactNativeBlobUtil.fs.stat as jest.Mock;
+    stat.mockResolvedValue({size: 2.6 * GiB});
+    memory.mockResolvedValueOnce({availBytes: 1.5 * GiB});
+
+    const tree = await mountAndLoadModel();
+    expect(llm.memoryWarning).toEqual({
+      needBytes: expect.any(Number),
+      availBytes: 1.5 * GiB,
+    });
+    expect(llm.memoryWarning!.needBytes).toBeGreaterThan(1.5 * GiB);
+
+    // Antes de cargar otro: sin repack, el cargado no suelta nada seguro.
+    memory.mockResolvedValueOnce({availBytes: 1.5 * GiB});
+    expect((await llm.checkModelFit(2.6 * GiB))!.availBytes).toBe(1.5 * GiB);
+    memory.mockResolvedValueOnce({availBytes: 8 * GiB});
+    expect(await llm.checkModelFit(2.6 * GiB)).toBeNull();
+
+    memory.mockResolvedValueOnce({availBytes: 8 * GiB});
+    await ReactTestRenderer.act(async () => {
+      await llm.pickAndLoadModel();
+    });
+    expect(llm.memoryWarning).toBeNull();
+
+    // Cargado con repack, la copia reordenada sí vuelve al soltarlo.
+    memory.mockResolvedValueOnce({availBytes: 1.5 * GiB});
+    expect((await llm.checkModelFit(6 * GiB))!.availBytes).toBe(4.1 * GiB);
+
+    stat.mockResolvedValue({size: 0});
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('en un equipo con RAM de sobra el automático sube a 8192', async () => {
     (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(
       16 * 1024 * 1024 * 1024,

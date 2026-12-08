@@ -66,9 +66,13 @@ describe('planLiteRtLoad', () => {
     expect(planLiteRtLoad({modelBytes: 2 * GiB, availBytes: null, nCtx: 4096}).fits).toBe(true);
   });
 
-  it('los pesos una sola vez, más la ventana entera', () => {
+  it('cubre lo medido en el POCO F6, sin la copia de llama.cpp', () => {
+    const GB = 1e9;
+    // El peor pico medido: 2,0 GB con el archivo -gpu de 2,34 GB.
+    expect(estimateLiteRtNeedBytes(2.34 * GB, 2048)).toBeGreaterThan(2.0 * GiB);
+    // El genérico, 1,6 GB de pico en CPU: no debe pedir los 3 GB de antes.
+    expect(estimateLiteRtNeedBytes(2.59 * GB, 2048)).toBeLessThan(2.6 * GiB);
     const need = estimateLiteRtNeedBytes(2.5 * GiB, 4096);
-    expect(need).toBeGreaterThan(2.5 * GiB);
     expect(need).toBeLessThan(estimateNeedBytes(2.5 * GiB, 4096, true));
     expect(estimateLiteRtNeedBytes(2.5 * GiB, 8192)).toBeGreaterThan(need);
     expect(planLiteRtLoad({modelBytes: 2.5 * GiB, availBytes: need, nCtx: 4096}).fits).toBe(true);

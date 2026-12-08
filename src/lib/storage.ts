@@ -50,6 +50,8 @@ const KEYS = {
   modelLoading: 'model.loading',
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
   litertGpuFailed: 'litert.gpuFailed',
+  /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */
+  searchApi: 'search.api',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */
@@ -1034,6 +1036,41 @@ export function forgetGpuFailed(path: string): void {
     s.set(KEYS.litertGpuFailed, JSON.stringify(current.filter(p => p !== path)));
   } catch {
     // Queda apuntado; solo cuesta cargar en CPU.
+  }
+}
+
+/* ─── Búsqueda web ─── */
+
+/** APIs de búsqueda con clave. La clave va en el almacén cifrado, no aquí. */
+export type SearchApi = 'brave' | 'tavily';
+
+export function loadSearchApi(): SearchApi | null {
+  const s = ready();
+  if (!s) {
+    return null;
+  }
+  try {
+    const v = s.getString(KEYS.searchApi);
+    return v === 'brave' || v === 'tavily' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** null vuelve a la búsqueda sin clave. Nunca lanza. */
+export function saveSearchApi(api: SearchApi | null): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    if (api === null) {
+      s.remove(KEYS.searchApi);
+    } else {
+      s.set(KEYS.searchApi, api);
+    }
+  } catch {
+    // Sin guardar, la búsqueda sigue sin clave.
   }
 }
 

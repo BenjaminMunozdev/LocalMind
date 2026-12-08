@@ -3,7 +3,10 @@ import {
   ejecutarBusqueda,
   parseBrave,
   parseDuckDuckGo,
+  SEARCH_API_SECRET,
 } from '../src/lib/WebSearchService';
+import {saveSecret} from '../src/lib/secrets';
+import {saveSearchApi} from '../src/lib/storage';
 
 /** Un resultado con el marcado que usa search.brave.com. */
 function braveResult(title: string, site: string, snippet: string): string {
@@ -32,10 +35,22 @@ function ddgPage(...results: Array<[string, string]>): string {
 
 type Reply = {status: number; body: string} | Error;
 
-/** fetch que contesta según el host, en el orden en que se le pide. */
-function mockFetch(replies: {brave?: Reply; ddg?: Reply}) {
-  const fn = jest.fn(async (url: string) => {
-    const reply = url.includes('brave.com') ? replies.brave : replies.ddg;
+type Host = 'brave' | 'ddg' | 'braveApi' | 'tavily';
+
+function hostKey(url: string): Host {
+  if (url.includes('api.search.brave.com')) {
+    return 'braveApi';
+  }
+  if (url.includes('tavily.com')) {
+    return 'tavily';
+  }
+  return url.includes('brave.com') ? 'brave' : 'ddg';
+}
+
+/** fetch que contesta según el host. */
+function mockFetch(replies: Partial<Record<Host, Reply>>) {
+  const fn = jest.fn(async (url: string, _init?: any) => {
+    const reply = replies[hostKey(url)];
     if (!reply) {
       throw new Error(`petición inesperada a ${url}`);
     }
@@ -50,6 +65,7 @@ function mockFetch(replies: {brave?: Reply; ddg?: Reply}) {
 
 afterEach(() => {
   delete (global as any).fetch;
+  saveSearchApi(null);
 });
 
 describe('parseBrave', () => {
@@ -120,13 +136,21 @@ describe('buscar', () => {
 
   it('la página anti-bots de DuckDuckGo es un fallo, no "sin resultados"', async () => {
     mockFetch({
+      brave: {status: 200, body: '<html>captcha</html>'},
+      ddg: {status: 202, body: '<div class="anomaly-modal__mask"></div>'},
+    });
+    expect(await buscar('x')).toMatchObject({kind: 'failed'});
+  });
+
+  it('si todo falla dice el motivo de la fuente preferida', async () => {
+    mockFetch({
       brave: {status: 429, body: ''},
       ddg: {status: 202, body: '<div class="anomaly-modal__mask"></div>'},
     });
     expect(await buscar('x')).toEqual({
       kind: 'failed',
       query: 'x',
-      reason: 'el buscador bloqueó la consulta',
+      reason: 'el buscador limitó las consultas',
     });
   });
 
@@ -144,6 +168,90 @@ describe('buscar', () => {
       ddg: {status: 202, body: ''},
     });
     expect(await buscar('x')).toEqual({kind: 'empty', query: 'x'});
+  });
+});
+
+describe('APIs con clave', () => {
+  const braveJson = JSON.stringify({
+    web: {
+      results: [
+        {
+          title: 'Dólar hoy',
+          description: 'Cerró en <strong>$947</strong>',
+          age: '2 hours ago',
+          url: 'https://www.bolsadechile.cl/dolar',
+          profile: {name: 'BolsaDeChile'},
+        },
+      ],
+    },
+  });
+
+  it('la API de Brave va primero y manda la clave en su cabecera', async () => {
+    const fetchMock = mockFetch({braveApi: {status: 200, body: braveJson}});
+    const out = await buscar('dólar', {api: 'brave', key: 'K'});
+    expect(out).toEqual({
+      kind: 'results',
+      query: 'dólar',
+      via: 'brave-api',
+      items: [{title: 'Dólar hoy', source: 'BolsaDeChile', snippet: '2 hours ago - Cerró en $947'}],
+    });
+    expect(fetchMock.mock.calls[0][1].headers['X-Subscription-Token']).toBe('K');
+  });
+
+  it('Tavily por POST con la clave de portador', async () => {
+    const fetchMock = mockFetch({
+      tavily: {
+        status: 200,
+        body: JSON.stringify({
+          results: [{title: 'T', content: 'C', url: 'https://www.emol.com/x'}],
+        }),
+      },
+    });
+    const out = await buscar('q', {api: 'tavily', key: 'K'});
+    expect(out).toMatchObject({via: 'tavily', items: [{title: 'T', source: 'emol.com', snippet: 'C'}]});
+    const init = fetchMock.mock.calls[0][1];
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer K');
+    expect(JSON.parse(init.body)).toMatchObject({query: 'q', max_results: 3});
+  });
+
+  it('si la API falla se sigue sin clave', async () => {
+    mockFetch({
+      braveApi: {status: 429, body: ''},
+      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
+    });
+    expect(await buscar('q', {api: 'brave', key: 'K'})).toMatchObject({via: 'brave'});
+  });
+
+  it('con todo caído, el motivo es el de la API: una clave mala se ve', async () => {
+    mockFetch({
+      braveApi: {status: 401, body: ''},
+      brave: {status: 429, body: ''},
+      ddg: {status: 202, body: ''},
+    });
+    expect(await buscar('q', {api: 'brave', key: 'K'})).toMatchObject({
+      kind: 'failed',
+      reason: 'la clave de Brave no es válida',
+    });
+  });
+
+  it('ejecutarBusqueda usa la API y la clave guardadas en ajustes', async () => {
+    await saveSecret(SEARCH_API_SECRET.tavily, 'guardada');
+    saveSearchApi('tavily');
+    const fetchMock = mockFetch({
+      tavily: {status: 200, body: JSON.stringify({results: [{title: 'T', content: 'C'}]})},
+    });
+    await ejecutarBusqueda('q');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer guardada');
+  });
+
+  it('con la API elegida pero sin clave, busca sin clave', async () => {
+    saveSearchApi('brave');
+    const fetchMock = mockFetch({
+      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
+    });
+    await ejecutarBusqueda('q');
+    expect(fetchMock.mock.calls[0][0]).toContain('search.brave.com/search');
   });
 });
 

@@ -19,6 +19,13 @@ import {
 } from '../hooks/useLlamaModel';
 import {LITERT_AUTO_CTX, LITERT_AUTO_CTX_LOW} from '../lib/engines/litert';
 import {
+  checkSecret,
+  deleteSecret,
+  saveSecret,
+  type SecretState,
+} from '../lib/secrets';
+import {SEARCH_API_SECRET} from '../lib/WebSearchService';
+import {
   hostOf,
   keyNeedsAttention,
   keyStateLabel,
@@ -29,9 +36,12 @@ import {
   clampTemperature,
   CONTEXT_STEPS,
   loadProviders,
+  loadSearchApi,
   MAX_PROMPT_CHARS,
   MAX_PROVIDERS,
+  saveSearchApi,
   TEMPERATURE_MAX,
+  type SearchApi,
   type StoredProvider,
 } from '../lib/storage';
 import {color, fontFamily, hairline, metric, space, type} from '../theme';
@@ -90,6 +100,191 @@ function ProviderRow({
         {keyState !== undefined ? ` · ${keyStateLabel(keyState)}` : ''}
       </Text>
     </Pressable>
+  );
+}
+
+/* ─── Búsqueda web ─── */
+
+/** El orden en que se recorren al tocar la fila. */
+const SEARCH_CHOICES: ReadonlyArray<SearchApi | null> = [null, 'brave', 'tavily'];
+
+const SEARCH_LABEL: Record<SearchApi, string> = {
+  brave: 'api de brave',
+  tavily: 'tavily',
+};
+
+const SEARCH_NOTE: Record<SearchApi, string> = {
+  brave:
+    'con clave la búsqueda va por la API y no depende de que la dejen pasar. brave da crédito gratis cada mes y pide tarjeta para activarlo',
+  tavily:
+    'con clave la búsqueda va por la API y no depende de que la dejen pasar. tavily tiene un plan gratis sin tarjeta',
+};
+
+function secretLabel(state: SecretState): string {
+  switch (state) {
+    case 'ok':
+      return 'clave guardada · no se vuelve a mostrar';
+    case 'absent':
+      return 'sin clave: mientras tanto se busca sin clave';
+    case 'unreadable':
+      return 'clave ilegible · vuelve a introducirla';
+    case 'unavailable':
+      return 'sin almacén cifrado en este dispositivo';
+  }
+}
+
+/**
+ * Qué buscador usa [BUSCAR:…]. Sin clave se lee la página de Brave y, si
+ * falla, la de DuckDuckGo. Con una API elegida y su clave guardada, va
+ * primero la API; si falla, se sigue sin clave.
+ */
+function SearchSection() {
+  const [api, setApi] = useState<SearchApi | null>(() => loadSearchApi());
+  const [keyState, setKeyState] = useState<SecretState | null>(null);
+  // null = sin editar; una cadena = la clave que se está escribiendo.
+  const [keyDraft, setKeyDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setKeyState(null);
+    if (api) {
+      checkSecret(SEARCH_API_SECRET[api]).then(state => {
+        if (!cancelled) {
+          setKeyState(state);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  const cycle = useCallback(() => {
+    const next =
+      SEARCH_CHOICES[(SEARCH_CHOICES.indexOf(api) + 1) % SEARCH_CHOICES.length];
+    saveSearchApi(next);
+    setApi(next);
+    setKeyDraft(null);
+    setError(null);
+  }, [api]);
+
+  const saveKey = useCallback(async () => {
+    if (!api) {
+      return;
+    }
+    const value = (keyDraft ?? '').trim();
+    if (!value) {
+      setError('pega la clave');
+      return;
+    }
+    try {
+      await saveSecret(SEARCH_API_SECRET[api], value);
+      setKeyState('ok');
+      setKeyDraft(null);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message ?? 'no se pudo guardar la clave');
+    }
+  }, [api, keyDraft]);
+
+  const removeKey = useCallback(async () => {
+    if (!api) {
+      return;
+    }
+    try {
+      await deleteSecret(SEARCH_API_SECRET[api]);
+      setKeyState('absent');
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message ?? 'no se pudo borrar la clave');
+    }
+  }, [api]);
+
+  // Sin clave que sirva, el campo ya está abierto: no hay nada que mostrar
+  // en su lugar. Con una guardada, se abre con "reemplazar".
+  const needsKey =
+    api !== null && (keyState === 'absent' || keyState === 'unreadable');
+  const editing = keyDraft !== null || needsKey;
+
+  return (
+    <View style={s.ctxBlock}>
+      <Pressable
+        testID="search-api-toggle"
+        onPress={cycle}
+        hitSlop={space.unit * 3}
+        style={s.controlRowCenter}>
+        <Text style={s.controlLabel}>buscador</Text>
+        <Text style={api ? s.value : s.valueOff} testID="search-api-value">
+          {api ? SEARCH_LABEL[api] : 'sin clave'}
+        </Text>
+      </Pressable>
+
+      {api === null ? (
+        <Text style={s.ctxNote}>
+          lee la página de brave y, si falla, la de duckduckgo: no pide
+          registro, pero pueden bloquear la consulta. toca para usar una API
+          con clave
+        </Text>
+      ) : (
+        <>
+          <Text style={s.ctxNote}>{SEARCH_NOTE[api]}</Text>
+          {keyState !== null && (
+            <View style={[s.controlRowCenter, s.keyRow]}>
+              <Text style={s.keyState} testID="search-key-state">
+                {secretLabel(keyState)}
+              </Text>
+              {keyState === 'ok' && keyDraft === null && (
+                <View style={s.keyActions}>
+                  <Pressable
+                    testID="search-key-replace"
+                    onPress={() => setKeyDraft('')}
+                    hitSlop={space.unit * 3}>
+                    <Text style={s.actionText}>reemplazar</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="search-key-remove"
+                    onPress={removeKey}
+                    hitSlop={space.unit * 3}>
+                    <Text style={s.actionText}>quitar</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          )}
+          {editing && (
+            <View style={s.controlRowCenter}>
+              <TextInput
+                testID="search-key-input"
+                value={keyDraft ?? ''}
+                onChangeText={setKeyDraft}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
+                placeholder="pega la clave"
+                placeholderTextColor={color.text.disabled}
+                selectionColor={color.text.secondary}
+                style={s.keyInput}
+              />
+              <Pressable
+                testID="search-key-save"
+                onPress={saveKey}
+                hitSlop={space.unit * 3}
+                style={s.action}>
+                <Text style={s.actionText}>guardar</Text>
+              </Pressable>
+            </View>
+          )}
+          {error !== null && (
+            <Text style={s.keyError} testID="search-key-error">
+              {error}
+            </Text>
+          )}
+        </>
+      )}
+    </View>
   );
 }
 
@@ -382,6 +577,10 @@ export default function Settings({
           </View>
         </View>
 
+        {/* ── Búsqueda web ── */}
+        <SectionLabel>BÚSQUEDA WEB</SectionLabel>
+        <SearchSection />
+
         {/* ── Proveedores remotos ── */}
         <SectionLabel>PROVEEDORES</SectionLabel>
         {providers.length === 0 ? (
@@ -564,6 +763,28 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginTop: metric.settings.promptMetaTop,
+  },
+
+  keyRow: {marginTop: metric.settings.promptMetaTop},
+  keyState: {...type.label, color: color.text.tertiary, flexShrink: 1},
+  keyActions: {flexDirection: 'row', gap: metric.settings.stepGap},
+  keyInput: {
+    ...type.body,
+    flex: 1,
+    color: color.text.primary,
+    borderLeftWidth: hairline,
+    borderLeftColor: color.text.primary,
+    paddingLeft: metric.quote,
+    paddingVertical: 0,
+    paddingRight: 0,
+    minHeight: space.touch,
+    marginTop: metric.settings.promptMetaTop,
+  },
+  // Sin color de error en la paleta: el error se distingue por subir de tono.
+  keyError: {
+    ...type.label,
+    color: color.text.primary,
+    marginTop: metric.settings.ctxNoteTop,
   },
 
   localNote: {

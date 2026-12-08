@@ -14,7 +14,14 @@ import {
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
 import {LITERT_AUTO_CTX} from '../src/lib/engines/litert';
-import {CONTEXT_STEPS, MAX_PROMPT_CHARS} from '../src/lib/storage';
+import {checkSecret, readSecret} from '../src/lib/secrets';
+import {
+  CONTEXT_STEPS,
+  loadSearchApi,
+  MAX_PROMPT_CHARS,
+  saveSearchApi,
+} from '../src/lib/storage';
+import {SEARCH_API_SECRET} from '../src/lib/WebSearchService';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {
@@ -336,5 +343,71 @@ describe('Ajustes', () => {
     expect(textOf(tree)).toContain('sin modelo cargado');
 
     await ReactTestRenderer.act(() => tree.unmount());
+  });
+  describe('búsqueda web', () => {
+    afterEach(() => saveSearchApi(null));
+
+    const press = async (tree: ReactTestRenderer.ReactTestRenderer, id: string) => {
+      await ReactTestRenderer.act(async () => {
+        await tree.root.findByProps({testID: id}).props.onPress();
+      });
+    };
+
+    it('por defecto busca sin clave, y tocar recorre brave, tavily y vuelta', async () => {
+      const tree = await mount(makeLlm());
+      const value = () => tree.root.findByProps({testID: 'search-api-value'}).props.children;
+      expect(value()).toBe('sin clave');
+      expect(textOf(tree)).toContain('duckduckgo');
+
+      await press(tree, 'search-api-toggle');
+      expect(value()).toBe('api de brave');
+      expect(loadSearchApi()).toBe('brave');
+
+      await press(tree, 'search-api-toggle');
+      expect(value()).toBe('tavily');
+
+      await press(tree, 'search-api-toggle');
+      expect(value()).toBe('sin clave');
+      expect(loadSearchApi()).toBeNull();
+
+      await ReactTestRenderer.act(() => tree.unmount());
+    });
+
+    it('sin clave guardada abre el campo, y guardarla la cifra', async () => {
+      saveSearchApi('brave');
+      const tree = await mount(makeLlm());
+      const input = tree.root.findByProps({testID: 'search-key-input'});
+      expect(input.props.secureTextEntry).toBe(true);
+
+      await ReactTestRenderer.act(async () => {
+        input.props.onChangeText('  clave-brave  ');
+      });
+      await press(tree, 'search-key-save');
+
+      expect(await readSecret(SEARCH_API_SECRET.brave)).toEqual({
+        state: 'ok',
+        value: 'clave-brave',
+      });
+      expect(tree.root.findAllByProps({testID: 'search-key-input'})).toEqual([]);
+      expect(textOf(tree)).toContain('clave guardada');
+
+      // Quitarla vuelve a pedirla.
+      await press(tree, 'search-key-remove');
+      expect(await checkSecret(SEARCH_API_SECRET.brave)).toBe('absent');
+      expect(tree.root.findAllByProps({testID: 'search-key-input'}).length).toBeGreaterThan(0);
+
+      await ReactTestRenderer.act(() => tree.unmount());
+    });
+
+    it('una clave vacía no se guarda', async () => {
+      saveSearchApi('tavily');
+      const tree = await mount(makeLlm());
+      await press(tree, 'search-key-save');
+      expect(tree.root.findByProps({testID: 'search-key-error'}).props.children).toBe(
+        'pega la clave',
+      );
+      expect(await checkSecret(SEARCH_API_SECRET.tavily)).toBe('absent');
+      await ReactTestRenderer.act(() => tree.unmount());
+    });
   });
 });

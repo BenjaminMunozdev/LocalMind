@@ -179,15 +179,14 @@ describe('lista y memoria', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('el aviso previo estima un .litertlm sin la copia reordenada', async () => {
+  it('el aviso previo usa la estimación de LiteRT', async () => {
     const tree = await mount();
     const memory = NativeModules.LocalMindMemory.read as jest.Mock;
-    // 2,5 GB libres: un .gguf de 2 GB con repack no cabría en el plan
-    // completo, pero el aviso solo sale si tampoco cabe sin él. Un .litertlm
-    // de 2 GB con la ventana mínima sí cabe.
-    memory.mockResolvedValueOnce({availBytes: 3 * GiB});
-    expect(await llm.checkModelFit(2 * GiB, '/m/gemma.litertlm')).toBeNull();
+    // Un .litertlm de 2 GB con la ventana mínima cabe en 2 GB libres (lo
+    // medido rondaba el 80 % del archivo); en 1,5 GB, no.
     memory.mockResolvedValueOnce({availBytes: 2 * GiB});
+    expect(await llm.checkModelFit(2 * GiB, '/m/gemma.litertlm')).toBeNull();
+    memory.mockResolvedValueOnce({availBytes: 1.5 * GiB});
     expect(await llm.checkModelFit(2 * GiB, '/m/gemma.litertlm')).not.toBeNull();
     await ReactTestRenderer.act(() => tree.unmount());
   });

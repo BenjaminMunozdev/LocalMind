@@ -85,15 +85,23 @@ export function estimateReleasableBytes(
 /* ─── LiteRT-LM ─── */
 
 /**
- * LiteRT-LM no reordena nada: carga los pesos una vez, en la GPU o en
- * memoria del proceso, y reserva la caché KV entera para `maxNumTokens` al
- * empezar. Sin cifras propias todavía, la misma KV por token que arriba y
- * más margen para el acelerador (kernels compilados, buffers de la GPU).
+ * LiteRT-LM no reordena nada: mapea los pesos, los sube a la GPU si va en
+ * GPU, y reserva la caché KV para `maxNumTokens` al empezar.
+ *
+ * Medido en el POCO F6 (pico de RSS del proceso, ventana de 2048):
+ * - gemma-4-E2B-it-gpu.litertlm (2,34 GB) en GPU: 2,0 GB, 877 MB de ellos
+ *   en la GPU.
+ * - gemma-4-E2B-it.litertlm (2,59 GB) en GPU: 0,7 GB; en CPU: 1,6 GB.
+ *
+ * El peor caso fue un 85 % del archivo, con la app incluida. 0,8 del archivo
+ * más la KV y lo fijo de la app lo cubre; la primera estimación (el archivo
+ * entero más 512 MB) avisaba de 3 GB para algo que ocupó 1,6.
  */
-const LITERT_OVERHEAD = 512 * MiB;
+const LITERT_WEIGHTS_FRACTION = 0.8;
+const LITERT_OVERHEAD = 256 * MiB;
 
 export function estimateLiteRtNeedBytes(modelBytes: number, nCtx: number): number {
-  return modelBytes + nCtx * KV_PER_TOKEN + LITERT_OVERHEAD;
+  return modelBytes * LITERT_WEIGHTS_FRACTION + nCtx * KV_PER_TOKEN + LITERT_OVERHEAD;
 }
 
 /** Si un .litertlm cabe en lo libre. Sin datos, sí. */

@@ -195,7 +195,7 @@ describe('flujo RAG', () => {
 
     mockScripts = [
       {tokens: ['[BUSCAR:', 'uno', ']'], text: ''},
-      // El modelo reincide en el seguimiento: debe quedar como texto normal.
+      // El modelo reincide en el seguimiento: ni busca ni se ve.
       {tokens: ['No sé, ', '[BUSCAR:', 'dos', ']'], text: ''},
     ];
 
@@ -207,8 +207,30 @@ describe('flujo RAG', () => {
     expect(mockCompletionCalls).toHaveLength(2);
     expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
     expect(ejecutarBusqueda).toHaveBeenCalledWith('uno');
-    // El segundo patrón se muestra literal, no se intercepta.
-    expect(parts.join('')).toContain('[BUSCAR:dos]');
+    expect(parts.join('')).toContain('No sé, ');
+    expect(parts.join('')).not.toContain('BUSCAR');
+    // Había texto además del comando: no hace falta la nota.
+    expect(parts.join('')).not.toContain('otra búsqueda');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('si el seguimiento es solo otro [BUSCAR:…], lo dice en vez de quedar en blanco', async () => {
+    const tree = await mountAndLoadModel();
+    mockScripts = [
+      {tokens: ['[BUSCAR:', 'uno', ']'], text: ''},
+      {tokens: ['[BUSCAR:', 'dos', ']'], text: ''},
+    ];
+
+    const {parts} = collector();
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('pregunta', t => parts.push(t));
+    });
+
+    expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
+    const shown = parts.join('');
+    expect(shown).not.toContain('BUSCAR');
+    expect(shown).toContain('El modelo pidió otra búsqueda: se hace una por turno.');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

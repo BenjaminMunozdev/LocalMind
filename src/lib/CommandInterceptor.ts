@@ -16,9 +16,9 @@
  *     UI añada por su cuenta entran aquí, así que `[BUSCAR:…]` nunca puede
  *     acabar en el contexto del LLM.
  *
- * Con `interceptCommands: false` el patrón se trata como texto normal. Se usa
- * en la completion de seguimiento del flujo RAG para garantizar como mucho
- * una búsqueda por turno.
+ * Con `interceptCommands: false` el patrón se trata como texto normal. La
+ * completion de seguimiento del flujo RAG no lo usa: intercepta y descarta,
+ * para que un segundo comando ni dispare otra búsqueda ni se vea.
  */
 
 const COMMAND_PREFIX = '[BUSCAR:';

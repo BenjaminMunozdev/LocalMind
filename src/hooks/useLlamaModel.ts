@@ -421,6 +421,10 @@ const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
  * dura lo que dure la red. Si el modelo se libera o se borra mientras tanto,
  * no hay a quién pedirle la continuación: el turno se cierra diciéndolo.
  */
+/** El modelo pidió otra búsqueda y no escribió nada más. */
+const SEARCH_AGAIN_FEEDBACK =
+  '\n> [El modelo pidió otra búsqueda: se hace una por turno.]\n';
+
 const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
@@ -1719,13 +1723,21 @@ export function useLlamaModel(): UseLlamaModel {
 
         pushMessage({role: 'user', content: searchResult});
 
-        // Intercepción desactivada: si el modelo vuelve a escribir
-        // [BUSCAR:…] se trata como texto normal y no dispara nada.
-        const followUp = new CommandInterceptor(onToken, () => {}, {
-          interceptCommands: false,
+        // Una búsqueda por turno: si el modelo vuelve a escribir [BUSCAR:…]
+        // no dispara nada, pero tampoco se muestra. Antes salía como texto
+        // literal, y Gemma 4 E2B reincide justo cuando la búsqueda no trajo
+        // nada, que es cuando menos se entiende.
+        let searchedAgain = false;
+        const followUp = new CommandInterceptor(onToken, () => {
+          searchedAgain = true;
         });
         const followResult = await completeFitting(engine, followUp);
         followUp.flush();
+        if (searchedAgain && followUp.getEmittedText().trim() === '') {
+          // Sin nada más que el comando, la respuesta quedaría en blanco.
+          onToken(SEARCH_AGAIN_FEEDBACK);
+          uiText += SEARCH_AGAIN_FEEDBACK;
+        }
 
         // En un turno con RAG se reportan los timings de la segunda
         // completion: es la respuesta que el usuario tiene delante.

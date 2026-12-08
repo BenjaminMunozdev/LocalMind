@@ -1453,7 +1453,7 @@ export function useLlamaModel(): UseLlamaModel {
     setSettings(prev => {
       const next = {...prev, ...patch};
       settingsRef.current = next;
-      saveSettings(next);
+      saveSettings(next, DEFAULT_SETTINGS.systemPrompt);
       // El system prompt vive en la posición 0 del historial: se sustituye en
       // sitio para que el cambio valga ya en la siguiente generación, sin
       // tocar los turnos que hay debajo.

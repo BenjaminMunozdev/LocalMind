@@ -265,6 +265,43 @@ describe('storage · ajustes', () => {
     });
   });
 
+  it('el prompt de fábrica anterior, guardado tal cual, pasa al actual', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set(
+      'settings.systemPrompt',
+      'Eres un asistente de IA. Si el usuario pregunta por eventos recientes, ' +
+        'noticias, o información que desconoces, DEBES buscar en internet usando ' +
+        'exactamente este formato: [BUSCAR:tu consulta]. El sistema pausará tu ' +
+        'respuesta, realizará la búsqueda y te devolverá los resultados con el ' +
+        'prefijo [RESULTADO WEB]. Usa esos resultados para continuar tu respuesta ' +
+        'de forma natural.',
+    );
+    expect(bootApp().loadSettings(defaults).systemPrompt).toBe('por defecto');
+  });
+
+  it('uno editado a partir del anterior no se toca', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set('settings.systemPrompt', 'Eres un asistente de IA. Habla como pirata.');
+    expect(bootApp().loadSettings(defaults).systemPrompt).toBe(
+      'Eres un asistente de IA. Habla como pirata.',
+    );
+  });
+
+  it('el prompt de fábrica no se guarda: un cambio de fábrica futuro llega', () => {
+    const s = bootApp();
+    s.saveSettings({...defaults, temperature: 1.1}, defaults.systemPrompt);
+    expect(rawStore().contains('settings.systemPrompt')).toBe(false);
+    expect(bootApp().loadSettings({...defaults, systemPrompt: 'de fábrica nuevo'}).systemPrompt).toBe(
+      'de fábrica nuevo',
+    );
+
+    // Uno propio sí se guarda, y volver al de fábrica lo borra.
+    s.saveSettings({...defaults, systemPrompt: 'propio'}, defaults.systemPrompt);
+    expect(bootApp().loadSettings(defaults).systemPrompt).toBe('propio');
+    s.saveSettings(defaults, defaults.systemPrompt);
+    expect(rawStore().contains('settings.systemPrompt')).toBe(false);
+  });
+
   it('volver a automático borra la clave en vez de guardar un cero', () => {
     const s = bootApp();
     s.saveSettings({...defaults, contextTokens: 16384});

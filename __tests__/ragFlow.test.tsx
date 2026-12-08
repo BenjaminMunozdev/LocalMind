@@ -361,6 +361,26 @@ describe('flujo RAG', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('el motor recibe {fecha} relleno, y el ajuste guarda el hueco', async () => {
+    const tree = await mountAndLoadModel();
+    await ReactTestRenderer.act(async () => {
+      llm.updateSettings({systemPrompt: 'Hoy es {fecha}.'});
+    });
+    mockScripts = [{tokens: ['Hola.'], text: ''}];
+
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('hola', () => {});
+    });
+
+    const system = mockCompletionCalls[0].messages[0];
+    expect(system.role).toBe('system');
+    expect(system.content).not.toContain('{fecha}');
+    expect(system.content).toMatch(/^Hoy es \S+ \d+ de \S+ de \d{4}\.$/);
+    expect(llm.settings.systemPrompt).toBe('Hoy es {fecha}.');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('una respuesta sin comando termina en una sola completion', async () => {
     const tree = await mountAndLoadModel();
 

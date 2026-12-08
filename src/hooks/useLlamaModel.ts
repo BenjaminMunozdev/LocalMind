@@ -33,6 +33,7 @@ import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
 import {ejecutarBusqueda} from '../lib/WebSearchService';
+import {fillPromptVars} from '../lib/promptVars';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
   holdCpu,
@@ -1555,7 +1556,13 @@ export function useLlamaModel(): UseLlamaModel {
        * desde la siguiente completion.
        */
       const request = (): ChatRequest => ({
-        messages: [...(messagesRef.current ?? [])],
+        // El system prompt lleva sus huecos rellenos ({fecha}) solo en lo
+        // que viaja al motor: el historial guarda el texto con el hueco.
+        messages: (messagesRef.current ?? []).map((m, i) =>
+          i === 0 && m.role === 'system' && typeof m.content === 'string'
+            ? {...m, content: fillPromptVars(m.content)}
+            : m,
+        ),
         temperature: settingsRef.current.temperature,
         enableThinking: settingsRef.current.enableThinking,
       });

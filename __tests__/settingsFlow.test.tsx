@@ -475,4 +475,21 @@ describe('ventana de contexto', () => {
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
+
+  it('un teléfono de "8 GB" no es de poca RAM aunque informe menos', async () => {
+    // Lo que informa el POCO F6: 7.469.044 kB.
+    (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(7469044 * 1024);
+    const tree = await mountAndLoadModel();
+    expect(llm.lowMemory).toBe(false);
+    expect(initParams()[0].n_ctx).toBe(AUTO_CTX);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('uno de 6 GB sí es de poca RAM', async () => {
+    (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(5.5 * 1024 ** 3);
+    const tree = await mountAndLoadModel();
+    expect(llm.lowMemory).toBe(true);
+    expect(initParams()[0].n_ctx).toBe(AUTO_CTX_LOW);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
 });

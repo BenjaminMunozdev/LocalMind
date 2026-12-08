@@ -1311,6 +1311,23 @@ function readContextTokens(value: number | undefined): number | null {
 }
 
 /**
+ * System prompts de fábrica anteriores. Guardar cualquier ajuste guardaba
+ * también el prompt, así que quien tocó la temperatura se quedó con el de
+ * fábrica de ese momento aunque nunca lo editara. Uno de estos, tal cual, se
+ * lee como "el de fábrica" y recibe el actual. Uno editado no se toca.
+ */
+const LEGACY_DEFAULT_PROMPTS: readonly string[] = [
+  // Hasta diciembre de 2026: no decía que el modelo podía buscar, y con él
+  // Gemma 4 E2B contestaba "no tengo acceso a internet".
+  'Eres un asistente de IA. Si el usuario pregunta por eventos recientes, ' +
+  'noticias, o información que desconoces, DEBES buscar en internet usando ' +
+  'exactamente este formato: [BUSCAR:tu consulta]. El sistema pausará tu ' +
+  'respuesta, realizará la búsqueda y te devolverá los resultados con el ' +
+  'prefijo [RESULTADO WEB]. Usa esos resultados para continuar tu respuesta ' +
+  'de forma natural.',
+];
+
+/**
  * Ajustes guardados, con los defaults del llamante donde no haya nada.
  * Los defaults viven en el hook: la temperatura y el system prompt son suyos,
  * no del almacén.
@@ -1331,7 +1348,9 @@ export function loadSettings(defaults: Settings): Settings {
         : defaults.temperature,
       contextTokens: readContextTokens(s.getNumber(KEYS.settingsContextTokens)),
       systemPrompt:
-        typeof prompt === 'string' && prompt.length > 0
+        typeof prompt === 'string' &&
+        prompt.length > 0 &&
+        !LEGACY_DEFAULT_PROMPTS.includes(prompt)
           ? prompt.slice(0, MAX_PROMPT_CHARS)
           : defaults.systemPrompt,
       enableThinking: s.contains(KEYS.settingsEnableThinking)
@@ -1346,18 +1365,27 @@ export function loadSettings(defaults: Settings): Settings {
   }
 }
 
-/** Escribe los tres ajustes juntos. Nunca lanza. */
-export function saveSettings(settings: Settings): void {
+/**
+ * Escribe los ajustes juntos. Nunca lanza.
+ *
+ * Con `defaultPrompt`, un prompt igual al de fábrica no se guarda: así, si el
+ * de fábrica cambia en otra versión, le llega también a quien nunca lo editó.
+ */
+export function saveSettings(settings: Settings, defaultPrompt?: string): void {
   const s = ready();
   if (!s) {
     return;
   }
   try {
     s.set(KEYS.settingsTemperature, settings.temperature);
-    s.set(
-      KEYS.settingsSystemPrompt,
-      settings.systemPrompt.slice(0, MAX_PROMPT_CHARS),
-    );
+    if (settings.systemPrompt === defaultPrompt) {
+      s.remove(KEYS.settingsSystemPrompt);
+    } else {
+      s.set(
+        KEYS.settingsSystemPrompt,
+        settings.systemPrompt.slice(0, MAX_PROMPT_CHARS),
+      );
+    }
     s.set(KEYS.settingsEnableThinking, settings.enableThinking);
     s.set(KEYS.settingsKeepAlive, settings.keepAlive);
     if (settings.contextTokens === null) {

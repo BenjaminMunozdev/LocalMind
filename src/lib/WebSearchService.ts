@@ -437,5 +437,26 @@ export async function ejecutarBusqueda(query: string): Promise<string> {
   } catch {
     apiKey = null;
   }
-  return formatForModel(await buscar(query.trim(), apiKey));
+  const outcome = await buscar(query.trim(), apiKey);
+  const message = formatForModel(outcome);
+  logOutcome(outcome, message, apiKey?.api ?? null);
+  return message;
+}
+
+/**
+ * Una línea en logcat (tag ReactNativeJS) por búsqueda: qué se buscó, quién
+ * respondió y qué recibe el modelo. Sin esto, cuando un modelo responde mal
+ * no se sabe si fue por los resultados o por el modelo. La clave nunca sale.
+ */
+function logOutcome(outcome: SearchOutcome, message: string, api: SearchApi | null): void {
+  const detail =
+    outcome.kind === 'results'
+      ? `via=${outcome.via} n=${outcome.items.length}`
+      : outcome.kind === 'failed'
+      ? `motivo="${outcome.reason}"`
+      : '';
+  console.info(
+    `[busqueda] ${outcome.kind} ${detail} api=${api ?? 'no'} q="${outcome.query}" ` +
+      `al modelo: ${message.split('\n').join(' ⏎ ')}`,
+  );
 }

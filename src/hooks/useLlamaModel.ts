@@ -313,13 +313,42 @@ export interface UseLlamaModel {
 
 /* ─── Constants ─── */
 
-const SYSTEM_PROMPT =
-  'Eres un asistente de IA. Si el usuario pregunta por eventos recientes, ' +
-  'noticias, o información que desconoces, DEBES buscar en internet usando ' +
-  'exactamente este formato: [BUSCAR:tu consulta]. El sistema pausará tu ' +
-  'respuesta, realizará la búsqueda y te devolverá los resultados con el ' +
-  'prefijo [RESULTADO WEB]. Usa esos resultados para continuar tu respuesta ' +
-  'de forma natural.';
+/**
+ * El de fábrica. Se escribió para modelos de 1 a 8B y se midió en el PC con
+ * los del teléfono (Gemma 4 E2B con LiteRT-LM, Qwen3.5-4B, Gemma 4 E4B), con
+ * el mismo flujo que la app: 15 casos, tres repeticiones cada uno.
+ *
+ * - Dice primero que SÍ puede buscar: sin eso, el modelo cae en el "no tengo
+ *   acceso a internet" de su entrenamiento.
+ * - Dice cuándo buscar con ejemplos concretos y palabras gatillo ("último",
+ *   "hoy"), y cuándo no: el prompt anterior hacía que Gemma E2B buscara la
+ *   capital de Australia.
+ * - El comando solo y un ejemplo: menos texto alrededor que el modelo pueda
+ *   repetir.
+ * - En español: el mismo prompt en inglés hacía que Qwen buscara 8 veces de
+ *   18 en vez de 14, y que Gemma copiara la etiqueta de los resultados.
+ * - "No uses LaTeX" no bastaba; nombrar el `$` y el `\text` sí.
+ *
+ * `{fecha}` lo rellena la app en cada mensaje (ver promptVars).
+ */
+const SYSTEM_PROMPT = [
+  'Eres LocalMind, un asistente que funciona en el teléfono del usuario. Hoy es {fecha}.',
+  '',
+  '# Búsqueda web',
+  'Puedes buscar en internet. Nunca digas que no tienes acceso a internet ni que no puedes buscar.',
+  '- Busca si el usuario te lo pide, o si la respuesta depende de datos actuales o que no sabes con certeza: noticias, precios, clima, resultados deportivos, lanzamientos recientes.',
+  '- Lo que sabes puede estar desactualizado: si la pregunta dice "último", "actual", "hoy" o "reciente", busca.',
+  '- No busques para saludar, conversar, escribir textos, hacer cálculos ni explicar conocimientos generales.',
+  '- Para buscar, escribe solo el comando, sin nada antes: [BUSCAR:consulta corta]',
+  '- Ejemplo: [BUSCAR:dólar hoy Chile]',
+  '- La app te enviará los resultados en un mensaje aparte. No lo escribe el usuario. Con esos datos responde la pregunta original.',
+  '- Si la búsqueda falla o no trae lo que buscabas, dilo en una frase y responde con lo que sepas, avisando que puede estar desactualizado.',
+  '',
+  '# Estilo',
+  '- Responde en el idioma del usuario, de forma clara y directa.',
+  '- Usa markdown simple.',
+  '- La pantalla no muestra LaTeX: nunca uses $ ni \text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+].join('\n');
 
 /**
  * Valores de fábrica. El contexto en null es "automático": lo decide la RAM

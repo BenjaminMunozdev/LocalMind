@@ -1,6 +1,7 @@
 import {
   buscar,
   ejecutarBusqueda,
+  formatForModel,
   parseBrave,
   parseDuckDuckGo,
   SEARCH_API_SECRET,
@@ -261,5 +262,35 @@ describe('ejecutarBusqueda', () => {
       throw new Error('boom');
     };
     await expect(ejecutarBusqueda('x')).resolves.toContain('falló');
+  });
+});
+
+describe('formatForModel', () => {
+  it('resultados numerados, en texto normal y sin etiqueta', () => {
+    const msg = formatForModel({
+      kind: 'results',
+      query: 'dólar hoy',
+      via: 'brave',
+      items: [
+        {title: 'Dólar hoy', source: 'BolsaDeChile', snippet: 'hace 1 hora - $947'},
+        {title: 'Otro', snippet: 'texto'},
+      ],
+    });
+    expect(msg).toBe(
+      'Resultados de la búsqueda "dólar hoy". Responde con ellos, sin volver a buscar:\n' +
+        '1. Dólar hoy (BolsaDeChile): hace 1 hora - $947\n' +
+        '2. Otro: texto',
+    );
+    expect(msg).not.toContain('[');
+  });
+
+  it('sin resultados y fallo le dicen que no vuelva a buscar', () => {
+    const empty = formatForModel({kind: 'empty', query: 'q'});
+    const failed = formatForModel({kind: 'failed', query: 'q', reason: 'el buscador bloqueó la consulta'});
+    expect(empty).toBe(
+      'La búsqueda "q" no encontró resultados. Díselo al usuario en una frase y ofrécele lo que sabes del tema. No vuelvas a buscar.',
+    );
+    expect(failed).toContain('falló: el buscador bloqueó la consulta.');
+    expect(failed).toContain('No vuelvas a buscar.');
   });
 });

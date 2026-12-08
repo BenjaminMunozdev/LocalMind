@@ -14,6 +14,9 @@
 import React, {useEffect} from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 
+
+/** El de fábrica tal como llega al motor: con {fecha} ya rellena. */
+const SENT_PROMPT = fillPromptVars(DEFAULT_SETTINGS.systemPrompt);
 /* ─── Contexto llama.rn falso ─── */
 
 interface CompletionCall {
@@ -77,6 +80,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
+import {fillPromptVars} from '../src/lib/promptVars';
 import {pick} from '@react-native-documents/picker';
 import DeviceInfo from 'react-native-device-info';
 import {NativeModules} from 'react-native';
@@ -150,7 +154,7 @@ describe('system prompt', () => {
 
     await send('uno');
     expect(mockCompletionCalls[0].messages).toEqual([
-      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'system', content: SENT_PROMPT},
       {role: 'user', content: 'uno'},
     ]);
 
@@ -200,7 +204,7 @@ describe('system prompt', () => {
 
     expect(mockCompletionCalls[1].messages[0]).toEqual({
       role: 'system',
-      content: DEFAULT_SETTINGS.systemPrompt,
+      content: SENT_PROMPT,
     });
     expect(mockCompletionCalls[1].messages).toHaveLength(4);
 
@@ -253,7 +257,7 @@ describe('conversación', () => {
     // El turno siguiente arranca limpio, pero con instrucciones.
     await send('dos');
     expect(mockParams[1].messages).toEqual([
-      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'system', content: SENT_PROMPT},
       {role: 'user', content: 'dos'},
     ]);
 
@@ -280,7 +284,7 @@ describe('conversación', () => {
     });
     await send('dos');
     expect(mockParams[1].messages).toEqual([
-      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'system', content: SENT_PROMPT},
       {role: 'user', content: 'dos'},
     ]);
 
@@ -291,7 +295,7 @@ describe('conversación', () => {
     expect(llm.currentBlocks()).toHaveLength(1);
     await send('tres');
     expect(mockParams[2].messages).toEqual([
-      {role: 'system', content: DEFAULT_SETTINGS.systemPrompt},
+      {role: 'system', content: SENT_PROMPT},
       {role: 'user', content: 'uno'},
       {role: 'assistant', content: 'ok'},
       {role: 'user', content: 'tres'},

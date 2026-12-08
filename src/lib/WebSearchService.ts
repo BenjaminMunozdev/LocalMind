@@ -163,7 +163,14 @@ function isDuckDuckGoBlock(status: number, html: string): boolean {
 type SourceResult =
   | {kind: 'results'; items: SearchItem[]}
   | {kind: 'empty'}
-  | {kind: 'failed'; reason: string};
+  /** `detail` es solo para el registro: lo que hace falta para diagnosticar. */
+  | {kind: 'failed'; reason: string; detail?: string};
+
+/** Estado, tamaño y título de una respuesta que no se pudo leer. */
+function describe(status: number, html: string): string {
+  const title = html.match(/<title>([^<]*)/i);
+  return `HTTP ${status}, ${html.length} car., título "${title ? clean(title[1]) : ''}"`;
+}
 
 async function fetchText(
   url: string,
@@ -192,10 +199,18 @@ async function searchBrave(query: string): Promise<SourceResult> {
     return {kind: 'failed', reason: resp.error};
   }
   if (resp.status === 429) {
-    return {kind: 'failed', reason: 'el buscador limitó las consultas'};
+    return {
+      kind: 'failed',
+      reason: 'el buscador limitó las consultas',
+      detail: describe(resp.status, resp.text),
+    };
   }
   if (resp.status < 200 || resp.status >= 300) {
-    return {kind: 'failed', reason: `el buscador respondió ${resp.status}`};
+    return {
+      kind: 'failed',
+      reason: `el buscador respondió ${resp.status}`,
+      detail: describe(resp.status, resp.text),
+    };
   }
   const items = parseBrave(resp.text);
   if (items.length > 0) {
@@ -205,7 +220,11 @@ async function searchBrave(query: string): Promise<SourceResult> {
   // otra cosa (un captcha, un cambio de diseño) no lo es.
   return resp.text.includes('id="results"') || resp.text.includes('mixed-main')
     ? {kind: 'empty'}
-    : {kind: 'failed', reason: 'el buscador no devolvió una página de resultados'};
+    : {
+        kind: 'failed',
+        reason: 'el buscador no devolvió una página de resultados',
+        detail: describe(resp.status, resp.text),
+      };
 }
 
 async function searchDuckDuckGo(query: string): Promise<SourceResult> {
@@ -218,7 +237,11 @@ async function searchDuckDuckGo(query: string): Promise<SourceResult> {
     return {kind: 'failed', reason: resp.error};
   }
   if (isDuckDuckGoBlock(resp.status, resp.text)) {
-    return {kind: 'failed', reason: 'el buscador bloqueó la consulta'};
+    return {
+      kind: 'failed',
+      reason: 'el buscador bloqueó la consulta',
+      detail: describe(resp.status, resp.text),
+    };
   }
   if (resp.status < 200 || resp.status >= 300) {
     return {kind: 'failed', reason: `el buscador respondió ${resp.status}`};
@@ -347,6 +370,8 @@ const SOURCES: ReadonlyArray<[SearchVia, (q: string) => Promise<SourceResult>]> 
 export async function buscar(
   query: string,
   apiKey?: SearchApiKey | null,
+  /** Si se pasa, recibe una línea por fuente probada, para el registro. */
+  trace?: string[],
 ): Promise<SearchOutcome> {
   const sources: Array<[SearchVia, () => Promise<SourceResult>]> = [];
   if (apiKey) {
@@ -366,6 +391,11 @@ export async function buscar(
     } catch {
       result = {kind: 'failed', reason: 'no se pudo buscar'};
     }
+    trace?.push(
+      result.kind === 'failed'
+        ? `${via} falló: ${result.reason}${result.detail ? ` (${result.detail})` : ''}`
+        : `${via} ${result.kind === 'results' ? `${result.items.length} resultados` : 'sin resultados'}`,
+    );
     if (result.kind === 'results') {
       return {kind: 'results', query, via, items: result.items};
     }
@@ -437,9 +467,10 @@ export async function ejecutarBusqueda(query: string): Promise<string> {
   } catch {
     apiKey = null;
   }
-  const outcome = await buscar(query.trim(), apiKey);
+  const trace: string[] = [];
+  const outcome = await buscar(query.trim(), apiKey, trace);
   const message = formatForModel(outcome);
-  logOutcome(outcome, message, apiKey?.api ?? null);
+  logOutcome(outcome, message, apiKey?.api ?? null, trace);
   return message;
 }
 
@@ -448,7 +479,12 @@ export async function ejecutarBusqueda(query: string): Promise<string> {
  * respondió y qué recibe el modelo. Sin esto, cuando un modelo responde mal
  * no se sabe si fue por los resultados o por el modelo. La clave nunca sale.
  */
-function logOutcome(outcome: SearchOutcome, message: string, api: SearchApi | null): void {
+function logOutcome(
+  outcome: SearchOutcome,
+  message: string,
+  api: SearchApi | null,
+  trace: string[],
+): void {
   const detail =
     outcome.kind === 'results'
       ? `via=${outcome.via} n=${outcome.items.length}`
@@ -457,6 +493,7 @@ function logOutcome(outcome: SearchOutcome, message: string, api: SearchApi | nu
       : '';
   console.info(
     `[busqueda] ${outcome.kind} ${detail} api=${api ?? 'no'} q="${outcome.query}" ` +
+      `fuentes: ${trace.join(' · ')} ` +
       `al modelo: ${message.split('\n').join(' ⏎ ')}`,
   );
 }

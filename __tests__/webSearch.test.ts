@@ -257,6 +257,21 @@ describe('APIs con clave', () => {
 });
 
 describe('ejecutarBusqueda', () => {
+  it('deja una línea en logcat con lo que recibe el modelo, sin la clave', async () => {
+    await saveSecret(SEARCH_API_SECRET.brave, 'secreta');
+    saveSearchApi('brave');
+    mockFetch({braveApi: {status: 401, body: ''}, brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))}});
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+    await ejecutarBusqueda('dólar');
+    expect(info).toHaveBeenCalledTimes(1);
+    const line = info.mock.calls[0][0] as string;
+    expect(line).toContain('[busqueda] results via=brave n=1 api=brave q="dólar"');
+    expect(line).toContain('al modelo: Resultados de la búsqueda');
+    expect(line).not.toContain('\n');
+    expect(line).not.toContain('secreta');
+    info.mockRestore();
+  });
+
   it('nunca lanza', async () => {
     (global as any).fetch = () => {
       throw new Error('boom');

@@ -8,9 +8,10 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {BackHandler} from 'react-native';
+import {BackHandler, StyleSheet} from 'react-native';
 import App from '../App';
 
+/** Lo que se ve: la conversación oculta sigue montada, pero no cuenta. */
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {
     if (node == null) {
@@ -21,6 +22,9 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
     }
     if (Array.isArray(node)) {
       return node.map(walk).join(' ');
+    }
+    if (StyleSheet.flatten(node.props?.style)?.display === 'none') {
+      return '';
     }
     return walk(node.children);
   };
@@ -66,7 +70,7 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   const inSettings = textOf(tree);
   expect(inSettings).toContain('temperatura');
   expect(inSettings).toContain('ventana de contexto');
-  // Una pantalla a la vez: la conversación no sigue montada debajo.
+  // Una pantalla a la vez: la conversación sigue montada, pero no se ve.
   // «EMPEZAR POR» es del estado vacío de conversación; el marcador de
   // posición del campo no vale, que es una prop y no texto renderizado.
   expect(inSettings).not.toContain('¿En qué te ayudo?');

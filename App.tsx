@@ -30,6 +30,11 @@ export type Screen =
  *
  * El hook de llama.rn vive aquí, no en las pantallas: instanciarlo dos veces
  * abriría dos contextos nativos sobre el mismo .gguf.
+ *
+ * La conversación no se desmonta al ir a otra pantalla: se oculta. El turno
+ * en curso es suyo (el texto que va llegando, y el `then` que lo cierra), y
+ * desmontarla a mitad de respuesta la perdía: al volver del selector de
+ * modelos solo quedaba la pregunta.
  */
 function Shell() {
   const llm = useLlamaModel();
@@ -80,13 +85,13 @@ function Shell() {
 
   return (
     <View style={s.root}>
-      {screen === 'conversation' && (
+      <View style={screen === 'conversation' ? s.root : s.hidden}>
         <Conversation
           llm={llm}
           onOpenModels={() => setScreen('models')}
           onOpenHistory={() => setScreen('history')}
         />
-      )}
+      </View>
       {screen === 'models' && (
         <Models llm={llm} onClose={goBack} onOpenCatalog={openCatalog} />
       )}
@@ -135,6 +140,7 @@ function App() {
 
 const s = StyleSheet.create({
   root: {flex: 1, backgroundColor: color.bg.app},
+  hidden: {display: 'none'},
 });
 
 export default App;

@@ -10,9 +10,16 @@
  * resultados": el modelo contestaba que no había encontrado nada, o que no
  * tenía acceso a internet. Ahora un bloqueo es un fallo y se dice como tal.
  *
+ * Con una clave de API en ajustes (Brave o Tavily) se usa esa primero, que no
+ * depende de que el buscador deje pasar la consulta. Si la API falla, se
+ * sigue con la búsqueda sin clave.
+ *
  * Nunca lanza: cualquier problema acaba en un `SearchOutcome` de tipo
  * 'failed' con un motivo legible.
  */
+
+import {readSecret} from './secrets';
+import {loadSearchApi, type SearchApi} from './storage';
 
 export interface SearchItem {
   title: string;
@@ -22,7 +29,18 @@ export interface SearchItem {
 }
 
 /** Quién respondió. */
-export type SearchVia = 'brave' | 'duckduckgo';
+export type SearchVia = 'brave-api' | 'tavily' | 'brave' | 'duckduckgo';
+
+/** Id del almacén cifrado donde va la clave de cada API. */
+export const SEARCH_API_SECRET: Record<SearchApi, string> = {
+  brave: 'search.brave',
+  tavily: 'search.tavily',
+};
+
+export interface SearchApiKey {
+  api: SearchApi;
+  key: string;
+}
 
 export type SearchOutcome =
   | {kind: 'results'; query: string; via: SearchVia; items: SearchItem[]}
@@ -209,23 +227,142 @@ async function searchDuckDuckGo(query: string): Promise<SourceResult> {
   return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
 }
 
+/* ─── APIs con clave ─── */
+
+function hostOf(url: unknown): string | undefined {
+  if (typeof url !== 'string') {
+    return undefined;
+  }
+  const m = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i);
+  return m ? m[1] : undefined;
+}
+
+/** Lo común a las dos APIs: estado HTTP a motivo de fallo. */
+function apiFailure(name: string, status: number): SourceResult {
+  if (status === 401 || status === 403) {
+    return {kind: 'failed', reason: `la clave de ${name} no es válida`};
+  }
+  if (status === 429 || status === 432) {
+    return {kind: 'failed', reason: `se acabó el cupo de ${name}`};
+  }
+  return {kind: 'failed', reason: `${name} respondió ${status}`};
+}
+
+function parseJson(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function searchBraveApi(query: string, key: string): Promise<SourceResult> {
+  const url =
+    'https://api.search.brave.com/res/v1/web/search' +
+    `?q=${encodeURIComponent(query)}&count=${MAX_RESULTS}`;
+  const resp = await fetchText(url, {
+    method: 'GET',
+    headers: {Accept: 'application/json', 'X-Subscription-Token': key},
+  });
+  if ('error' in resp) {
+    return {kind: 'failed', reason: resp.error};
+  }
+  if (resp.status < 200 || resp.status >= 300) {
+    return apiFailure('Brave', resp.status);
+  }
+  const results = parseJson(resp.text)?.web?.results;
+  if (!Array.isArray(results)) {
+    return {kind: 'empty'};
+  }
+  const items: SearchItem[] = results
+    .slice(0, MAX_RESULTS)
+    .map((r: any) => {
+      const age = typeof r?.age === 'string' ? `${r.age} - ` : '';
+      const item: SearchItem = {
+        title: clean(String(r?.title ?? '')),
+        snippet: cut(age + clean(String(r?.description ?? '')), MAX_SNIPPET),
+      };
+      const source = r?.profile?.name ?? hostOf(r?.url);
+      if (typeof source === 'string' && source) {
+        item.source = source;
+      }
+      return item;
+    })
+    .filter((i: SearchItem) => i.title);
+  return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
+}
+
+async function searchTavily(query: string, key: string): Promise<SourceResult> {
+  const resp = await fetchText('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', Authorization: `Bearer ${key}`},
+    body: JSON.stringify({query, max_results: MAX_RESULTS, search_depth: 'basic'}),
+  });
+  if ('error' in resp) {
+    return {kind: 'failed', reason: resp.error};
+  }
+  if (resp.status < 200 || resp.status >= 300) {
+    return apiFailure('Tavily', resp.status);
+  }
+  const results = parseJson(resp.text)?.results;
+  if (!Array.isArray(results)) {
+    return {kind: 'empty'};
+  }
+  const items: SearchItem[] = results
+    .slice(0, MAX_RESULTS)
+    .map((r: any) => {
+      const item: SearchItem = {
+        title: clean(String(r?.title ?? '')),
+        snippet: cut(clean(String(r?.content ?? '')), MAX_SNIPPET),
+      };
+      const source = hostOf(r?.url);
+      if (source) {
+        item.source = source;
+      }
+      return item;
+    })
+    .filter((i: SearchItem) => i.title);
+  return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
+}
+
+const API_SOURCES: Record<
+  SearchApi,
+  [SearchVia, (q: string, key: string) => Promise<SourceResult>]
+> = {
+  brave: ['brave-api', searchBraveApi],
+  tavily: ['tavily', searchTavily],
+};
+
 const SOURCES: ReadonlyArray<[SearchVia, (q: string) => Promise<SourceResult>]> = [
   ['brave', searchBrave],
   ['duckduckgo', searchDuckDuckGo],
 ];
 
 /**
- * Prueba las fuentes en orden hasta que una traiga resultados. Si alguna
- * respondió bien sin encontrar nada, eso es lo que se informa; si todas
- * fallaron, el motivo del último fallo.
+ * Prueba las fuentes en orden hasta que una traiga resultados: primero la API
+ * con clave, si la hay, y después las de sin clave. Si alguna respondió bien
+ * sin encontrar nada, eso es lo que se informa; si todas fallaron, el motivo
+ * del primer fallo, que es el de la fuente preferida.
  */
-export async function buscar(query: string): Promise<SearchOutcome> {
-  let empty = false;
-  let reason = 'no se pudo buscar';
+export async function buscar(
+  query: string,
+  apiKey?: SearchApiKey | null,
+): Promise<SearchOutcome> {
+  const sources: Array<[SearchVia, () => Promise<SourceResult>]> = [];
+  if (apiKey) {
+    const [via, search] = API_SOURCES[apiKey.api];
+    sources.push([via, () => search(query, apiKey.key)]);
+  }
   for (const [via, search] of SOURCES) {
+    sources.push([via, () => search(query)]);
+  }
+
+  let empty = false;
+  let reason: string | null = null;
+  for (const [via, search] of sources) {
     let result: SourceResult;
     try {
-      result = await search(query);
+      result = await search();
     } catch {
       result = {kind: 'failed', reason: 'no se pudo buscar'};
     }
@@ -235,10 +372,24 @@ export async function buscar(query: string): Promise<SearchOutcome> {
     if (result.kind === 'empty') {
       empty = true;
     } else {
-      reason = result.reason;
+      reason ??= result.reason;
     }
   }
-  return empty ? {kind: 'empty', query} : {kind: 'failed', query, reason};
+  return empty
+    ? {kind: 'empty', query}
+    : {kind: 'failed', query, reason: reason ?? 'no se pudo buscar'};
+}
+
+/** La clave de la API elegida en ajustes, si hay una y se puede leer. */
+async function configuredApiKey(): Promise<SearchApiKey | null> {
+  const api = loadSearchApi();
+  if (!api) {
+    return null;
+  }
+  const secret = await readSecret(SEARCH_API_SECRET[api]);
+  return secret.state === 'ok' && secret.value.trim()
+    ? {api, key: secret.value.trim()}
+    : null;
 }
 
 /* ─── Para el modelo ─── */
@@ -265,5 +416,11 @@ export function formatForModel(outcome: SearchOutcome): string {
 
 /** Busca y devuelve el mensaje para el modelo. Nunca lanza. */
 export async function ejecutarBusqueda(query: string): Promise<string> {
-  return formatForModel(await buscar(query.trim()));
+  let apiKey: SearchApiKey | null = null;
+  try {
+    apiKey = await configuredApiKey();
+  } catch {
+    apiKey = null;
+  }
+  return formatForModel(await buscar(query.trim(), apiKey));
 }

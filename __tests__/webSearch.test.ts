@@ -129,10 +129,15 @@ describe('buscar', () => {
 
   it('pasa a DuckDuckGo si Brave devuelve otra cosa que resultados', async () => {
     mockFetch({
-      brave: {status: 200, body: '<html>captcha</html>'},
+      brave: {status: 200, body: '<html><title>Captcha</title>verifica</html>'},
       ddg: {status: 200, body: ddgPage(['T', 'R'])},
     });
-    expect(await buscar('x')).toMatchObject({kind: 'results', via: 'duckduckgo'});
+    const trace: string[] = [];
+    expect(await buscar('x', null, trace)).toMatchObject({kind: 'results', via: 'duckduckgo'});
+    expect(trace).toEqual([
+      'brave falló: el buscador no devolvió una página de resultados (HTTP 200, 43 car., título "Captcha")',
+      'duckduckgo 1 resultados',
+    ]);
   });
 
   it('la página anti-bots de DuckDuckGo es un fallo, no "sin resultados"', async () => {
@@ -267,6 +272,7 @@ describe('ejecutarBusqueda', () => {
     const line = info.mock.calls[0][0] as string;
     expect(line).toContain('[busqueda] results via=brave n=1 api=brave q="dólar"');
     expect(line).toContain('al modelo: Resultados de la búsqueda');
+    expect(line).toContain('fuentes: brave-api falló: la clave de Brave no es válida · brave 1 resultados');
     expect(line).not.toContain('\n');
     expect(line).not.toContain('secreta');
     info.mockRestore();

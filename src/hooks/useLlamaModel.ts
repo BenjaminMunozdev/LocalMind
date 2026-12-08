@@ -336,7 +336,17 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAlive: true,
 };
 
-const RAM_THRESHOLD = 8 * 1024 * 1024 * 1024; // 8 GB in bytes
+/**
+ * Por debajo de esto el equipo es de poca RAM: ventana automática más chica y
+ * menos turnos en la ventana deslizante.
+ *
+ * Era 8 GiB, y un teléfono que se vende como de 8 GB no llega: el kernel se
+ * queda con una parte y el POCO F6 informa 7,12 GiB. Todos los de 8 GB caían
+ * del lado de poca RAM (4096 en llama.rn, 2048 en LiteRT, dos turnos de
+ * historial). Con 6 GiB, uno de 8 GB cuenta como normal y uno de 6 GB, que
+ * informa unos 5,5, sigue siendo de poca RAM.
+ */
+export const RAM_THRESHOLD = 6 * 1024 * 1024 * 1024;
 
 /**
  * Pares de turnos que viajan a un modelo remoto. Su ventana no depende de la

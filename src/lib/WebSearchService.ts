@@ -394,23 +394,38 @@ async function configuredApiKey(): Promise<SearchApiKey | null> {
 
 /* ─── Para el modelo ─── */
 
-/** El mensaje que vuelve al modelo con lo que trajo la búsqueda. */
+/**
+ * Lo que sigue si la búsqueda no trajo nada. Medido con Gemma 4 E2B: sin el
+ * "no vuelvas a buscar", repite el comando; si solo se le pide avisar que lo
+ * que sabe puede estar desactualizado, contesta "no tengo acceso a noticias
+ * en tiempo real", que es justo lo que no tiene que decir.
+ */
+const WITHOUT_RESULTS =
+  'Díselo al usuario en una frase y ofrécele lo que sabes del tema. No vuelvas a buscar.';
+
+/**
+ * El mensaje que vuelve al modelo con lo que trajo la búsqueda. Va como turno
+ * de usuario y en texto normal, sin una etiqueta al principio: con
+ * "[RESULTADO WEB] …" los modelos pequeños copiaban la etiqueta al empezar su
+ * respuesta.
+ */
 export function formatForModel(outcome: SearchOutcome): string {
   switch (outcome.kind) {
     case 'results':
       return (
-        '[RESULTADO WEB] ' +
+        `Resultados de la búsqueda "${outcome.query}". ` +
+        'Responde con ellos, sin volver a buscar:\n' +
         outcome.items
           .map(
-            r =>
-              `Título: ${r.title}${r.source ? ` (${r.source})` : ''} | Resumen: ${r.snippet}`,
+            (r, i) =>
+              `${i + 1}. ${r.title}${r.source ? ` (${r.source})` : ''}: ${r.snippet}`,
           )
-          .join(' // ')
+          .join('\n')
       );
     case 'empty':
-      return `[RESULTADO WEB] Sin resultados para: ${outcome.query}`;
+      return `La búsqueda "${outcome.query}" no encontró resultados. ${WITHOUT_RESULTS}`;
     case 'failed':
-      return `[RESULTADO WEB] La búsqueda falló: ${outcome.reason}`;
+      return `La búsqueda "${outcome.query}" falló: ${outcome.reason}. ${WITHOUT_RESULTS}`;
   }
 }
 

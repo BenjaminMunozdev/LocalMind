@@ -141,7 +141,7 @@ describe('flujo RAG', () => {
     const {parts} = collector();
     let out = '';
     await ReactTestRenderer.act(async () => {
-      out = await llm.sendMessage('¿qué pasó hoy?', t => parts.push(t));
+      out = await llm.sendMessage('cuéntame algo', t => parts.push(t));
     });
 
     // Dos completions: la interrumpida y la de seguimiento.
@@ -167,7 +167,7 @@ describe('flujo RAG', () => {
     ];
 
     await ReactTestRenderer.act(async () => {
-      await llm.sendMessage('¿qué clima hace?', () => {});
+      await llm.sendMessage('¿y en Valparaíso?', () => {});
     });
 
     const followUpMessages = mockCompletionCalls[1].messages;
@@ -370,7 +370,7 @@ describe('flujo RAG', () => {
     const parts: string[] = [];
     let out = '';
     await ReactTestRenderer.act(async () => {
-      out = await llm.sendMessage('¿qué clima hace?', t => parts.push(t));
+      out = await llm.sendMessage('¿y en Valparaíso?', t => parts.push(t));
     });
 
     // Ni excepción ni segunda completion contra un contexto liberado.
@@ -420,6 +420,58 @@ describe('flujo RAG', () => {
     expect(ejecutarBusqueda).not.toHaveBeenCalled();
     expect(out).toBe('Respuesta directa.');
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('una pregunta de datos de hoy busca antes de preguntarle al modelo', async () => {
+    const tree = await mountAndLoadModel();
+    mockScripts = [{tokens: ['El dólar ', 'está a $1.028.'], text: ''}];
+
+    const parts: string[] = [];
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('¿A cuánto está el dólar hoy en Chile?', t => parts.push(t));
+    });
+
+    // Una sola completion, con la pregunta y los resultados en el mismo
+    // mensaje: el modelo no tiene que pedir la búsqueda.
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('A cuánto está el dólar hoy en Chile', {
+      pageChars: 1200,
+    });
+    expect(mockCompletionCalls).toHaveLength(1);
+    const messages = mockCompletionCalls[0].messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[1].content).toBe(
+      '¿A cuánto está el dólar hoy en Chile?\n\n[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
+    );
+    expect(out).toBe('\n> [Buscando información web...]\nEl dólar está a $1.028.');
+    expect(parts.join('')).toBe(out);
+
+    // El historial guarda la pregunta con sus resultados y la respuesta.
+    mockScripts = [{tokens: ['De nada.'], text: ''}];
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('gracias', () => {});
+    });
+    expect(mockCompletionCalls[1].messages.slice(1).map(m => m.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+    ]);
+    expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('si el modelo pide otra búsqueda tras la automática, no se hace', async () => {
+    const tree = await mountAndLoadModel();
+    mockScripts = [{tokens: ['[BUSCAR:', 'otra', ']'], text: ''}];
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('¿quién ganó el partido de ayer?', () => {});
+    });
+    expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
+    expect(out).not.toContain('BUSCAR');
+    expect(out).toContain('El modelo pidió otra búsqueda: se hace una por turno.');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 });

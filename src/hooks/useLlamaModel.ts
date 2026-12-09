@@ -37,6 +37,7 @@ import {
   PAGE_CHARS_FAST,
   PAGE_CHARS_SLOW,
 } from '../lib/WebSearchService';
+import {freshQuery, needsFreshData} from '../lib/freshness';
 import {fillPromptVars} from '../lib/promptVars';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
@@ -1690,10 +1691,94 @@ export function useLlamaModel(): UseLlamaModel {
           : onSearchCommand,
       );
 
+      // El trozo de página que acompaña a los resultados se lee entero
+      // antes de responder: en un .gguf en CPU cada 100 tokens son unos
+      // 7 s, en GPU o en remoto casi nada.
+      const fastReader =
+        turnEngine.kind === 'remote' ||
+        ('runtime' in turnEngine &&
+          turnEngine.runtime === 'litert' &&
+          'gpu' in turnEngine &&
+          turnEngine.gpu === true);
+      const searchOptions = {
+        pageChars: fastReader ? PAGE_CHARS_FAST : PAGE_CHARS_SLOW,
+      };
+
+      /**
+       * La completion que responde con los resultados ya en el historial.
+       * Una búsqueda por turno: si el modelo vuelve a escribir [BUSCAR:…]
+       * no dispara nada, pero tampoco se muestra. Antes salía como texto
+       * literal, y Gemma 4 E2B reincide justo cuando la búsqueda no trajo
+       * nada, que es cuando menos se entiende.
+       */
+      const answerWithResults = async (
+        engine: ChatEngine,
+        uiPrefix: string,
+      ): Promise<string> => {
+        let uiText = uiPrefix;
+        let searchedAgain = false;
+        const followUp = new CommandInterceptor(onToken, () => {
+          searchedAgain = true;
+        });
+        const followResult = await completeFitting(engine, followUp);
+        followUp.flush();
+        if (searchedAgain && followUp.getEmittedText().trim() === '') {
+          // Sin nada más que el comando, la respuesta quedaría en blanco.
+          onToken(SEARCH_AGAIN_FEEDBACK);
+          uiText += SEARCH_AGAIN_FEEDBACK;
+        }
+
+        // Los timings son los de esta completion: es la respuesta que el
+        // usuario tiene delante.
+        turnStatsRef.current = toStats(
+          followResult,
+          origin,
+          followResult.interrupted,
+        );
+        setLastStats(turnStatsRef.current);
+        setContextUsed(followResult.contextTokens);
+
+        pushMessage({role: 'assistant', content: followUp.getHistoryText()});
+        return uiText + followUp.getEmittedText();
+      };
+
       turnStatsRef.current = null;
       pushMessage({role: 'user', content: text});
 
       try {
+        /* ── Búsqueda antes de preguntar ── */
+
+        // Para "¿a cuánto está el dólar hoy?" y similares la app no espera a
+        // que el modelo lo pida: los chicos a veces contestan de memoria.
+        // Solo en local, que es donde están los modelos que no obedecen; un
+        // remoto sigue el prompt.
+        if (local && useBuiltInSearch && needsFreshData(text)) {
+          onToken(SEARCH_FEEDBACK);
+          const searchResult = await ejecutarBusqueda(
+            freshQuery(text),
+            searchOptions,
+          );
+          const engine = engineRef.current;
+          if (engine !== turnEngine) {
+            onToken(RELEASED_FEEDBACK);
+            return SEARCH_FEEDBACK + RELEASED_FEEDBACK;
+          }
+          // La pregunta ya está en el historial (se guarda antes de esperar
+          // nada); los resultados van en el mismo mensaje y no en otro de
+          // usuario seguido, que LiteRT tomaría como una conversación nueva.
+          const history = messagesRef.current ?? [];
+          const last = history[history.length - 1];
+          if (last?.role === 'user' && last.content === text) {
+            messagesRef.current = [
+              ...history.slice(0, -1),
+              {role: 'user', content: `${text}\n\n${searchResult}`},
+            ];
+          } else {
+            pushMessage({role: 'user', content: searchResult});
+          }
+          return await answerWithResults(engine, SEARCH_FEEDBACK);
+        }
+
         const result = await completeFitting(turnEngine, interceptor);
         interceptor.flush();
 
@@ -1722,20 +1807,9 @@ export function useLlamaModel(): UseLlamaModel {
         // El feedback visual lo emite quien llama, no el interceptor,
         // para que no aparezca en la completion de seguimiento.
         onToken(SEARCH_FEEDBACK);
-        let uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
+        const uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
 
-        // El trozo de página que acompaña a los resultados se lee entero
-        // antes de responder: en un .gguf en CPU cada 100 tokens son unos
-        // 7 s, en GPU o en remoto casi nada.
-        const fastReader =
-          turnEngine.kind === 'remote' ||
-          ('runtime' in turnEngine &&
-            turnEngine.runtime === 'litert' &&
-            'gpu' in turnEngine &&
-            turnEngine.gpu === true);
-        const searchResult = await ejecutarBusqueda(pendingQuery, {
-          pageChars: fastReader ? PAGE_CHARS_FAST : PAGE_CHARS_SLOW,
-        });
+        const searchResult = await ejecutarBusqueda(pendingQuery, searchOptions);
 
         // El modelo puede haberse liberado o cambiado durante la búsqueda:
         // borrar el cargado o elegir otro lo suelta de inmediato. Se sale con
@@ -1753,36 +1827,7 @@ export function useLlamaModel(): UseLlamaModel {
         }
 
         pushMessage({role: 'user', content: searchResult});
-
-        // Una búsqueda por turno: si el modelo vuelve a escribir [BUSCAR:…]
-        // no dispara nada, pero tampoco se muestra. Antes salía como texto
-        // literal, y Gemma 4 E2B reincide justo cuando la búsqueda no trajo
-        // nada, que es cuando menos se entiende.
-        let searchedAgain = false;
-        const followUp = new CommandInterceptor(onToken, () => {
-          searchedAgain = true;
-        });
-        const followResult = await completeFitting(engine, followUp);
-        followUp.flush();
-        if (searchedAgain && followUp.getEmittedText().trim() === '') {
-          // Sin nada más que el comando, la respuesta quedaría en blanco.
-          onToken(SEARCH_AGAIN_FEEDBACK);
-          uiText += SEARCH_AGAIN_FEEDBACK;
-        }
-
-        // En un turno con RAG se reportan los timings de la segunda
-        // completion: es la respuesta que el usuario tiene delante.
-        turnStatsRef.current = toStats(
-          followResult,
-          origin,
-          followResult.interrupted,
-        );
-        setLastStats(turnStatsRef.current);
-        setContextUsed(followResult.contextTokens);
-
-        pushMessage({role: 'assistant', content: followUp.getHistoryText()});
-        uiText += followUp.getEmittedText();
-        return uiText;
+        return await answerWithResults(engine, uiText);
       } catch (err: any) {
         // Solo errores reales: la interrupción ya no pasa por aquí.
         // Una generación fallida no deja métrica válida que mostrar.

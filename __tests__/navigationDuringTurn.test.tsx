@@ -90,7 +90,7 @@ it('la respuesta que termina con el selector de modelos abierto aparece al volve
   });
 
   await ReactTestRenderer.act(async () => {
-    tree.root.findByType(TextInput).props.onChangeText('¿precio del dólar?');
+    tree.root.findByType(TextInput).props.onChangeText('¿qué opinas del dólar?');
   });
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'send'}).props.onPress();
@@ -100,7 +100,7 @@ it('la respuesta que termina con el selector de modelos abierto aparece al volve
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'open-models'}).props.onPress();
   });
-  expect(visibleText(tree)).not.toContain('¿precio del dólar?');
+  expect(visibleText(tree)).not.toContain('¿qué opinas del dólar?');
 
   // Termina mientras se ve el selector.
   await ReactTestRenderer.act(async () => {
@@ -113,7 +113,7 @@ it('la respuesta que termina con el selector de modelos abierto aparece al volve
   });
 
   const text = visibleText(tree);
-  expect(text).toContain('¿precio del dólar?');
+  expect(text).toContain('¿qué opinas del dólar?');
   expect(text).toContain('Primera parte, y el final.');
   // Y quedó guardada entera, no solo la pregunta.
   const saved = loadSession(currentSessionId());

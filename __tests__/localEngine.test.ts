@@ -314,6 +314,26 @@ describe('resultado', () => {
     expect(result.reasoning).toBe('pienso');
   });
 
+  it('no muestra el <think></think> vacío que Qwen escribe sin razonamiento', async () => {
+    const engine = await load();
+    const steps = ['<', '<thi', '<think>', '<think>\n\n', '<think>\n\n</th', '<think>\n\n</think>\n\nEl', '<think>\n\n</think>\n\nEl dólar'];
+    mockTokens = steps.map(content => ({token: 'x', content}));
+    mockResult = {content: '<think>\n\n</think>\n\nEl dólar.'};
+    const deltas: ChatDelta[] = [];
+    const result = await engine.complete(base, d => deltas.push(d));
+    expect(deltas).toEqual([{content: 'El'}, {content: ' dólar'}, {content: '.'}]);
+    expect(result.content).toBe('El dólar.');
+  });
+
+  it('un texto que empieza con < no se retiene', async () => {
+    const engine = await load();
+    mockTokens = [{token: '<', content: '<'}, {token: 'b', content: '<b>'}];
+    mockResult = {content: '<b>hola</b>'};
+    const deltas: ChatDelta[] = [];
+    await engine.complete(base, d => deltas.push(d));
+    expect(deltas.map(d => d.content).join('')).toBe('<b>hola</b>');
+  });
+
   it('traduce las llamadas a herramientas y da un id a las que no lo traen', async () => {
     const engine = await load();
     mockResult = {

@@ -134,6 +134,38 @@ function getInitParams(
  */
 const STOP_WORDS_JINJA = ['</s>'];
 
+/**
+ * Un bloque de razonamiento vacío al principio de la respuesta. Con el
+ * razonamiento apagado, la plantilla de Qwen3.5 ya cierra uno vacío al final
+ * del prompt, y aun así el modelo a veces escribe otro: el parser de llama.rn
+ * lo deja en el contenido y se veía "<think></think>" literal.
+ */
+const EMPTY_THINK = /^\s*<think>\s*<\/think>\s*/;
+
+/** Si el texto puede ser todavía el comienzo de un bloque vacío. */
+function maybeEmptyThink(text: string): boolean {
+  const t = text.trimStart();
+  if (!t) {
+    return false;
+  }
+  if ('<think>'.startsWith(t)) {
+    return true;
+  }
+  const rest = t.match(/^<think>\s*([\s\S]*)$/);
+  return rest !== null && '</think>'.startsWith(rest[1]);
+}
+
+/**
+ * El contenido sin ese bloque. Mientras llega, lo que podría ser su comienzo
+ * se retiene en vez de mostrarse y borrarse después.
+ */
+export function visibleContent(text: string, streaming: boolean): string {
+  if (streaming && maybeEmptyThink(text)) {
+    return '';
+  }
+  return text.replace(EMPTY_THINK, '');
+}
+
 /** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
@@ -311,8 +343,9 @@ function createLocalEngine(
           onDelta({reasoningSoFar: data.reasoning_content});
         }
         if (data.content !== undefined) {
-          const delta = data.content.slice(sent.length);
-          sent = data.content;
+          const shown = visibleContent(data.content, true);
+          const delta = shown.slice(sent.length);
+          sent = shown;
           if (delta) {
             onDelta({content: delta});
           }
@@ -332,7 +365,7 @@ function createLocalEngine(
       }
 
       // El contenido ya viene filtrado de razonamiento cuando hay parseo.
-      const finalText = result.content || result.text || '';
+      const finalText = visibleContent(result.content || result.text || '', false);
       // Red de seguridad: si el parseo parcial falló en todos los tokens, la
       // UI se habría quedado vacía. El resultado final sí trae el texto.
       if (finalText.length > sent.length) {

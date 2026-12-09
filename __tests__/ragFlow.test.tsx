@@ -75,8 +75,10 @@ jest.mock('llama.rn', () => ({
 }));
 
 jest.mock('../src/lib/WebSearchService', () => ({
-  PAGE_CHARS_SLOW: 1200,
+  PAGE_CHARS_SLOW: 600,
   PAGE_CHARS_FAST: 2400,
+  SNIPPET_CHARS_SLOW: 160,
+  SNIPPET_CHARS_FAST: 280,
   ejecutarBusqueda: jest.fn(
     async () => '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
   ),
@@ -147,7 +149,7 @@ describe('flujo RAG', () => {
     // Dos completions: la interrumpida y la de seguimiento.
     expect(mockCompletionCalls).toHaveLength(2);
     // Un .gguf lee el prompt despacio: el trozo de página va corto.
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy', {pageChars: 1200});
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy', {pageChars: 600, snippetChars: 160});
 
     const ui = parts.join('');
     expect(ui).toContain('Déjame ver. ');
@@ -209,7 +211,7 @@ describe('flujo RAG', () => {
 
     expect(mockCompletionCalls).toHaveLength(2);
     expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno', {pageChars: 1200});
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno', {pageChars: 600, snippetChars: 160});
     expect(parts.join('')).toContain('No sé, ');
     expect(parts.join('')).not.toContain('BUSCAR');
     // Había texto además del comando: no hace falta la nota.
@@ -436,7 +438,8 @@ describe('flujo RAG', () => {
     // Una sola completion, con la pregunta y los resultados en el mismo
     // mensaje: el modelo no tiene que pedir la búsqueda.
     expect(ejecutarBusqueda).toHaveBeenCalledWith('A cuánto está el dólar hoy en Chile', {
-      pageChars: 1200,
+      pageChars: 600,
+      snippetChars: 160,
     });
     expect(mockCompletionCalls).toHaveLength(1);
     const messages = mockCompletionCalls[0].messages;

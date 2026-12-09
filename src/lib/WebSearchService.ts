@@ -395,10 +395,15 @@ export function parseYou(text: string): SearchItem[] {
     const highlights: string[] = Array.isArray(r?.contents?.highlights)
       ? r.contents.highlights.map((h: unknown) => plainSnippet(String(h).replace(/^#.*\n?/, '')))
       : [];
+    // La descripción, y un fragmento solo si trae la cifra que a ella le
+    // falta: juntarlos todos repetía el título tres veces y cada token
+    // cuesta en un .gguf.
     const description = clean(String(r?.description ?? ''));
-    const parts = [description, ...highlights].filter(
-      (part, i, all) => part && all.indexOf(part) === i,
-    );
+    const withNumber = highlights.find(h => /\d/.test(h) && !description.includes(h));
+    const parts = description ? [description] : highlights.slice(0, 1);
+    if (withNumber && !/\d/.test(description) && !parts.includes(withNumber)) {
+      parts.push(withNumber);
+    }
     const item: SearchItem = {title, snippet: cut(parts.join(' … '), MAX_SNIPPET)};
     const source = hostOf(r?.url);
     if (source) {
@@ -531,7 +536,8 @@ export function formatForModel(
         outcome.items
           .map((r, i) => {
             const about = [r.source, r.date].filter(Boolean).join(', ');
-            return `${i + 1}. ${r.title}${about ? ` (${about})` : ''}: ${r.snippet}`;
+            const head = `${i + 1}. ${r.title}${about ? ` (${about})` : ''}`;
+            return r.snippet ? `${head}: ${r.snippet}` : head;
           })
           .join('\n');
       const page = outcome.page;
@@ -576,16 +582,22 @@ function randomMark(): string {
 }
 
 /**
- * Cuánto de la página se le pasa al modelo, en caracteres (unos 4 por
- * token). Con un .gguf en CPU, que lee unos 11-17 tokens por segundo, 1200
- * caracteres son unos 20 s más; en GPU o en remoto casi nada.
+ * Cuánto de la página se le pasa al modelo, en caracteres. Con un .gguf en
+ * CPU, que lee unos 11-17 tokens por segundo, cada carácter cuenta: Qwen
+ * parte cada dígito en un token, y un mensaje de 2200 caracteres con
+ * cifras fueron 700 tokens, unos 50 s. En GPU o en remoto casi nada.
  */
-export const PAGE_CHARS_SLOW = 1200;
+export const PAGE_CHARS_SLOW = 600;
 export const PAGE_CHARS_FAST = 2400;
+/** Tope de cada resumen, con el mismo criterio. */
+export const SNIPPET_CHARS_SLOW = 160;
+export const SNIPPET_CHARS_FAST = MAX_SNIPPET;
 
 export interface SearchOptions {
   /** Tope del trozo de página; 0 no la lee. */
   pageChars?: number;
+  /** Tope de cada resumen. */
+  snippetChars?: number;
 }
 
 /** Busca y devuelve el mensaje para el modelo. Nunca lanza. */
@@ -599,18 +611,27 @@ export async function ejecutarBusqueda(
   } catch {
     apiKey = null;
   }
+  const started = Date.now();
   const trace: string[] = [];
   const q = query.trim();
   let outcome = await buscar(q, apiKey, trace);
   const pageChars = options.pageChars ?? PAGE_CHARS_SLOW;
-  const target = outcome.kind === 'results' ? pageToRead(outcome.items) : undefined;
-  if (outcome.kind === 'results' && target?.url && pageChars > 0) {
-    const page = await readPage(target.url, q, pageChars, trace);
-    if (page) {
-      outcome = {...outcome, page};
-    }
+  const snippetChars = options.snippetChars ?? SNIPPET_CHARS_SLOW;
+  if (outcome.kind === 'results') {
+    const target = pageToRead(outcome.items);
+    const page =
+      target?.url && pageChars > 0
+        ? await readPage(target.url, q, pageChars, trace)
+        : null;
+    // Con el trozo de su página, el resumen de ese resultado sobra.
+    const items = outcome.items.map(r => ({
+      ...r,
+      snippet: page && r.url === page.url ? '' : cut(r.snippet, snippetChars),
+    }));
+    outcome = page ? {...outcome, items, page} : {...outcome, items};
   }
   const message = formatForModel(outcome);
+  trace.push(`${((Date.now() - started) / 1000).toFixed(1)} s`);
   logOutcome(outcome, message, apiKey?.api ?? null, trace);
   return message;
 }

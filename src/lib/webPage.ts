@@ -75,8 +75,11 @@ function cutPassage(text: string): string {
 
 /**
  * Los párrafos que más palabras de la consulta nombran, con preferencia por
- * los que traen cifras, en el orden de la página y hasta `maxChars`. Vacío si
- * ninguno habla del tema: un trozo cualquiera solo distrae al modelo.
+ * los que traen cifras, en el orden de la página y hasta `maxChars`. Solo los
+ * que están cerca del mejor: medido con "dólar hoy chile", los que nombran
+ * "dólar" y "Chile" sin una cifra eran explicaciones de qué es el tipo de
+ * cambio, y llenaban el trozo. Vacío si ninguno habla del tema: un trozo
+ * cualquiera solo distrae al modelo, y cada token cuesta en un .gguf.
  */
 export function pickPassages(
   markdown: string,
@@ -96,15 +99,19 @@ export function pickPassages(
     .map((text, index) => {
       const norm = normalize(text);
       const hits = terms.filter(t => norm.includes(t)).length;
-      const score = hits === 0 ? 0 : hits + (/\d/.test(text) ? 1 : 0);
+      const score = hits === 0 ? 0 : hits + (/\d/.test(text) ? 2 : 0);
       return {text: cutPassage(text), index, score};
     })
     .filter(p => p.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index);
+  const floor = scored.length > 0 ? scored[0].score - 1 : 0;
 
   const chosen: typeof scored = [];
   let used = 0;
   for (const p of scored) {
+    if (p.score < floor) {
+      break;
+    }
     if (chosen.some(c => c.text === p.text)) {
       continue;
     }

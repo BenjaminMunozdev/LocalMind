@@ -370,6 +370,11 @@ async function searchTavily(query: string, key: string): Promise<SourceResult> {
  * la página y su fecha. La sección "knowledge" no se usa: medido, para "último
  * partido de Colo-Colo" traía uno de 2025 como si fuera el más reciente.
  */
+/** Los fragmentos de You.com vienen en markdown: sin encabezados ni negritas. */
+function plainSnippet(text: string): string {
+  return clean(text.replace(/[#*_`]+/g, ''));
+}
+
 export function parseYou(text: string): SearchItem[] {
   let web: unknown;
   try {
@@ -388,7 +393,7 @@ export function parseYou(text: string): SearchItem[] {
     }
     // Los fragmentos suelen empezar repitiendo el título como encabezado.
     const highlights: string[] = Array.isArray(r?.contents?.highlights)
-      ? r.contents.highlights.map((h: unknown) => clean(String(h).replace(/^#.*\n?/, '')))
+      ? r.contents.highlights.map((h: unknown) => plainSnippet(String(h).replace(/^#.*\n?/, '')))
       : [];
     const description = clean(String(r?.description ?? ''));
     const parts = [description, ...highlights].filter(
@@ -552,6 +557,20 @@ export function formatForModel(
   }
 }
 
+/**
+ * Qué resultado leer: el más reciente, si hay fechas; si no, el primero con
+ * dirección. Medido con "dólar hoy chile": el primero era una calculadora
+ * fechada en agosto que solo explicaba qué es el dólar, y el tercero, de
+ * Infobae y de ese mismo día, traía el cierre.
+ */
+function pageToRead(items: SearchItem[]): SearchItem | undefined {
+  const withUrl = items.filter(r => r.url);
+  return withUrl.reduce<SearchItem | undefined>(
+    (best, r) => (!best || (r.date && (!best.date || r.date > best.date)) ? r : best),
+    undefined,
+  );
+}
+
 function randomMark(): string {
   return `web-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -584,9 +603,9 @@ export async function ejecutarBusqueda(
   const q = query.trim();
   let outcome = await buscar(q, apiKey, trace);
   const pageChars = options.pageChars ?? PAGE_CHARS_SLOW;
-  const first = outcome.kind === 'results' ? outcome.items.find(r => r.url) : undefined;
-  if (outcome.kind === 'results' && first?.url && pageChars > 0) {
-    const page = await readPage(first.url, q, pageChars, trace);
+  const target = outcome.kind === 'results' ? pageToRead(outcome.items) : undefined;
+  if (outcome.kind === 'results' && target?.url && pageChars > 0) {
+    const page = await readPage(target.url, q, pageChars, trace);
     if (page) {
       outcome = {...outcome, page};
     }

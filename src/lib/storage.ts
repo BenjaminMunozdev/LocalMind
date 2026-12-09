@@ -999,9 +999,11 @@ export function endModelLoad(): void {
 /* ─── GPU de LiteRT-LM ─── */
 
 /**
- * Archivos .litertlm que ya fallaron en GPU aquí. Probar la GPU cuesta una
- * carga entera antes de caer a CPU, y en un equipo donde no va no va a ir la
- * próxima vez: se apunta y se carga directo en CPU.
+ * Archivos .litertlm cuya última carga en GPU falló. Probar la GPU cuesta
+ * una carga entera antes de caer a CPU: la siguiente va directo a CPU. Pero
+ * la marca no es para siempre: el fallo suele ser de memoria (Gemma E4B
+ * falló con otras apps abiertas y cargó en GPU con ellas cerradas), así que
+ * tras esa carga en CPU se borra y la siguiente vuelve a probar la GPU.
  */
 function readGpuFailed(): string[] {
   const s = ready();
@@ -1018,6 +1020,19 @@ function readGpuFailed(): string[] {
 
 export function hasGpuFailed(path: string): boolean {
   return readGpuFailed().includes(path);
+}
+
+export function clearGpuFailed(path: string): void {
+  const s = ready();
+  const current = readGpuFailed();
+  if (!s || !current.includes(path)) {
+    return;
+  }
+  try {
+    s.set(KEYS.litertGpuFailed, JSON.stringify(current.filter(p => p !== path)));
+  } catch {
+    // Con la marca, la próxima carga va en CPU una vez más, nada más.
+  }
 }
 
 export function markGpuFailed(path: string): void {

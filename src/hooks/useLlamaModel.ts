@@ -444,6 +444,20 @@ const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
 /**
+ * Los avisos los escribe la app, no el modelo: no son tokens. Tras el de la
+ * búsqueda el modelo aún tiene que leer los resultados, y contar desde el
+ * aviso mezclaba la búsqueda y la lectura en la velocidad de escritura (con
+ * Gemma E4B, 4,5 tok/s en pantalla para 11,8 reales).
+ */
+export function isSearchNotice(token: string): boolean {
+  return (
+    token === SEARCH_FEEDBACK ||
+    token === SEARCH_AGAIN_FEEDBACK ||
+    token === RELEASED_FEEDBACK
+  );
+}
+
+/**
  * Traduce el resultado de un motor a las métricas que ve la UI. `partial`
  * viene de si la generación se cortó, y 'stopped' de si fue el usuario quien
  * la cortó: el motor sabe que lo interrumpieron, pero no quién.

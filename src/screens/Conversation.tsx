@@ -19,10 +19,11 @@ import {
 } from 'react-native';
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {
-  GenerationStats,
-  ModelStatus,
-  UseLlamaModel,
+import {
+  isSearchNotice,
+  type GenerationStats,
+  type ModelStatus,
+  type UseLlamaModel,
 } from '../hooks/useLlamaModel';
 import {memoryWarningText} from '../lib/memoryWarning';
 import {isLiteRtModel} from '../lib/engines/litert';
@@ -736,12 +737,22 @@ export default function Conversation({
       const turn = llm.sendMessage(
         text,
         token => {
-          if (startedAtRef.current === 0) {
-            startedAtRef.current = Date.now();
+          if (isSearchNotice(token)) {
+            // Lo que venga después es otra lectura: el cronómetro vuelve a
+            // esperar al primer token del modelo.
+            startedAtRef.current = 0;
+            sentAtRef.current = Date.now();
+            setTokenCount(0);
+            setElapsed(0);
+            setWaiting(0);
+          } else {
+            if (startedAtRef.current === 0) {
+              startedAtRef.current = Date.now();
+            }
+            setTokenCount(prev => prev + 1);
           }
           liveRef.current.text += token;
           setStreamText(prev => prev + token);
-          setTokenCount(prev => prev + 1);
           // El hook se autolimita: esto NO escribe en disco por token.
           persistPartial(
             asked as StoredBlock[],

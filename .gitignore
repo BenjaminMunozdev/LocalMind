@@ -79,3 +79,7 @@ android/app/src/main/assets/ggml-hexagon/
 
 # APK compilado guardado fuera de build/
 apk/
+
+# Modelos: viven en el teléfono, nunca en el repositorio
+*.gguf
+*.litertlm

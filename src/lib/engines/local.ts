@@ -361,7 +361,13 @@ function createLocalEngine(
     },
 
     // llama.rn RESUELVE la completion con `interrupted: true`, no la rechaza.
-    stop: () => context.stopCompletion(),
+    // Su stopCompletion dice devolver una promesa, pero en 0.12.5 la función
+    // JSI devuelve undefined: el `.catch` de quien llama lanzaba un
+    // TypeError dentro del callback de tokens y cerraba la app justo al
+    // pedir una búsqueda. Envuelto, siempre es una promesa.
+    stop: async () => {
+      await context.stopCompletion();
+    },
 
     whenIdle: () => inFlight ?? Promise.resolve(),
 

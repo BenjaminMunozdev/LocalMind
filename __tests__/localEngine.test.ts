@@ -384,4 +384,14 @@ describe('ciclo de vida', () => {
     expect(mockContext.stopCompletion).toHaveBeenCalledTimes(1);
     expect(mockContext.release).toHaveBeenCalledTimes(1);
   });
+
+  it('stop es una promesa aunque llama.rn devuelva undefined', async () => {
+    // Así es la función JSI de llama.rn 0.12.5: el `.catch` del que pide una
+    // búsqueda lanzaba y cerraba la app.
+    mockContext.stopCompletion.mockImplementationOnce((() => undefined) as any);
+    const engine = await load();
+    const stopped = engine.stop();
+    expect(stopped).toBeInstanceOf(Promise);
+    await expect(stopped.catch(() => {})).resolves.toBeUndefined();
+  });
 });

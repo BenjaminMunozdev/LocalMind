@@ -66,6 +66,20 @@ jest.mock('llama.rn', () => ({
   releaseAllLlama: jest.fn(async () => {}),
 }));
 
+let mockSearchDone: ((text: string) => void) | null = null;
+jest.mock('../src/lib/WebSearchService', () => ({
+  PAGE_CHARS_SLOW: 600,
+  PAGE_CHARS_FAST: 2400,
+  SNIPPET_CHARS_SLOW: 160,
+  SNIPPET_CHARS_FAST: 280,
+  ejecutarBusqueda: jest.fn(
+    () =>
+      new Promise<string>(resolve => {
+        mockSearchDone = resolve;
+      }),
+  ),
+}));
+
 import App from '../App';
 import Conversation from '../src/screens/Conversation';
 import {pick} from '@react-native-documents/picker';
@@ -105,6 +119,7 @@ beforeEach(() => {
   resetAll();
   mockCall = 0;
   mockFinish = null;
+  mockSearchDone = null;
   (pick as jest.Mock).mockResolvedValue([
     {uri: 'content://downloads/1', name: 'modelo.gguf', size: 1024},
   ]);
@@ -169,4 +184,43 @@ it('las respuestas guardadas sin métricas, o con unas rotas, se abren sin ellas
   expect(text).not.toContain('lectura');
   expect(text).not.toContain('escritura');
   await ReactTestRenderer.act(() => tree.unmount());
+});
+
+it('el aviso de búsqueda no cuenta como token ni arranca el cronómetro', async () => {
+  jest.useFakeTimers();
+  try {
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(<App />);
+    });
+    await ReactTestRenderer.act(async () => {
+      await tree.root.findByType(Conversation).props.llm.pickAndLoadModel();
+    });
+
+    await ask(tree, '¿a cuánto está el dólar hoy?');
+    expect(textOf(tree)).toContain('Buscando información web');
+    // Busca y después lee: ni «tok/s» ni segundos de escritura todavía.
+    await ReactTestRenderer.act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(textOf(tree)).toContain('leyendo · 3.0 s');
+    expect(textOf(tree)).not.toContain('tok/s');
+
+    await ReactTestRenderer.act(async () => {
+      mockSearchDone?.('Resultados: el dólar está a 1.022 pesos');
+    });
+    await ReactTestRenderer.act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    // La espera sigue contando desde el aviso (búsqueda + lectura), sin tok/s.
+    expect(textOf(tree)).toContain('leyendo · 5.0 s');
+    expect(textOf(tree)).not.toContain('tok/s');
+
+    await ReactTestRenderer.act(async () => {
+      mockFinish?.();
+    });
+    await ReactTestRenderer.act(() => tree.unmount());
+  } finally {
+    jest.useRealTimers();
+  }
 });

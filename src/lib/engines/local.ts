@@ -298,13 +298,8 @@ function createLocalEngine(
                     : JSON.stringify(request.tool_choice),
               }
             : {}),
-          // llama.rn lo tipa como `object`, pero solo le hace JSON.stringify
-          // antes de pasarlo al nativo: un booleano llega como "true".
           ...(request.parallel_tool_calls !== undefined
-            ? {
-                parallel_tool_calls:
-                  request.parallel_tool_calls as unknown as object,
-              }
+            ? {parallel_tool_calls: request.parallel_tool_calls}
             : {}),
         }
       : {stop: STOP_WORDS}),

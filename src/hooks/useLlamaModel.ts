@@ -57,6 +57,7 @@ import {
   endModelLoad,
   loadPendingLoad,
   forgetGpuFailed,
+  clearGpuFailed,
   hasGpuFailed,
   markGpuFailed,
   currentSessionId,
@@ -1045,9 +1046,15 @@ export function useLlamaModel(): UseLlamaModel {
       setContextUsed(0);
       setGpuEnabled(engine.gpu);
       setLocalRuntime(engine.runtime);
-      if (engine.runtime === 'litert' && engine.gpuError) {
-        // La próxima carga de este archivo va directo a CPU.
-        markGpuFailed(path);
+      if (engine.runtime === 'litert') {
+        if (engine.gpuError) {
+          // La próxima carga de este archivo va directo a CPU.
+          markGpuFailed(path);
+        } else if (!engine.gpu) {
+          // Ya se cargó en CPU una vez tras el fallo: la próxima prueba la
+          // GPU otra vez, por si lo que faltaba era memoria.
+          clearGpuFailed(path);
+        }
       }
       setGpuError(engine.runtime === 'litert' ? engine.gpuError : null);
       setReducedLoad(safe);

@@ -122,6 +122,24 @@ describe('carga', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('tras una carga en CPU por el fallo, la siguiente vuelve a probar la GPU', async () => {
+    // El fallo suele ser de memoria: con otras apps cerradas la GPU carga.
+    native.load
+      .mockResolvedValueOnce({backend: 'cpu', gpuError: 'sin memoria'})
+      .mockResolvedValueOnce({backend: 'cpu'});
+    const tree = await mount();
+    await pickModel();
+    await pickModel();
+    const path = native.load.mock.calls[0][0];
+    expect(native.load.mock.calls[1][1].preferGpu).toBe(false);
+    expect(hasGpuFailed(path)).toBe(false);
+
+    await pickModel();
+    expect(native.load.mock.calls[2][1].preferGpu).toBe(true);
+    expect(llm.gpuEnabled).toBe(true);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('genera por el motor LiteRT', async () => {
     const tree = await mount();
     await pickModel();

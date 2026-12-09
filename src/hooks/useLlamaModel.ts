@@ -36,6 +36,8 @@ import {
   ejecutarBusqueda,
   PAGE_CHARS_FAST,
   PAGE_CHARS_SLOW,
+  SNIPPET_CHARS_FAST,
+  SNIPPET_CHARS_SLOW,
 } from '../lib/WebSearchService';
 import {freshQuery, needsFreshData} from '../lib/freshness';
 import {fillPromptVars} from '../lib/promptVars';
@@ -1700,9 +1702,9 @@ export function useLlamaModel(): UseLlamaModel {
           turnEngine.runtime === 'litert' &&
           'gpu' in turnEngine &&
           turnEngine.gpu === true);
-      const searchOptions = {
-        pageChars: fastReader ? PAGE_CHARS_FAST : PAGE_CHARS_SLOW,
-      };
+      const searchOptions = fastReader
+        ? {pageChars: PAGE_CHARS_FAST, snippetChars: SNIPPET_CHARS_FAST}
+        : {pageChars: PAGE_CHARS_SLOW, snippetChars: SNIPPET_CHARS_SLOW};
 
       /**
        * La completion que responde con los resultados ya en el historial.

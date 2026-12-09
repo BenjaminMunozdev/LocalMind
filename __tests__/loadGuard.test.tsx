@@ -135,7 +135,9 @@ describe('carga que cierra la app', () => {
     await pickModel();
     expect(llm.status).toBe('ready');
     expect(loadPendingLoad()).toBeNull();
-    expect(initMock.mock.calls[0][0].n_gpu_layers).toBe(99);
+    // La primaria: lote grande, y en CPU como todas (ver getInitParams).
+    expect(initMock.mock.calls[0][0].n_batch).toBeGreaterThan(256);
+    expect(initMock.mock.calls[0][0].n_gpu_layers).toBe(0);
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
@@ -154,7 +156,7 @@ describe('carga que cierra la app', () => {
 
     expect(llm.status).toBe('ready');
     const params = initMock.mock.calls[0][0];
-    expect(params.n_gpu_layers).toBe(0);
+    expect(params.n_batch).toBe(256);
     expect(params.n_ctx).toBeLessThan(4096);
     expect(llm.reducedLoad).toBe(true);
     expect(textOf(second)).toContain('modo reducido');
@@ -172,7 +174,7 @@ describe('carga que cierra la app', () => {
     const tree = await mount();
 
     expect(llm.status).toBe('ready');
-    expect(initMock.mock.calls[0][0].n_gpu_layers).toBe(0);
+    expect(initMock.mock.calls[0][0].n_batch).toBe(256);
     expect(textOf(tree)).toContain('modo reducido');
 
     await ReactTestRenderer.act(() => tree.unmount());

@@ -75,6 +75,12 @@ function chooseContext(
  *
  * El repack, el micro-lote y la ventana automática los decide la memoria
  * libre (ver loadPlan). La reserva va siempre en el modo que menos ocupa.
+ *
+ * Siempre en CPU. llama.rn usa la GPU por OpenCL en cuanto puede abrir
+ * libOpenCL.so, y desde que el manifiesto la declara (para LiteRT) puede.
+ * Su backend OpenCL solo rinde con Q4_0 y Q6_K; con el resto, que es casi
+ * todo lo que se descarga (Q4_K_M y similares), el Nemotron bajó a 0,3
+ * tok/s en el POCO F6. En CPU es lo medido: Qwen3.5-4B Q4_K_M a 8 tok/s.
  */
 function getInitParams(
   isLowMemory: boolean,
@@ -89,7 +95,7 @@ function getInitParams(
       n_batch: isLowMemory ? 512 : 1024,
       n_ubatch: plan.nUbatch,
       no_extra_bufts: !plan.repack,
-      n_gpu_layers: 99,
+      n_gpu_layers: 0,
       use_mlock: false,
       use_mmap: true,
     },

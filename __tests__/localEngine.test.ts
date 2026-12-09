@@ -109,6 +109,8 @@ describe('carga', () => {
     expect(calls.map(c => c[0].n_gpu_layers)).toEqual([0, 0]);
     // Sin la GPU como dispositivo: si no, recibe igual el prompt.
     expect(calls.map(c => c[0].no_gpu_devices)).toEqual([true, true]);
+    // Y con la lista explícita: sin ella, llama.rn ignora no_gpu_devices.
+    expect(calls.map(c => c[0].devices)).toEqual([['CPU'], ['CPU']]);
   });
 
   it('sin memoria para el primario, la ventana efectiva es la de reserva', async () => {

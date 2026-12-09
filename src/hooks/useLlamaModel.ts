@@ -111,6 +111,10 @@ export interface GenerationStats {
   /** Latencia del prefill; lo más cercano a time-to-first-token. */
   promptMs: number;
   tokensPredicted: number;
+  /** Tokens del prompt leídos en este turno (sin la caché), si se saben. */
+  promptTokens?: number;
+  /** Velocidad de esa lectura, si se sabe. */
+  promptPerSecond?: number;
   /** La generación se cortó antes de terminar: el dato está incompleto. */
   partial: boolean;
   /**
@@ -212,6 +216,12 @@ export interface UseLlamaModel {
 
   /** Métricas de la última completion, o null si aún no hubo ninguna. */
   lastStats: GenerationStats | null;
+  /**
+   * Las métricas del turno que acaba de resolver sendMessage, leídas en el
+   * momento: el estado de React aún no se actualizó cuando la promesa
+   * resuelve, y cada respuesta guarda las suyas.
+   */
+  turnStats: () => GenerationStats | null;
   /** Ocupación del contexto, o null si no hay modelo cargado. */
   contextUsage: ContextUsage | null;
   /** Uso de memoria del proceso, no del modelo. */
@@ -756,6 +766,8 @@ export function useLlamaModel(): UseLlamaModel {
   );
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
+  const turnStatsRef = useRef<GenerationStats | null>(null);
+  const turnStats = useCallback(() => turnStatsRef.current, []);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
   // reserva si el primario se quedó sin memoria.
   const [contextTotal, setContextTotal] = useState(() =>
@@ -1674,6 +1686,7 @@ export function useLlamaModel(): UseLlamaModel {
           : onSearchCommand,
       );
 
+      turnStatsRef.current = null;
       pushMessage({role: 'user', content: text});
 
       try {
@@ -1689,9 +1702,13 @@ export function useLlamaModel(): UseLlamaModel {
         if (pendingQuery === null || stoppedByUser) {
           // Sin RAG la primera completion ES la respuesta que se está leyendo.
           // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
-          setLastStats(
-            toStats(result, origin, result.interrupted, stoppedByUser),
+          turnStatsRef.current = toStats(
+            result,
+            origin,
+            result.interrupted,
+            stoppedByUser,
           );
+          setLastStats(turnStatsRef.current);
           setContextUsed(result.contextTokens);
           return interceptor.getEmittedText();
         }
@@ -1714,7 +1731,8 @@ export function useLlamaModel(): UseLlamaModel {
           onToken(RELEASED_FEEDBACK);
           // La métrica que queda es la de la primera completion, y está
           // incompleta: se marca parcial en vez de ocultarse.
-          setLastStats(toStats(result, origin, true));
+          turnStatsRef.current = toStats(result, origin, true);
+          setLastStats(turnStatsRef.current);
           setContextUsed(result.contextTokens);
           return uiText + RELEASED_FEEDBACK;
         }
@@ -1739,7 +1757,12 @@ export function useLlamaModel(): UseLlamaModel {
 
         // En un turno con RAG se reportan los timings de la segunda
         // completion: es la respuesta que el usuario tiene delante.
-        setLastStats(toStats(followResult, origin, followResult.interrupted));
+        turnStatsRef.current = toStats(
+          followResult,
+          origin,
+          followResult.interrupted,
+        );
+        setLastStats(turnStatsRef.current);
         setContextUsed(followResult.contextTokens);
 
         pushMessage({role: 'assistant', content: followUp.getHistoryText()});
@@ -1748,6 +1771,7 @@ export function useLlamaModel(): UseLlamaModel {
       } catch (err: any) {
         // Solo errores reales: la interrupción ya no pasa por aquí.
         // Una generación fallida no deja métrica válida que mostrar.
+        turnStatsRef.current = null;
         setLastStats(null);
         interceptor.flush();
         pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
@@ -1797,6 +1821,7 @@ export function useLlamaModel(): UseLlamaModel {
     stopGeneration,
     releaseModel,
     lastStats,
+    turnStats,
     // En remoto, sin cuenta del proveedor no hay ocupación que enseñar.
     contextUsage:
       contextTotal > 0 && (activeModel?.kind !== 'remote' || contextUsed > 0)

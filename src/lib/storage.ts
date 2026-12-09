@@ -22,6 +22,7 @@
 
 import {createMMKV} from 'react-native-mmkv';
 import type {ChatMessage} from './chat/types';
+import type {GenerationStats} from '../hooks/useLlamaModel';
 
 /* ─── Esquema ─── */
 
@@ -92,6 +93,12 @@ export interface StoredBlock {
    * una respuesta cerrada y no vuelve al contexto del modelo.
    */
   partial?: boolean;
+  /**
+   * Lectura y escritura del turno que produjo esta respuesta. Cada una
+   * guarda las suyas: la conversación queda con su historial de velocidades.
+   * Las guardadas antes de esto no las tienen.
+   */
+  stats?: GenerationStats;
 }
 
 /**

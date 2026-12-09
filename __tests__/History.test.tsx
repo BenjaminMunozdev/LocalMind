@@ -71,6 +71,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     stopGeneration: jest.fn(async () => {}),
     releaseModel: jest.fn(async () => {}),
     lastStats: null,
+    turnStats: jest.fn(() => null),
     contextUsage: null,
     processMemory: null,
     refreshProcessMemory: jest.fn(async () => {}),

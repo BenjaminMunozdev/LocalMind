@@ -64,7 +64,14 @@ const COPY_INSET = (layout.action.hit - icon.action) / 2;
 type Block =
   | {id: string; kind: 'user'; text: string}
   // `partial`: el proceso murió mientras el modelo escribía esto.
-  | {id: string; kind: 'text'; text: string; partial?: boolean}
+  // `stats`: lectura y escritura del turno que la produjo.
+  | {
+      id: string;
+      kind: 'text';
+      text: string;
+      partial?: boolean;
+      stats?: GenerationStats;
+    }
   | {id: string; kind: 'reasoning'; text: string; partial?: boolean}
   | {id: string; kind: 'system'; text: string; level: 'info' | 'error' | 'success'};
 
@@ -213,13 +220,7 @@ function SystemBlock({text, level}: {text: string; level: string}) {
  * Memoizado: un bloque cerrado no cambia, así que ni los tokens del turno en
  * curso ni nada de la pantalla tienen por qué volver a dibujarlo.
  */
-const RenderBlock = memo(function RenderBlockInner({
-  block,
-  metrics,
-}: {
-  block: Block;
-  metrics?: string | null;
-}) {
+const RenderBlock = memo(function RenderBlockInner({block}: {block: Block}) {
   switch (block.kind) {
     case 'user':
       return <UserBlock text={block.text} />;
@@ -228,7 +229,7 @@ const RenderBlock = memo(function RenderBlockInner({
         <ModelBlock
           text={block.text}
           partial={block.partial}
-          metrics={metrics}
+          metrics={hasStats(block.stats) ? statsLine(block.stats) : null}
         />
       );
     case 'reasoning':
@@ -245,16 +246,55 @@ function formatTokens(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
-/** Métricas del último turno, solo con lo que el motor sabe de verdad. */
+/** Por debajo de 10 tok/s el entero miente: 2,4 no es 2. */
+function formatRate(perSecond: number): string {
+  return perSecond >= 10 ? String(Math.round(perSecond)) : perSecond.toFixed(1);
+}
+
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/**
+ * Las métricas se guardan con la conversación: una guardada a medias o por
+ * otra versión no debe tumbar el render.
+ */
+function hasStats(stats: GenerationStats | undefined): stats is GenerationStats {
+  return (
+    stats != null &&
+    typeof stats.promptMs === 'number' &&
+    typeof stats.tokensPerSecond === 'number' &&
+    typeof stats.tokensPredicted === 'number'
+  );
+}
+
+/**
+ * Métricas de una respuesta, solo con lo que el motor sabe de verdad: una
+ * línea para la lectura del mensaje y otra para la escritura.
+ */
 function statsLine(stats: GenerationStats): string {
+  // En remoto la espera incluye la red: no es una lectura.
+  let reading = `espera ${formatSeconds(stats.promptMs)}`;
+  if (stats.origin === 'local') {
+    const read = stats.promptTokens ?? 0;
+    const perSecond = stats.promptPerSecond ?? 0;
+    reading =
+      read > 0
+        ? [
+            `lectura ${read} tok`,
+            ...(perSecond > 0 ? [`${formatRate(perSecond)} tok/s`] : []),
+            formatSeconds(stats.promptMs),
+          ].join(' · ')
+        : `lectura ${formatSeconds(stats.promptMs)}`;
+  }
   const parts: string[] = [];
   // Sin cuenta de tokens del proveedor, se calla en vez de inventar.
   if (stats.tokensKnown) {
-    parts.push(`${Math.round(stats.tokensPerSecond)} tok/s`);
-  }
-  parts.push(`${(stats.promptMs / 1000).toFixed(1)} s`);
-  if (stats.tokensKnown) {
-    parts.push(`${stats.tokensPredicted} tok`);
+    parts.push(`escritura ${stats.tokensPredicted} tok`);
+    parts.push(`${formatRate(stats.tokensPerSecond)} tok/s`);
+    if (stats.msPerToken > 0 && stats.tokensPredicted > 0) {
+      parts.push(formatSeconds(stats.tokensPredicted * stats.msPerToken));
+    }
   }
   if (stats.partial) {
     parts.push('parcial');
@@ -272,7 +312,7 @@ function statsLine(stats: GenerationStats): string {
   if (stats.stopReason === 'filtered') {
     parts.push('cortada por el proveedor');
   }
-  return parts.join(' · ');
+  return parts.length > 0 ? `${reading}\n${parts.join(' · ')}` : reading;
 }
 
 function getPlaceholder(status: ModelStatus): string {
@@ -323,6 +363,9 @@ export default function Conversation({
   // del prompt son varios segundos sin generar nada, y meterlos en la división
   // daba 0 tok/s durante toda la respuesta.
   const startedAtRef = useRef(0);
+  // Mientras lee el mensaje no hay tok/s que dar: se cuenta la espera aparte.
+  const sentAtRef = useRef(0);
+  const [waiting, setWaiting] = useState(0);
   const [streamReasoning, setStreamReasoning] = useState('');
 
   // Con el teclado fuera, la barra de gestos queda debajo de él: reservarle
@@ -467,7 +510,9 @@ export default function Conversation({
     }
     const iv = setInterval(() => {
       if (startedAtRef.current === 0) {
-        return; // Aún evaluando el prompt: no hay generación que medir.
+        // Aún evaluando el prompt: no hay generación que medir.
+        setWaiting((Date.now() - sentAtRef.current) / 1000);
+        return;
       }
       setElapsed((Date.now() - startedAtRef.current) / 1000);
     }, 100);
@@ -680,7 +725,9 @@ export default function Conversation({
       setStreamReasoning('');
       setTokenCount(0);
       setElapsed(0);
+      setWaiting(0);
       startedAtRef.current = 0;
+      sentAtRef.current = Date.now();
       liveRef.current = {text: '', reasoning: ''};
       streamingRef.current = true;
       setIsStreaming(true);
@@ -725,6 +772,7 @@ export default function Conversation({
 
       turn
         .then(fullText => {
+          const stats = llm.turnStats();
           setIsStreaming(false);
           setStreamText('');
           setStreamReasoning('');
@@ -741,7 +789,14 @@ export default function Conversation({
                 ]
               : []),
             ...(fullText
-              ? [{id: nextId('t'), kind: 'text' as const, text: fullText}]
+              ? [
+                  {
+                    id: nextId('t'),
+                    kind: 'text' as const,
+                    text: fullText,
+                    ...(stats ? {stats} : {}),
+                  },
+                ]
               : []),
           ]);
         })
@@ -784,36 +839,25 @@ export default function Conversation({
   const showEmptyState =
     blocks.length === 0 && !isStreaming && llm.status !== 'loading';
 
-  // Por debajo de 10 tok/s el entero miente: 2,4 no es 2. Un decimal ahí,
-  // entero por encima, que es como se lee el dato final.
   const rate = elapsed > 0 ? tokenCount / elapsed : 0;
-  const liveRate = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1);
-  const stats = llm.lastStats;
   // En remoto cada aviso del stream no es un token (Gemini manda trozos
   // grandes): contarlos daría una velocidad inventada. Solo el cronómetro.
   const remote = llm.activeModel?.kind === 'remote';
-  const liveMetrics = [
-    ...(remote ? [] : [`${liveRate} tok/s`]),
-    `${elapsed.toFixed(1)} s`,
-  ].join(' · ');
+  // Antes del primer token el modelo está leyendo el mensaje: «0 tok/s» ahí
+  // parecía que no avanzaba.
+  const liveMetrics =
+    tokenCount === 0
+      ? `${remote ? 'esperando' : 'leyendo'} · ${waiting.toFixed(1)} s`
+      : [
+          ...(remote ? [] : [`${formatRate(rate)} tok/s`]),
+          `${elapsed.toFixed(1)} s`,
+        ].join(' · ');
   // «En este equipo» es una afirmación de privacidad: con un remoto es falsa,
   // y lo que hay que decir es adónde va lo que se escribe.
   const remoteProvider = remote
     ? llm.activeProvider?.name ?? 'un proveedor'
     : null;
 
-  // Las métricas son las del último turno, así que van bajo la última
-  // respuesta y bajo ninguna otra: el hook no las guarda por mensaje.
-  let lastAnswerId: string | null = null;
-  if (!isStreaming && stats) {
-    for (let i = blocks.length - 1; i >= 0; i--) {
-      if (blocks[i].kind === 'text') {
-        lastAnswerId = blocks[i].id;
-        break;
-      }
-    }
-  }
-  const lastMetrics = stats ? statsLine(stats) : null;
 
   const usage = llm.contextUsage;
   const contextLabel =
@@ -911,11 +955,7 @@ export default function Conversation({
               scrollEventThrottle={SETTLE_MS}
               showsVerticalScrollIndicator={false}>
               {blocks.map(b => (
-                <RenderBlock
-                  key={b.id}
-                  block={b}
-                  metrics={b.id === lastAnswerId ? lastMetrics : null}
-                />
+                <RenderBlock key={b.id} block={b} />
               ))}
               {isStreaming && streamReasoning !== '' && (
                 <ReasoningBlock text={streamReasoning} live />

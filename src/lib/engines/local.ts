@@ -353,6 +353,8 @@ function createLocalEngine(
           msPerToken: timings?.predicted_per_token_ms ?? 0,
           promptMs: timings?.prompt_ms ?? 0,
           tokensPredicted: result.tokens_predicted ?? 0,
+          promptTokens: timings?.prompt_n,
+          promptPerSecond: timings?.prompt_per_second,
         },
       };
       return out;

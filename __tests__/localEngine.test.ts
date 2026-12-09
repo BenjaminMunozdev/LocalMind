@@ -49,7 +49,7 @@ const mockContext = {
 jest.mock('llama.rn', () => ({
   __esModule: true,
   initLlama: jest.fn(async (params: any, onProgress?: (n: number) => void) => {
-    if (params.n_gpu_layers === 99 && mockOomOnPrimary) {
+    if (params.n_batch !== 256 && mockOomOnPrimary) {
       throw new Error('failed to allocate memory');
     }
     onProgress?.(49.6);
@@ -95,6 +95,18 @@ describe('carga', () => {
     expect(engine.gpu).toBe(true);
     expect(engine.usingJinja).toBe(true);
     expect(engine.contextTokens).toBe(AUTO_CTX);
+  });
+
+  it('los .gguf van siempre en CPU, también la primaria', async () => {
+    // Con libOpenCL.so declarada para LiteRT, llama.rn usaba la GPU, y su
+    // OpenCL solo rinde con Q4_0 y Q6_K: un Q4_K_M bajaba a 0,3 tok/s.
+    (initLlama as jest.Mock).mockClear();
+    mockOomOnPrimary = true;
+    await load();
+    mockOomOnPrimary = false;
+    const calls = (initLlama as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls.map(c => c[0].n_gpu_layers)).toEqual([0, 0]);
   });
 
   it('sin memoria para el primario, la ventana efectiva es la de reserva', async () => {

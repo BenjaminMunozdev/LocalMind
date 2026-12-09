@@ -279,6 +279,32 @@ describe('storage · ajustes', () => {
     expect(bootApp().loadSettings(defaults).systemPrompt).toBe('por defecto');
   });
 
+  it('el de fábrica de 301 tokens, guardado tal cual, pasa al actual', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set(
+      'settings.systemPrompt',
+      [
+        'Eres LocalMind, un asistente que funciona en el teléfono del usuario. Hoy es {fecha}.',
+        '',
+        '# Búsqueda web',
+        'Puedes buscar en internet. Nunca digas que no tienes acceso a internet ni que no puedes buscar.',
+        '- Busca si el usuario te lo pide, o si la respuesta depende de datos actuales o que no sabes con certeza: noticias, precios, clima, resultados deportivos, lanzamientos recientes.',
+        '- Lo que sabes puede estar desactualizado: si la pregunta dice "último", "actual", "hoy" o "reciente", busca.',
+        '- No busques para saludar, conversar, escribir textos, hacer cálculos ni explicar conocimientos generales.',
+        '- Para buscar, escribe solo el comando, sin nada antes: [BUSCAR:consulta corta]',
+        '- Ejemplo: [BUSCAR:dólar hoy Chile]',
+        '- La app te enviará los resultados en un mensaje aparte. No lo escribe el usuario. Con esos datos responde la pregunta original.',
+        '- Si la búsqueda falla o no trae lo que buscabas, dilo en una frase y responde con lo que sepas, avisando que puede estar desactualizado.',
+        '',
+        '# Estilo',
+        '- Responde en el idioma del usuario, de forma clara y directa.',
+        '- Usa markdown simple.',
+        '- La pantalla no muestra LaTeX: nunca uses $ ni \text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+      ].join('\n'),
+    );
+    expect(bootApp().loadSettings(defaults).systemPrompt).toBe('por defecto');
+  });
+
   it('uno editado a partir del anterior no se toca', () => {
     rawStore().set('schemaVersion', 2);
     rawStore().set('settings.systemPrompt', 'Eres un asistente de IA. Habla como pirata.');

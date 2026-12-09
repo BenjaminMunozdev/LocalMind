@@ -235,6 +235,8 @@ function createLiteRtEngine(
         msPerToken: tokensPerSecond > 0 ? 1000 / tokensPerSecond : 0,
         promptMs: turn.ttftMs ?? 0,
         tokensPredicted: tokens,
+        promptTokens: turn.prefillTokens,
+        promptPerSecond: turn.prefillTokensPerSecond,
       },
     };
   };

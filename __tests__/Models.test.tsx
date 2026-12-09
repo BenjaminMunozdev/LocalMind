@@ -73,6 +73,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     stopGeneration: jest.fn(async () => {}),
     releaseModel: jest.fn(async () => {}),
     lastStats: null,
+    turnStats: jest.fn(() => null),
     contextUsage: null,
     processMemory: {usedBytes: 5.2 * GB, totalBytes: 16 * GB},
     refreshProcessMemory: jest.fn(async () => {}),

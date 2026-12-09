@@ -1,0 +1,172 @@
+/**
+ * Cada respuesta guarda su lectura y su escritura.
+ *
+ * Antes solo la última respuesta mostraba métricas, y solo la escritura y los
+ * segundos de lectura: sin saber cuántos tokens leyó el modelo, 55 s de espera
+ * no decían si releyó la conversación entera o si iba lento. Ahora cada
+ * respuesta conserva las suyas, también al reabrir la conversación.
+ *
+ * @format
+ */
+
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import {TextInput} from 'react-native';
+
+/** Timings de cada completion, en orden. */
+const mockTimings = [
+  {
+    prompt_n: 194,
+    prompt_ms: 17600,
+    prompt_per_second: 11.02,
+    predicted_per_second: 5.8,
+    predicted_per_token_ms: 172.4,
+  },
+  {
+    prompt_n: 15,
+    prompt_ms: 1400,
+    prompt_per_second: 10.7,
+    predicted_per_second: 12.3,
+    predicted_per_token_ms: 81.3,
+  },
+];
+let mockCall = 0;
+let mockFinish: (() => void) | null = null;
+
+const mockContext = {
+  gpu: false,
+  completion: jest.fn(async (_params: any, onToken: (d: any) => void) => {
+    const timings = mockTimings[mockCall];
+    const text = `Respuesta ${++mockCall}.`;
+    if (mockCall === 1) {
+      // La primera espera a que el test mire la pantalla mientras lee.
+      await new Promise<void>(resolve => {
+        mockFinish = resolve;
+      });
+    }
+    onToken({token: text});
+    return {
+      text,
+      interrupted: false,
+      tokens_predicted: 22,
+      tokens_evaluated: 200,
+      timings,
+    };
+  }),
+  stopCompletion: jest.fn(async () => {}),
+  release: jest.fn(async () => {}),
+};
+
+jest.mock('llama.rn', () => ({
+  __esModule: true,
+  initLlama: jest.fn(async (_p: any, onProgress?: (p: number) => void) => {
+    onProgress?.(100);
+    return mockContext;
+  }),
+  releaseAllLlama: jest.fn(async () => {}),
+}));
+
+import App from '../App';
+import Conversation from '../src/screens/Conversation';
+import {pick} from '@react-native-documents/picker';
+import {
+  currentSessionId,
+  loadSession,
+  resetAll,
+  saveChatState,
+} from '../src/lib/storage';
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  const walk = (node: any): string => {
+    if (node == null) {
+      return '';
+    }
+    if (typeof node === 'string') {
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map(walk).join(' ');
+    }
+    return walk(node.children);
+  };
+  return walk(tree.toJSON());
+}
+
+async function ask(tree: ReactTestRenderer.ReactTestRenderer, text: string) {
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByType(TextInput).props.onChangeText(text);
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'send'}).props.onPress();
+  });
+}
+
+beforeEach(() => {
+  resetAll();
+  mockCall = 0;
+  mockFinish = null;
+  (pick as jest.Mock).mockResolvedValue([
+    {uri: 'content://downloads/1', name: 'modelo.gguf', size: 1024},
+  ]);
+});
+
+it('cada respuesta muestra y guarda su lectura y su escritura', async () => {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  await ReactTestRenderer.act(async () => {
+    await tree.root.findByType(Conversation).props.llm.pickAndLoadModel();
+  });
+
+  await ask(tree, 'hola');
+  // Mientras lee el mensaje no hay tokens: se dice que lee, no «0 tok/s».
+  expect(textOf(tree)).toContain('leyendo · ');
+  expect(textOf(tree)).not.toContain('0.0 tok/s');
+  await ReactTestRenderer.act(async () => {
+    mockFinish?.();
+  });
+
+  await ask(tree, 'dime un dato curioso');
+
+  const text = textOf(tree);
+  expect(text).toContain('lectura 194 tok · 11 tok/s · 17.6 s');
+  expect(text).toContain('escritura 22 tok · 5.8 tok/s · 3.8 s');
+  // La segunda solo leyó lo nuevo, y la primera conserva sus cifras.
+  expect(text).toContain('lectura 15 tok · 11 tok/s · 1.4 s');
+  expect(text).toContain('escritura 22 tok · 12 tok/s · 1.8 s');
+
+  const saved = loadSession(currentSessionId());
+  const answers = saved!.blocks.filter(b => b.kind === 'text');
+  expect(answers.map(b => b.stats?.promptTokens)).toEqual([194, 15]);
+  expect(answers.map(b => b.stats?.tokensPerSecond)).toEqual([5.8, 12.3]);
+
+  await ReactTestRenderer.act(() => tree.unmount());
+});
+
+it('las respuestas guardadas sin métricas, o con unas rotas, se abren sin ellas', async () => {
+  saveChatState(
+    [
+      {id: 'u-1', kind: 'user', text: 'pregunta vieja'},
+      {id: 't-1', kind: 'text', text: 'respuesta de antes'},
+      {id: 'u-2', kind: 'user', text: 'otra'},
+      {id: 't-2', kind: 'text', text: 'respuesta rara', stats: {promptMs: 'x'} as any},
+    ],
+    [
+      {role: 'user', content: 'pregunta vieja'},
+      {role: 'assistant', content: 'respuesta de antes'},
+      {role: 'user', content: 'otra'},
+      {role: 'assistant', content: 'respuesta rara'},
+    ],
+  );
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  const text = textOf(tree);
+  expect(text).toContain('respuesta de antes');
+  expect(text).toContain('respuesta rara');
+  expect(text).not.toContain('lectura');
+  expect(text).not.toContain('escritura');
+  await ReactTestRenderer.act(() => tree.unmount());
+});

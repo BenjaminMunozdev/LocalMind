@@ -135,6 +135,13 @@ export interface ChatResult {
     /** Lo más cercano a time-to-first-token que sepa medir el motor. */
     promptMs: number;
     tokensPredicted: number;
+    /**
+     * Tokens del prompt que el motor leyó en este turno, sin los que ya tenía
+     * en caché, y a qué velocidad. Ausentes si el motor no lo sabe: en
+     * remoto la espera incluye la red y no es una lectura.
+     */
+    promptTokens?: number;
+    promptPerSecond?: number;
   };
 }
 

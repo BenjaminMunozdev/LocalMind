@@ -81,6 +81,10 @@ function chooseContext(
  * Su backend OpenCL solo rinde con Q4_0 y Q6_K; con el resto, que es casi
  * todo lo que se descarga (Q4_K_M y similares), el Nemotron bajó a 0,3
  * tok/s en el POCO F6. En CPU es lo medido: Qwen3.5-4B Q4_K_M a 8 tok/s.
+ *
+ * n_gpu_layers 0 no basta: la GPU sigue registrada como dispositivo del
+ * modelo, llama.cpp le pasa igual las operaciones de lotes grandes (el
+ * prompt) y llama.rn informa gpu: true. `no_gpu_devices` la deja fuera.
  */
 function getInitParams(
   isLowMemory: boolean,
@@ -96,6 +100,7 @@ function getInitParams(
       n_ubatch: plan.nUbatch,
       no_extra_bufts: !plan.repack,
       n_gpu_layers: 0,
+      no_gpu_devices: true,
       use_mlock: false,
       use_mmap: true,
     },
@@ -105,6 +110,7 @@ function getInitParams(
       n_ubatch: UBATCH_LEAN,
       no_extra_bufts: true,
       n_gpu_layers: 0,
+      no_gpu_devices: true,
       use_mlock: false,
       use_mmap: true,
     },

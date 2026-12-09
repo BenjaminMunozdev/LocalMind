@@ -38,6 +38,9 @@ import {
  * de RAM pone el techo según el equipo, y la memoria libre la baja de ahí
  * hasta AUTO_CTX_MIN si el modelo no cabe.
  */
+/** El dispositivo CPU de ggml, por nombre: así llama.rn no añade la GPU. */
+const CPU_ONLY = ['CPU'];
+
 export const AUTO_CTX = 8192;
 export const AUTO_CTX_LOW = 4096;
 export const AUTO_CTX_MIN = 2048;
@@ -84,7 +87,9 @@ function chooseContext(
  *
  * n_gpu_layers 0 no basta: la GPU sigue registrada como dispositivo del
  * modelo, llama.cpp le pasa igual las operaciones de lotes grandes (el
- * prompt) y llama.rn informa gpu: true. `no_gpu_devices` la deja fuera.
+ * prompt) y llama.rn informa gpu: true. Hace falta la lista de dispositivos
+ * explícita: en llama.rn 0.12.5, `no_gpu_devices` solo filtra esa lista, y
+ * sin ella llama.cpp usa todos los que hay (medido: seguía en "gpu").
  */
 function getInitParams(
   isLowMemory: boolean,
@@ -101,6 +106,7 @@ function getInitParams(
       no_extra_bufts: !plan.repack,
       n_gpu_layers: 0,
       no_gpu_devices: true,
+      devices: CPU_ONLY,
       use_mlock: false,
       use_mmap: true,
     },
@@ -111,6 +117,7 @@ function getInitParams(
       no_extra_bufts: true,
       n_gpu_layers: 0,
       no_gpu_devices: true,
+      devices: CPU_ONLY,
       use_mlock: false,
       use_mmap: true,
     },

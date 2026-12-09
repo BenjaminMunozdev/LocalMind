@@ -32,7 +32,11 @@ import {planLiteRtLoad, planLoad} from '../lib/engines/loadPlan';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
-import {ejecutarBusqueda} from '../lib/WebSearchService';
+import {
+  ejecutarBusqueda,
+  PAGE_CHARS_FAST,
+  PAGE_CHARS_SLOW,
+} from '../lib/WebSearchService';
 import {fillPromptVars} from '../lib/promptVars';
 import {readGgufInfo} from '../lib/ggufInfo';
 import {
@@ -1720,7 +1724,18 @@ export function useLlamaModel(): UseLlamaModel {
         onToken(SEARCH_FEEDBACK);
         let uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
 
-        const searchResult = await ejecutarBusqueda(pendingQuery);
+        // El trozo de página que acompaña a los resultados se lee entero
+        // antes de responder: en un .gguf en CPU cada 100 tokens son unos
+        // 7 s, en GPU o en remoto casi nada.
+        const fastReader =
+          turnEngine.kind === 'remote' ||
+          ('runtime' in turnEngine &&
+            turnEngine.runtime === 'litert' &&
+            'gpu' in turnEngine &&
+            turnEngine.gpu === true);
+        const searchResult = await ejecutarBusqueda(pendingQuery, {
+          pageChars: fastReader ? PAGE_CHARS_FAST : PAGE_CHARS_SLOW,
+        });
 
         // El modelo puede haberse liberado o cambiado durante la búsqueda:
         // borrar el cargado o elegir otro lo suelta de inmediato. Se sale con

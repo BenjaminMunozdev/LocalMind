@@ -75,6 +75,8 @@ jest.mock('llama.rn', () => ({
 }));
 
 jest.mock('../src/lib/WebSearchService', () => ({
+  PAGE_CHARS_SLOW: 1200,
+  PAGE_CHARS_FAST: 2400,
   ejecutarBusqueda: jest.fn(
     async () => '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
   ),
@@ -144,7 +146,8 @@ describe('flujo RAG', () => {
 
     // Dos completions: la interrumpida y la de seguimiento.
     expect(mockCompletionCalls).toHaveLength(2);
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy');
+    // Un .gguf lee el prompt despacio: el trozo de página va corto.
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy', {pageChars: 1200});
 
     const ui = parts.join('');
     expect(ui).toContain('Déjame ver. ');
@@ -206,7 +209,7 @@ describe('flujo RAG', () => {
 
     expect(mockCompletionCalls).toHaveLength(2);
     expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno');
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno', {pageChars: 1200});
     expect(parts.join('')).toContain('No sé, ');
     expect(parts.join('')).not.toContain('BUSCAR');
     // Había texto además del comando: no hace falta la nota.

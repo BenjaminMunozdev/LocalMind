@@ -1,5 +1,6 @@
 /**
- * Preguntas que solo se responden bien con datos de hoy.
+ * Preguntas que solo se responden bien con datos de hoy, o con un dato
+ * puntual (quién, cuándo, cuántos) que un modelo chico suele inventar.
  *
  * El system prompt le pide al modelo que busque en esos casos, y los modelos
  * chicos no siempre obedecen: Qwen3.5-4B Q4_K_M contestó "¿a cuánto está el
@@ -36,9 +37,20 @@ const NOW =
 
 const QUESTION = /\?|\b(que|quien|quienes|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando)\b/;
 
+/**
+ * Datos puntuales que un modelo de 1 a 4 mil millones de parámetros recuerda
+ * mal y completa con algo plausible: cargos, autores, fechas, cifras,
+ * lugares. Sin "qué es" ni "cómo funciona": eso lo explica bien de memoria.
+ */
+const FACT =
+  /\b(quien(es)? (es|son|fue|fueron|era) (el|la|los|las) (presidente|presidenta|ministr[oa]|alcalde|alcaldesa|director|directora|ceo|fundador|fundadora|dueno|duena|autor|autora|campeon|campeona|lider|rey|reina|papa)|quien (escribio|invento|descubrio|creo|fundo|dirigio|pinto|compuso|canta|protagoniza)|cuando (nacio|murio|fallecio|se fundo|se creo|se invento|se descubrio|ocurrio|empezo|comenzo|termino|se estreno|salio|se lanzo|fue fundad[oa])|en que (ano|fecha|siglo)|cuant[oa]s (habitantes|anos tiene)|cuanto (mide|pesa)|poblacion de|capital de|donde (nacio|murio|queda))\b/;
+
+/** "¿Quién es Gabriela Mistral?": un nombre propio, con mayúscula. */
+const WHO_NAME = /\bqui[eé]n(es)? (es|son|fue|fueron|era) [A-ZÁÉÍÓÚÑ]/;
+
 /** Lo que el modelo ya sabe o hace sin internet, aunque diga "hoy". */
 const OFFLINE =
-  /\b(que (dia|fecha|hora) es|escrib\w*|redact\w*|traduc\w*|resum\w*|explica\w*|calcul\w*|codigo|programa|funcion|poema|cuento|chiste)\b/;
+  /\b(que (dia|fecha|hora) es|escrib(e|eme|elo|ela|ir|irme|amos)|redact\w*|traduc\w*|resum\w*|explica\w*|calcul\w*|codigo|programa|funcion|poema|cuento|chiste)\b/;
 
 export function needsFreshData(text: string): boolean {
   if (text.length > MAX_CHARS) {
@@ -48,7 +60,12 @@ export function needsFreshData(text: string): boolean {
   if (OFFLINE.test(t)) {
     return false;
   }
-  return TOPIC.test(t) || (NOW.test(t) && QUESTION.test(t));
+  return (
+    TOPIC.test(t) ||
+    FACT.test(t) ||
+    WHO_NAME.test(text) ||
+    (NOW.test(t) && QUESTION.test(t))
+  );
 }
 
 /** La consulta para el buscador: la pregunta tal cual, sin signos. */

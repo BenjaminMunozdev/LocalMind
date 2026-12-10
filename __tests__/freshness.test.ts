@@ -12,6 +12,16 @@ describe('needsFreshData', () => {
     '¿qué pasó ayer en el Congreso?',
     'búscalo en internet',
     'valor de la UF',
+    // Datos puntuales que un modelo chico inventa.
+    '¿Quién es el presidente de Argentina?',
+    '¿quién es Gabriela Mistral?',
+    '¿Cuándo nació Pablo Neruda?',
+    '¿en qué año se fundó Santiago?',
+    '¿Cuántos habitantes tiene Chile?',
+    '¿cuál es la capital de Australia?',
+    '¿Quién escribió Cien años de soledad?',
+    '¿cuánto mide el Aconcagua?',
+    '¿dónde nació Violeta Parra?',
   ])('busca: %s', text => {
     expect(needsFreshData(text)).toBe(true);
   });
@@ -27,6 +37,12 @@ describe('needsFreshData', () => {
     'hoy me siento cansado',
     '¿cómo hago una función en Python?',
     `¿qué opinas de este texto? ${'a'.repeat(300)} hoy`,
+    '¿quién eres?',
+    '¿quién es mejor para programar, Python o Java?',
+    '¿qué es la fotosíntesis?',
+    '¿cómo funciona un motor eléctrico?',
+    '¿cuándo debo regar un cactus?',
+    'explícame quién fue Napoleón',
   ])('no busca: %s', text => {
     expect(needsFreshData(text)).toBe(false);
   });

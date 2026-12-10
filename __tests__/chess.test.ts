@@ -112,6 +112,15 @@ describe('la respuesta del modelo', () => {
     expect(parseModelMove(g, 'no sé')).toBeNull();
   });
 
+  it('entiende la jugada de negras con puntos, con o sin número', () => {
+    const g = new Chess();
+    g.move('e4');
+    // Gemma contesta así; antes se descartaba y se jugaba al azar.
+    expect(parseModelMove(g, '...f6')?.san).toBe('f6');
+    expect(parseModelMove(g, '1...e5')?.san).toBe('e5');
+    expect(parseModelMove(g, '... Nf6')?.san).toBe('Nf6');
+  });
+
   it('con una jugada legal a la primera, la juega', async () => {
     const ask = jest.fn(async (_m: unknown, _g: string) => 'e4');
     const turn = await chooseAiMove(new Chess(), ask);

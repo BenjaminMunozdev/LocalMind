@@ -176,7 +176,8 @@ export function parseModelMove(game: Chess, text: string): Move | null {
   const tokens = text
     .replace(/<think>[\s\S]*?<\/think>/g, ' ')
     .split(/[\s,;:"'«»()*`]+/)
-    .map(t => t.replace(/^\d+\.+/, '').replace(/\.+$/, ''))
+    // «12. e4», «12...f6» y también «...f6»: la jugada de negras sin número.
+    .map(t => t.replace(/^\d*\.+/, '').replace(/\.+$/, ''))
     .filter(Boolean);
   for (const token of tokens) {
     const parsed = parseUserMove(game, token);

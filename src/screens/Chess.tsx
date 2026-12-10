@@ -229,6 +229,11 @@ export default function ChessScreen({
   const files = human === 'w' ? FILES : [...FILES].reverse();
   const targets = selected ? targetsFrom(game, selected) : [];
 
+  // Cargando no es lo mismo que sin modelo: al terminar, la IA juega sola.
+  const modelNote =
+    llm.status === 'loading'
+      ? `cargando ${llm.modelName ?? 'el modelo'}…`
+      : 'sin modelo: cárgalo desde el chat';
   const status =
     result ??
     (thinking
@@ -236,8 +241,9 @@ export default function ChessScreen({
       : aiToMove
       ? modelReady
         ? 'turno de la IA'
-        : 'sin modelo listo: carga uno desde el chat'
-      : `${game.isCheck() ? 'jaque · ' : ''}te toca con ${SIDE_NAME[human]}`);
+        : modelNote
+      : `${game.isCheck() ? 'jaque · ' : ''}te toca con ${SIDE_NAME[human]}` +
+        (modelReady ? '' : ` · ${modelNote}`));
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>

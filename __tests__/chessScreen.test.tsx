@@ -31,9 +31,15 @@ const mockContext = {
   release: jest.fn(async () => {}),
 };
 
+/** Si está puesta, la carga espera a que se resuelva. */
+const mockLoad: {hold: Promise<void> | null} = {hold: null};
+
 jest.mock('llama.rn', () => ({
   __esModule: true,
   initLlama: jest.fn(async (_p: any, onProgress?: (n: number) => void) => {
+    if (mockLoad.hold) {
+      await mockLoad.hold;
+    }
     onProgress?.(100);
     return mockContext;
   }),
@@ -229,9 +235,38 @@ describe('la partida', () => {
     expect(moves(tree)).toBe('1. e4');
     expect(mockContext.completion).not.toHaveBeenCalled();
     expect(tree.root.findByProps({testID: 'chess-status'}).props.children).toBe(
-      'sin modelo listo: carga uno desde el chat',
+      'sin modelo: cárgalo desde el chat',
     );
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con el modelo cargando lo dice, y al terminar la IA juega sola', async () => {
+    let finishLoad = () => {};
+    mockLoad.hold = new Promise<void>(resolve => {
+      finishLoad = resolve;
+    });
+    const tree = await mountChess(false);
+    let loading!: Promise<void>;
+    await ReactTestRenderer.act(async () => {
+      loading = llm.pickAndLoadModel();
+      await settle();
+    });
+    await tap(tree, 'sq-e2');
+    await tap(tree, 'sq-e4');
+    expect(tree.root.findByProps({testID: 'chess-status'}).props.children).toBe(
+      'cargando modelo.gguf…',
+    );
+
+    mockReplies.push('e5');
+    await ReactTestRenderer.act(async () => {
+      finishLoad();
+      await loading;
+    });
+    await settle();
+    expect(moves(tree)).toBe('1. e4 e5');
+
+    mockLoad.hold = null;
     await ReactTestRenderer.act(() => tree.unmount());
   });
 });

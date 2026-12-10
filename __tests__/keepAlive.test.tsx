@@ -11,7 +11,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {AppState, DeviceEventEmitter, NativeModules, TextInput} from 'react-native';
+import {AppState, NativeModules, TextInput} from 'react-native';
 
 const mockCtl: {
   hold: Promise<void>;
@@ -157,7 +157,6 @@ beforeEach(() => {
   native.start.mockClear();
   native.update.mockClear();
   native.stop.mockClear();
-  native.stopWithNotice.mockClear();
   native.holdCpu.mockClear();
   native.releaseCpu.mockClear();
 });
@@ -251,96 +250,6 @@ describe('mantener vivo activado', () => {
   });
 });
 
-describe('poca memoria en segundo plano', () => {
-  const MiB = 1024 ** 2;
-  const reading = (availMb: number) => ({
-    availBytes: availMb * MiB,
-    totalBytes: 7 * 1024 * MiB,
-    thresholdBytes: 221 * MiB,
-    lowMemory: false,
-  });
-
-  const ticks = NativeModules.LocalMindMemory;
-
-  /** Una lectura del reloj nativo, como llega en segundo plano. */
-  async function tick(availMb: number) {
-    await ReactTestRenderer.act(async () => {
-      DeviceEventEmitter.emit('LocalMindMemoryTick', reading(availMb));
-    });
-    // Soltar el modelo es asíncrono.
-    for (let i = 0; i < 6; i++) {
-      await ReactTestRenderer.act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
-
-  beforeEach(() => {
-    ticks.startTicks.mockClear();
-    ticks.stopTicks.mockClear();
-  });
-
-  it('dos lecturas bajas seguidas cortan, guardan lo escrito y sueltan el modelo', async () => {
-    const tree = await mount();
-    await loadModel();
-    await ask(tree, 'hola');
-    expect(ticks.startTicks).not.toHaveBeenCalled();
-    await toState('background');
-    // El reloj es nativo: en segundo plano los setInterval de JS se pausan.
-    expect(ticks.startTicks).toHaveBeenCalledWith(3000);
-
-    // Umbral: el doble del threshold del sistema, 442 MB.
-    await tick(300);
-    expect(mockContext.stopCompletion).not.toHaveBeenCalled();
-
-    await tick(280);
-    expect(mockContext.stopCompletion).toHaveBeenCalled();
-    expect(mockContext.release).toHaveBeenCalled();
-    expect(native.stopWithNotice).toHaveBeenCalledWith(
-      expect.stringContaining('poca memoria'),
-    );
-    expect(native.stop).not.toHaveBeenCalled();
-    expect(ticks.stopTicks).toHaveBeenCalled();
-    const text = textOf(tree);
-    expect(text).toContain('medio');
-    expect(text).toContain('interrumpida por poca memoria');
-    expect(text).toContain('respuesta interrumpida por poca memoria');
-
-    // Al volver se recarga, como con «liberar al salir».
-    const loads = (initLlama as jest.Mock).mock.calls.length;
-    await toState('active');
-    expect((initLlama as jest.Mock).mock.calls.length).toBe(loads + 1);
-
-    await ReactTestRenderer.act(() => tree.unmount());
-  });
-
-  it('un pico pasajero no corta: hacen falta dos lecturas bajas seguidas', async () => {
-    const tree = await mount();
-    await loadModel();
-    await ask(tree, 'hola');
-    await toState('background');
-
-    await tick(300);
-    await tick(900);
-    await tick(300);
-    expect(mockContext.stopCompletion).not.toHaveBeenCalled();
-    expect(mockContext.release).not.toHaveBeenCalled();
-
-    await ReactTestRenderer.act(() => tree.unmount());
-  });
-
-  it('sin generar no vigila: el modelo quieto no se suelta', async () => {
-    const tree = await mount();
-    await loadModel();
-    await toState('background');
-    await tick(200);
-    await tick(200);
-    expect(mockContext.release).not.toHaveBeenCalled();
-
-    await ReactTestRenderer.act(() => tree.unmount());
-  });
-});
-
 describe('mantener vivo desactivado', () => {
   it('apagar el interruptor para el servicio, y encenderlo lo levanta', async () => {
     const tree = await mount();
@@ -391,21 +300,6 @@ describe('mantener vivo desactivado', () => {
 
     expect(llm.status).toBe('idle');
     expect(mockContext.release).not.toHaveBeenCalled();
-
-    await ReactTestRenderer.act(() => tree.unmount());
-  });
-});
-
-describe('vigilancia de memoria al volver', () => {
-  it('volver a la app para el reloj nativo', async () => {
-    const ticks = NativeModules.LocalMindMemory;
-    ticks.stopTicks.mockClear();
-    const tree = await mount();
-    await loadModel();
-    await ask(tree, 'hola');
-    await toState('background');
-    await toState('active');
-    expect(ticks.stopTicks).toHaveBeenCalled();
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

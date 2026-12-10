@@ -50,7 +50,6 @@ NativeModules.LocalMindKeepAlive = {
   start: jest.fn(),
   update: jest.fn(),
   stop: jest.fn(),
-  stopWithNotice: jest.fn(),
   holdCpu: jest.fn(),
   releaseCpu: jest.fn(),
 };
@@ -64,8 +63,6 @@ NativeModules.LocalMindMemory = {
     thresholdBytes: 512 * 1024 ** 2,
     lowMemory: false,
   })),
-  startTicks: jest.fn(),
-  stopTicks: jest.fn(),
 };
 
 // LiteRT-LM. Por defecto carga en GPU y responde "hola" en dos trozos, que

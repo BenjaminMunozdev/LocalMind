@@ -85,7 +85,6 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     usingJinja: true,
     droppedTurns: 0,
     stoppedInBackground: 0,
-    memoryStops: 0,
     newConversation: jest.fn(),
     openConversation: jest.fn(),
     deleteConversation: jest.fn(),

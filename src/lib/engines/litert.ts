@@ -30,6 +30,8 @@ import {planLiteRtLoad} from './loadPlan';
 
 interface LiteRtLoadResult {
   backend: 'gpu' | 'cpu';
+  /** Número de esta carga en el nativo; su release solo cierra esta. */
+  engineId?: number;
   gpuError?: string;
   maxNumTokens?: number;
 }
@@ -60,7 +62,8 @@ interface LiteRtNative {
   }): Promise<void>;
   send(text: string, options: {enableThinking: boolean}): Promise<LiteRtTurnResult>;
   stop(): Promise<void>;
-  release(): Promise<void>;
+  /** -1 suelta lo que haya; un número, solo esa carga si sigue vigente. */
+  release(engineId: number): Promise<void>;
 }
 
 export const LITERT_DELTA_EVENT = 'LocalMindLiteRtDelta';
@@ -270,9 +273,11 @@ function createLiteRtEngine(
 
     whenIdle: () => inFlight ?? Promise.resolve(),
 
+    // El nativo guarda un solo motor: con el número, soltar esta carga tarde
+    // (ya reemplazada por otra) no cierra la que la reemplazó.
     release: async () => {
       synced = null;
-      await native.release();
+      await native.release(loaded.engineId ?? -1);
     },
   };
 }

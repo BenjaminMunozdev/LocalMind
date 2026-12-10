@@ -286,6 +286,7 @@ describe('completar', () => {
     await waiting;
     expect(idle).toBe(true);
     await engine.release();
-    expect(native.release).toHaveBeenCalled();
+    // Con su número de carga: si otra la reemplazó, el nativo no la cierra.
+    expect(native.release).toHaveBeenCalledWith(7);
   });
 });

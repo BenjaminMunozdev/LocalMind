@@ -74,6 +74,7 @@ NativeModules.LocalMindLiteRt = {
   load: jest.fn(async (_path, options) => ({
     backend: options.preferGpu ? 'gpu' : 'cpu',
     maxNumTokens: options.maxNumTokens,
+    engineId: 7,
   })),
   reset: jest.fn(async () => {}),
   send: jest.fn(async () => {

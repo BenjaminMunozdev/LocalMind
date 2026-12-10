@@ -208,6 +208,32 @@ describe('lista y memoria', () => {
     expect(await llm.checkModelFit(2 * GiB, '/m/gemma.litertlm')).not.toBeNull();
     await ReactTestRenderer.act(() => tree.unmount());
   });
+
+  it('distingue lo que cabría cerrando apps de lo que no cabe', async () => {
+    const tree = await mount();
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    // Un 8 GB: el sistema deja ~60 % del total a una app en pantalla.
+    const phone = {totalBytes: 7.1 * GiB, thresholdBytes: 221 * 1024 ** 2, lowMemory: false};
+    memory.mockResolvedValueOnce({...phone, availBytes: 2 * GiB});
+    expect(await llm.checkModelFit(3.4 * GiB, '/m/e4b.litertlm')).toMatchObject({
+      availBytes: 2 * GiB,
+      fitsAfterClosing: true,
+    });
+    memory.mockResolvedValueOnce({...phone, availBytes: 2 * GiB});
+    expect(await llm.checkModelFit(8 * GiB, '/m/grande.litertlm')).toMatchObject({
+      fitsAfterClosing: false,
+    });
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('«cargar en CPU» carga el .litertlm sin probar la GPU', async () => {
+    const tree = await mount();
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath('/mock/documents/models/e4b.litertlm', 'e4b', {cpu: true});
+    });
+    expect(native.load.mock.calls[0][1].preferGpu).toBe(false);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
 });
 
 describe('avisos', () => {

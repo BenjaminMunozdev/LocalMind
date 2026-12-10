@@ -37,3 +37,38 @@ export async function readAvailableMemory(): Promise<number | null> {
     return null;
   }
 }
+
+export interface MemoryInfo {
+  /** MemAvailable: lo que el sistema puede dar sin matar a nadie. */
+  availBytes: number;
+  /** RAM total que ve el kernel. */
+  totalBytes: number;
+  /** Desde dónde el sistema empieza a matar apps en caché. */
+  thresholdBytes: number;
+  /** availBytes <= thresholdBytes, según el sistema. */
+  lowMemory: boolean;
+}
+
+/** Las cuatro cifras de ActivityManager.MemoryInfo, o null. */
+export async function readMemoryInfo(): Promise<MemoryInfo | null> {
+  if (!native) {
+    return null;
+  }
+  try {
+    const info = await native.read();
+    const avail = Number(info?.availBytes);
+    if (!Number.isFinite(avail) || avail <= 0) {
+      return null;
+    }
+    const total = Number(info?.totalBytes);
+    const threshold = Number(info?.thresholdBytes);
+    return {
+      availBytes: avail,
+      totalBytes: Number.isFinite(total) && total > 0 ? total : 0,
+      thresholdBytes: Number.isFinite(threshold) && threshold > 0 ? threshold : 0,
+      lowMemory: info?.lowMemory === true,
+    };
+  } catch {
+    return null;
+  }
+}

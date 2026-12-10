@@ -103,14 +103,25 @@ export const color = {
  * dos colores.
  */
 export const chessBoard = {
-  light: '#B5A592',
-  dark: '#8A7A69',
-  lastMove: 'rgba(232,217,200,0.35)',
-  selected: 'rgba(255,255,255,0.32)',
-  dot: 'rgba(18,18,18,0.35)',
-  whitePiece: '#FAFAFA',
-  whiteOutline: 'rgba(0,0,0,0.55)',
-  blackPiece: '#141414',
+  /** Casillas: dos grises apenas distintos, como baldosas sobre el fondo. */
+  light: '#2F2F2F',
+  dark: '#262626',
+  /** La última jugada: la casilla toma un tinte del dorado. */
+  lastMove: '#3A3324',
+  selected: '#404040',
+  /** Destinos legales de la pieza elegida. */
+  dot: 'rgba(200,164,94,0.6)',
+  /** Blancas en gris claro, negras en dorado. */
+  whitePiece: '#DCDCDC',
+  blackPiece: '#C8A45E',
+  /** Hueco entre casillas y radio de cada una. */
+  gap: 3,
+  tileRadius: 4,
+  /** Marco del tablero. */
+  framePad: 10,
+  frameRadius: 14,
+  /** Alto de la pieza respecto de la casilla. */
+  pieceScale: 0.62,
 } as const;
 
 /* ─── Escala tipográfica ─── */

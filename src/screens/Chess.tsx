@@ -223,7 +223,11 @@ export default function ChessScreen({
 
   /* ─── Tablero ─── */
 
-  const boardSize = Math.min(width - space.screen * 2, 480);
+  // El marco se lleva su relleno y su borde a cada lado.
+  const boardSize = Math.min(
+    width - (space.screen + BOARD.framePad + hairline) * 2,
+    480,
+  );
   const cell = boardSize / 8;
   const ranks = human === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
   const files = human === 'w' ? FILES : [...FILES].reverse();
@@ -264,53 +268,60 @@ export default function ChessScreen({
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={[s.board, {width: boardSize, height: boardSize}]}>
-          {ranks.map(rank => (
-            <View key={rank} style={s.rank}>
-              {files.map(file => {
-                const sq = `${file}${rank}` as Square;
-                const piece = game.get(sq);
-                const light = (FILES.indexOf(file) + rank) % 2 === 1;
-                const isLast = last && (last.from === sq || last.to === sq);
-                return (
-                  <Pressable
-                    key={sq}
-                    testID={`sq-${sq}`}
-                    onPress={() => onSquare(sq)}
-                    style={[
-                      {width: cell, height: cell},
-                      s.square,
-                      {backgroundColor: light ? BOARD.light : BOARD.dark},
-                    ]}>
-                    {isLast && <View style={[s.fillOverlay, s.lastMove]} />}
-                    {selected === sq && <View style={[s.fillOverlay, s.selected]} />}
-                    {piece && (
-                      <Text
-                        style={[
-                          s.piece,
-                          {fontSize: cell * 0.78, lineHeight: cell},
-                          piece.color === 'w' ? s.whitePiece : s.blackPiece,
-                        ]}>
-                        {PIECE_GLYPH[piece.type]}
-                      </Text>
-                    )}
-                    {targets.includes(sq) && (
+        <View style={s.frame}>
+          <View style={{width: boardSize, height: boardSize}}>
+            {ranks.map(rank => (
+              <View key={rank} style={s.rank}>
+                {files.map(file => {
+                  const sq = `${file}${rank}` as Square;
+                  const piece = game.get(sq);
+                  const light = (FILES.indexOf(file) + rank) % 2 === 1;
+                  const isLast = last && (last.from === sq || last.to === sq);
+                  return (
+                    <Pressable
+                      key={sq}
+                      testID={`sq-${sq}`}
+                      onPress={() => onSquare(sq)}
+                      style={[{width: cell, height: cell}, s.cell]}>
                       <View
                         style={[
-                          s.dot,
-                          {
-                            width: cell * 0.26,
-                            height: cell * 0.26,
-                            borderRadius: cell * 0.13,
-                          },
-                        ]}
-                      />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
+                          s.tile,
+                          {backgroundColor: light ? BOARD.light : BOARD.dark},
+                          isLast && s.lastMove,
+                          selected === sq && s.selected,
+                        ]}>
+                        {piece && (
+                          <Text
+                            style={[
+                              s.piece,
+                              {
+                                fontSize: cell * BOARD.pieceScale,
+                                lineHeight: cell - BOARD.gap,
+                              },
+                              piece.color === 'w' ? s.whitePiece : s.blackPiece,
+                            ]}>
+                            {PIECE_GLYPH[piece.type]}
+                          </Text>
+                        )}
+                        {targets.includes(sq) && (
+                          <View
+                            style={[
+                              s.dot,
+                              {
+                                width: cell * 0.26,
+                                height: cell * 0.26,
+                                borderRadius: cell * 0.13,
+                              },
+                            ]}
+                          />
+                        )}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
         </View>
 
         <Text style={s.moves} testID="chess-moves">
@@ -405,18 +416,25 @@ const s = StyleSheet.create({
     marginTop: metric.header.metaTop,
   },
 
-  board: {borderRadius: radius.listItem, overflow: 'hidden'},
+  frame: {
+    padding: BOARD.framePad,
+    borderWidth: hairline,
+    borderColor: color.border.subtle,
+    borderRadius: BOARD.frameRadius,
+  },
   rank: {flexDirection: 'row'},
-  square: {alignItems: 'center', justifyContent: 'center'},
-  fillOverlay: {...StyleSheet.absoluteFill},
+  // La casilla entera se toca; la baldosa deja el hueco entre casillas.
+  cell: {padding: BOARD.gap / 2},
+  tile: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: BOARD.tileRadius,
+  },
   lastMove: {backgroundColor: BOARD.lastMove},
   selected: {backgroundColor: BOARD.selected},
   piece: {textAlign: 'center', includeFontPadding: false},
-  whitePiece: {
-    color: BOARD.whitePiece,
-    textShadowColor: BOARD.whiteOutline,
-    textShadowRadius: 2,
-  },
+  whitePiece: {color: BOARD.whitePiece},
   blackPiece: {color: BOARD.blackPiece},
   dot: {position: 'absolute', backgroundColor: BOARD.dot},
 

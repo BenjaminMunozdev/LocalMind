@@ -51,8 +51,8 @@ const KEYS = {
   modelLoading: 'model.loading',
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
   litertGpuFailed: 'litert.gpuFailed',
-  /** Rutas de .litertlm que el usuario eligió cargar en CPU. */
-  litertPreferCpu: 'litert.preferCpu',
+  /** CPU o GPU elegido por el usuario para cada .litertlm, por ruta. */
+  litertBackendChoice: 'litert.backendChoice',
   /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */
   searchApi: 'search.api',
 } as const;
@@ -1064,40 +1064,48 @@ export function forgetGpuFailed(path: string): void {
 }
 
 /**
- * Archivos .litertlm que el usuario eligió cargar en CPU (el aviso de GPU de
+ * CPU o GPU, elegido por el usuario para cada .litertlm (el aviso de GPU de
  * confirmLoad). Las cargas que no pasan por el aviso, como la del arranque,
- * respetan la elección.
+ * respetan la elección; sin elección, el arranque pregunta antes de cargar
+ * en GPU un modelo grande.
  */
-function readPreferCpu(): string[] {
+export type BackendChoice = 'cpu' | 'gpu';
+
+function readBackendChoices(): Record<string, BackendChoice> {
   const s = ready();
   if (!s) {
-    return [];
+    return {};
   }
   try {
-    const parsed = JSON.parse(s.getString(KEYS.litertPreferCpu) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter(p => typeof p === 'string') : [];
+    const parsed = JSON.parse(s.getString(KEYS.litertBackendChoice) ?? '{}');
+    const out: Record<string, BackendChoice> = {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [path, choice] of Object.entries(parsed)) {
+        if (choice === 'cpu' || choice === 'gpu') {
+          out[path] = choice;
+        }
+      }
+    }
+    return out;
   } catch {
-    return [];
+    return {};
   }
 }
 
-export function loadPrefersCpu(path: string): boolean {
-  return readPreferCpu().includes(path);
+export function loadBackendChoice(path: string): BackendChoice | null {
+  return readBackendChoices()[path] ?? null;
 }
 
-export function savePrefersCpu(path: string, cpu: boolean): void {
+export function saveBackendChoice(path: string, choice: BackendChoice): void {
   const s = ready();
-  const current = readPreferCpu();
-  if (!s || current.includes(path) === cpu) {
+  const current = readBackendChoices();
+  if (!s || current[path] === choice) {
     return;
   }
   try {
-    s.set(
-      KEYS.litertPreferCpu,
-      JSON.stringify(cpu ? [...current, path] : current.filter(p => p !== path)),
-    );
+    s.set(KEYS.litertBackendChoice, JSON.stringify({...current, [path]: choice}));
   } catch {
-    // Sin la elección guardada, la próxima carga prueba la GPU, nada más.
+    // Sin la elección guardada, el arranque vuelve a preguntar, nada más.
   }
 }
 

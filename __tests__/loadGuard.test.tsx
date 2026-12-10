@@ -17,6 +17,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import { NativeModules } from 'react-native';
 
 const mockCtl: { hang: boolean } = { hang: false };
 
@@ -49,6 +50,7 @@ import {
   endModelLoad,
   loadPendingLoad,
   resetAll,
+  saveBackendChoice,
   saveModelRef,
 } from '../src/lib/storage';
 import { pick } from '@react-native-documents/picker';
@@ -191,6 +193,67 @@ describe('carga que cierra la app', () => {
     expect(initMock).not.toHaveBeenCalled();
     expect(llm.status).toBe('error');
     expect(textOf(tree)).toContain('cerró la app al cargarse');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('un .litertlm grande al arrancar', () => {
+  const GiB = 1024 ** 3;
+  const E4B = '/mock/documents/models/gemma-4-E4B-it.litertlm';
+  const litert = NativeModules.LocalMindLiteRt as {load: jest.Mock};
+  const memory = NativeModules.LocalMindMemory as {read: jest.Mock};
+
+  beforeEach(() => {
+    litert.load.mockClear();
+    saveModelRef({ path: E4B, name: 'gemma-4-E4B-it.litertlm', sizeBytes: 1 });
+    blobUtil.fs.exists.mockResolvedValue(true);
+    blobUtil.fs.stat.mockResolvedValue({ size: 3.65 * GiB });
+    // El POCO F6: 7,12 GB.
+    memory.read.mockResolvedValue({
+      availBytes: 4 * GiB,
+      totalBytes: 7.12 * GiB,
+      thresholdBytes: 221 * 1024 ** 2,
+      lowMemory: false,
+    });
+  });
+
+  afterEach(() => {
+    blobUtil.fs.stat.mockResolvedValue({ size: 0 });
+    memory.read.mockResolvedValue({
+      availBytes: 16 * GiB,
+      totalBytes: 24 * GiB,
+      thresholdBytes: 512 * 1024 ** 2,
+      lowMemory: false,
+    });
+  });
+
+  it('sin CPU ni GPU elegidas, no carga: pregunta', async () => {
+    const tree = await mount();
+
+    expect(litert.load).not.toHaveBeenCalled();
+    expect(llm.status).toBe('idle');
+    expect(textOf(tree)).toContain('sin reserva');
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({ testID: 'gpu-choice-cpu' }).props.onPress();
+    });
+    expect(litert.load.mock.calls[0][1].preferGpu).toBe(false);
+    expect(llm.status).toBe('ready');
+    expect(tree.root.findAllByProps({ testID: 'gpu-choice' })).toHaveLength(0);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it.each([
+    ['cpu', false],
+    ['gpu', true],
+  ] as const)('con %s elegida, carga sola así', async (choice, preferGpu) => {
+    saveBackendChoice(E4B, choice);
+    const tree = await mount();
+
+    expect(litert.load.mock.calls[0][1].preferGpu).toBe(preferGpu);
+    expect(tree.root.findAllByProps({ testID: 'gpu-choice' })).toHaveLength(0);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

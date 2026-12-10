@@ -341,10 +341,13 @@ export default function Conversation({
   llm,
   onOpenModels,
   onOpenHistory,
+  onOpenChess,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
   onOpenHistory: () => void;
+  /** /ajedrez: el juego escondido. Sin él, el comando va al modelo. */
+  onOpenChess?: () => void;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -737,6 +740,12 @@ export default function Conversation({
         return true;
       }
 
+      // /ajedrez: no está en ningún menú a propósito.
+      if (text.toLowerCase() === '/ajedrez' && onOpenChess) {
+        onOpenChess();
+        return true;
+      }
+
       if (llm.status !== 'ready') {
         return false;
       }
@@ -852,7 +861,7 @@ export default function Conversation({
         });
       return true;
     },
-    [blocks, llm, persistPartial],
+    [blocks, llm, persistPartial, onOpenChess],
   );
 
   // El cuadro de texto está memoizado: necesita callbacks que no cambien en

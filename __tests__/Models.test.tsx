@@ -71,6 +71,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
     stopGeneration: jest.fn(async () => {}),
+    completeAside: jest.fn(),
     releaseModel: jest.fn(async () => {}),
     lastStats: null,
     turnStats: jest.fn(() => null),

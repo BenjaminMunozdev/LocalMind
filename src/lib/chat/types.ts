@@ -74,6 +74,14 @@ export interface ChatRequest {
   tools?: ToolDefinition[];
   tool_choice?: ToolChoice;
   parallel_tool_calls?: boolean;
+  /**
+   * Gramática GBNF que restringe lo que puede escribir el modelo. Solo la
+   * honra llama.rn; LiteRT y los remotos la ignoran, y quien la pida tiene
+   * que validar la respuesta igual.
+   */
+  grammar?: string;
+  /** Tope de tokens de salida. Solo en llama.rn; sin él, sin tope. */
+  maxTokens?: number;
 }
 
 /**

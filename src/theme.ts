@@ -96,6 +96,23 @@ export const color = {
   },
 } as const;
 
+/**
+ * El tablero del ajedrez escondido (/ajedrez). Va aparte de `color` porque no
+ * es parte de la especificación del rediseño: tonos propios, apagados y
+ * cálidos como el acento, a medio camino para que se vean las piezas de los
+ * dos colores.
+ */
+export const chessBoard = {
+  light: '#B5A592',
+  dark: '#8A7A69',
+  lastMove: 'rgba(232,217,200,0.35)',
+  selected: 'rgba(255,255,255,0.32)',
+  dot: 'rgba(18,18,18,0.35)',
+  whitePiece: '#FAFAFA',
+  whiteOutline: 'rgba(0,0,0,0.55)',
+  blackPiece: '#141414',
+} as const;
+
 /* ─── Escala tipográfica ─── */
 
 /**

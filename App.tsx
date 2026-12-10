@@ -8,6 +8,7 @@ import {BackHandler, View, StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {useLlamaModel} from './src/hooks/useLlamaModel';
 import Catalog from './src/screens/Catalog';
+import ChessScreen from './src/screens/Chess';
 import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
 import Models from './src/screens/Models';
@@ -21,7 +22,8 @@ export type Screen =
   | 'catalog'
   | 'history'
   | 'settings'
-  | 'provider';
+  | 'provider'
+  | 'chess';
 
 /**
  * Navegación propia: pocos destinos, todos hermanos, sin anidamiento ni
@@ -90,8 +92,10 @@ function Shell() {
           llm={llm}
           onOpenModels={() => setScreen('models')}
           onOpenHistory={() => setScreen('history')}
+          onOpenChess={() => setScreen('chess')}
         />
       </View>
+      {screen === 'chess' && <ChessScreen llm={llm} onClose={goBack} />}
       {screen === 'models' && (
         <Models llm={llm} onClose={goBack} onOpenCatalog={openCatalog} />
       )}

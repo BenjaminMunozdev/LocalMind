@@ -140,3 +140,21 @@ export function planLoad(input: {
     fits: lean <= availBytes,
   };
 }
+
+/**
+ * Cuánto de la RAM total puede llegar a tener una app en pantalla si el
+ * sistema cierra todo lo que se puede cerrar.
+ *
+ * Medido en el POCO F6 (7,1 GB que ve el kernel, dumpsys meminfo) con
+ * Instagram delante: el kernel 1,3 GB, los procesos nativos 1,3, el sistema
+ * y los persistentes 1,3, y lo visible (launcher, teclado, servicios de
+ * Google) 0,9 no los cierra el lmkd por una app en pantalla. Lo libre más lo
+ * que sí cierra (la app de delante al pasar atrás, servicios, caché) sumaba
+ * unos 4,5 GB, el 60 % del total. El zram le saca algo más al sistema, así
+ * que es un piso, no un techo.
+ */
+export const USABLE_TOTAL_FRACTION = 0.6;
+
+export function usableTotalBytes(totalBytes: number): number {
+  return totalBytes * USABLE_TOTAL_FRACTION;
+}

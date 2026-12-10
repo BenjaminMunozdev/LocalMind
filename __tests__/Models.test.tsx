@@ -230,6 +230,70 @@ describe('Modelos', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('si cabría cerrando apps, lo dice y ofrece cargar en CPU un .litertlm', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const litert = {
+      ...CATALOG[1],
+      fileName: 'gemma-4-E4B-it.xyz.litertlm',
+      path: '/models/gemma-4-E4B-it.xyz.litertlm',
+      name: 'gemma-4-E4B-it.litertlm',
+    };
+    const llm = makeLlm({
+      listModels: jest.fn(async () => [CATALOG[0], litert]),
+      checkModelFit: jest.fn(async () => ({
+        needBytes: 3.2 * GiB,
+        availBytes: 2.1 * GiB,
+        fitsAfterClosing: true,
+      })),
+    });
+    const tree = await mount(llm, jest.fn());
+
+    const row = tree.root.findByProps({testID: `model-${litert.fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('cierras otras apps');
+    expect(message).toContain('LocalMind no puede hacerlo');
+    expect(buttons.map((b: any) => b.text)).toEqual([
+      'cancelar',
+      'cargar en CPU',
+      'cargar igual',
+    ]);
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'cargar en CPU').onPress();
+    });
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name, {
+      cpu: true,
+    });
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un .gguf que cabría cerrando apps no ofrece CPU: ya va en CPU', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm({
+      checkModelFit: jest.fn(async () => ({
+        needBytes: 3 * GiB,
+        availBytes: 2 * GiB,
+        fitsAfterClosing: true,
+      })),
+    });
+    const tree = await mount(llm, jest.fn());
+    const row = tree.root.findByProps({testID: `model-${CATALOG[1].fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+    const [, , buttons] = spy.mock.calls[0] as any[];
+    expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'cargar igual']);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('no recarga el modelo que ya está en memoria', async () => {
     const llm = makeLlm();
     const tree = await mount(llm);

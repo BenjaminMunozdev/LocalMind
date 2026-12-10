@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
-import {memoryWarningText} from '../lib/memoryWarning';
+import {closeAppsText, memoryWarningText} from '../lib/memoryWarning';
+import {isLiteRtModel} from '../lib/engines/litert';
 import {switchModel} from '../lib/modelSwitch';
 import {
   displayModelId,
@@ -299,9 +300,13 @@ export default function Models({
         return;
       }
       // Importar deja al usuario en el selector; elegir uno vuelve al chat.
-      const load = () =>
+      const load = (options?: {cpu?: boolean}) =>
         switchModel(llm, {kind: 'local'}, () => {
-          llm.loadModelByPath(model.path, model.name);
+          if (options) {
+            llm.loadModelByPath(model.path, model.name, options);
+          } else {
+            llm.loadModelByPath(model.path, model.name);
+          }
           onClose();
         });
       // Si probablemente no cabe, se pregunta antes: una carga así puede
@@ -314,9 +319,21 @@ export default function Models({
             load();
             return;
           }
-          Alert.alert(model.name, memoryWarningText(shortfall), [
+          if (!shortfall.fitsAfterClosing) {
+            Alert.alert(model.name, memoryWarningText(shortfall), [
+              {text: 'cancelar', style: 'cancel'},
+              {text: 'cargar igual', onPress: () => load()},
+            ]);
+            return;
+          }
+          // Cabría cerrando apps: eso lo hace el usuario, y el texto lo dice.
+          const litert = isLiteRtModel(model.path);
+          Alert.alert(model.name, closeAppsText(shortfall, litert), [
             {text: 'cancelar', style: 'cancel'},
-            {text: 'cargar igual', onPress: load},
+            ...(litert
+              ? [{text: 'cargar en CPU', onPress: () => load({cpu: true})}]
+              : []),
+            {text: 'cargar igual', onPress: () => load()},
           ]);
         });
     },

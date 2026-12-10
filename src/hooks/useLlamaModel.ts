@@ -16,7 +16,7 @@ import type {
   StopReason,
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
-import {readAvailableMemory} from '../lib/deviceMemory';
+import {readAvailableMemory, readMemoryInfo} from '../lib/deviceMemory';
 import {
   AUTO_CTX_MIN,
   loadLocalEngine,
@@ -28,7 +28,11 @@ import {
   loadLiteRtEngine,
   type LiteRtEngine,
 } from '../lib/engines/litert';
-import {planLiteRtLoad, planLoad} from '../lib/engines/loadPlan';
+import {
+  planLiteRtLoad,
+  planLoad,
+  usableTotalBytes,
+} from '../lib/engines/loadPlan';
 import {createRemoteEngine} from '../lib/engines/remote';
 import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
@@ -173,6 +177,13 @@ export interface ProcessMemory {
 export interface MemoryShortfall {
   needBytes: number;
   availBytes: number;
+  /** Cabría si el sistema cerrara las otras apps (ver usableTotalBytes). */
+  fitsAfterClosing?: boolean;
+}
+
+export interface LoadOptions {
+  /** Un .litertlm en CPU aunque la GPU esté disponible. */
+  cpu?: boolean;
 }
 
 export interface UseLlamaModel {
@@ -249,7 +260,11 @@ export interface UseLlamaModel {
    * Nunca ocurre como efecto secundario de cargar otro modelo.
    */
   deleteModel: (fileName: string) => Promise<void>;
-  loadModelByPath: (path: string, name: string) => Promise<void>;
+  loadModelByPath: (
+    path: string,
+    name: string,
+    options?: LoadOptions,
+  ) => Promise<void>;
 
   /** Ajustes vivos: temperatura, ventana de contexto y system prompt. */
   settings: Settings;
@@ -969,7 +984,7 @@ export function useLlamaModel(): UseLlamaModel {
   /* ── Carga de un modelo ya instalado ── */
 
   const loadModelFromPath = useCallback(
-    async (path: string, name: string): Promise<void> => {
+    async (path: string, name: string, options: LoadOptions = {}): Promise<void> => {
       const selection = ++selectionRef.current;
       setStatus('loading');
       setLoadProgress(0);
@@ -1006,7 +1021,7 @@ export function useLlamaModel(): UseLlamaModel {
               lowMemory: lowMemoryRef.current,
               contextTokens: settingsRef.current.contextTokens,
               safe,
-              gpuFailed: hasGpuFailed(path),
+              gpuFailed: options.cpu === true || hasGpuFailed(path),
               modelBytes,
               availBytes,
             })
@@ -1249,7 +1264,8 @@ export function useLlamaModel(): UseLlamaModel {
   // ── ¿Cabe? Para avisar antes de cargar ──
   const checkModelFit = useCallback(
     async (sizeBytes: number, path?: string): Promise<MemoryShortfall | null> => {
-      const free = await readAvailableMemory();
+      const info = await readMemoryInfo();
+      const free = info?.availBytes ?? null;
       if (free == null || !(sizeBytes > 0)) {
         return null;
       }
@@ -1266,7 +1282,15 @@ export function useLlamaModel(): UseLlamaModel {
         path && isLiteRtModel(path)
           ? planLiteRtLoad({modelBytes: sizeBytes, availBytes, nCtx})
           : planLoad({modelBytes: sizeBytes, availBytes, nCtx});
-      return plan.fits ? null : {needBytes: plan.needBytes, availBytes};
+      if (plan.fits) {
+        return null;
+      }
+      const usable = info?.totalBytes ? usableTotalBytes(info.totalBytes) : 0;
+      return {
+        needBytes: plan.needBytes,
+        availBytes,
+        fitsAfterClosing: plan.needBytes <= usable,
+      };
     },
     [],
   );
@@ -1321,7 +1345,7 @@ export function useLlamaModel(): UseLlamaModel {
 
   // ── Cargar un modelo instalado por su ruta ──
   const loadModelByPath = useCallback(
-    async (path: string, name: string) => {
+    async (path: string, name: string, options?: LoadOptions) => {
       if (engineRef.current) {
         try {
           await engineRef.current.release();
@@ -1331,7 +1355,7 @@ export function useLlamaModel(): UseLlamaModel {
         engineRef.current = null;
       }
       try {
-        await loadModelFromPath(path, name);
+        await loadModelFromPath(path, name, options);
         let sizeBytes = 0;
         try {
           sizeBytes = Number((await fs.stat(path)).size) || 0;

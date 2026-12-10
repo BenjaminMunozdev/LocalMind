@@ -2,30 +2,14 @@ import {
   buscar,
   ejecutarBusqueda,
   formatForModel,
-  parseBrave,
   parseDuckDuckGo,
   parseYou,
   SEARCH_API_SECRET,
+  searchFailure,
 } from '../src/lib/WebSearchService';
 import {pickPassages} from '../src/lib/webPage';
 import {saveSecret} from '../src/lib/secrets';
 import {saveSearchApi} from '../src/lib/storage';
-
-/** Un resultado con el marcado que usa search.brave.com. */
-function braveResult(title: string, site: string, snippet: string): string {
-  return (
-    '<div class="snippet svelte-jmfu5f" data-pos="0" data-type="web" data-keynav="true">' +
-    '<a href="/go/v1/x"><div class="site-name-content">' +
-    `<div class="desktop-small-semibold t-secondary text-ellipsis">${site}</div></div>` +
-    `<div class="title search-snippet-title line-clamp-2 svelte-14r20fy" title="${title}">${title}</div></a>` +
-    '<div class="generic-snippet svelte-1cwdgg3"><div class="content desktop-default-regular t-primary">' +
-    `<span class="t-secondary">hace 12 horas -</span> ${snippet}</div></div></div>`
-  );
-}
-
-function bravePage(...results: string[]): string {
-  return `<html><section id="mixed-main">${results.join('')}</section></html>`;
-}
 
 function ddgPage(...results: Array<[string, string]>): string {
   return results
@@ -41,7 +25,7 @@ type Reply =
   | Error
   | ((url: string, init?: any) => {status: number; body: string});
 
-type Host = 'brave' | 'ddg' | 'braveApi' | 'tavily' | 'you' | 'jina';
+type Host = 'ddg' | 'braveApi' | 'tavily' | 'you' | 'jina';
 
 function hostKey(url: string): Host {
   if (url.includes('api.you.com')) {
@@ -56,7 +40,7 @@ function hostKey(url: string): Host {
   if (url.includes('tavily.com')) {
     return 'tavily';
   }
-  return url.includes('brave.com') ? 'brave' : 'ddg';
+  return 'ddg';
 }
 
 /** Lo que contesta You.com cuando se le acaba el cupo gratis. */
@@ -93,36 +77,6 @@ afterEach(() => {
   saveSearchApi(null);
 });
 
-describe('parseBrave', () => {
-  it('saca título, sitio y resumen con la fecha', () => {
-    const items = parseBrave(
-      bravePage(
-        braveResult('Cobresal 1-0 Colo-Colo', 'AlAireLibre', '<strong>Cobresal venció</strong> 1-0'),
-      ),
-    );
-    expect(items).toEqual([
-      {
-        title: 'Cobresal 1-0 Colo-Colo',
-        source: 'AlAireLibre',
-        snippet: 'hace 12 horas - Cobresal venció 1-0',
-      },
-    ]);
-  });
-
-  it('se queda con los tres primeros', () => {
-    const page = bravePage(
-      ...['a', 'b', 'c', 'd'].map(t => braveResult(t, 'sitio', 'texto')),
-    );
-    expect(parseBrave(page).map(i => i.title)).toEqual(['a', 'b', 'c']);
-  });
-
-  it('decodifica entidades', () => {
-    const items = parseBrave(bravePage(braveResult('Pan &amp; vino', 'x', '&quot;rico&quot;')));
-    expect(items[0].title).toBe('Pan & vino');
-    expect(items[0].snippet).toContain('"rico"');
-  });
-});
-
 describe('parseDuckDuckGo', () => {
   it('empareja títulos y resúmenes', () => {
     expect(parseDuckDuckGo(ddgPage(['T1', 'R1'], ['T2', 'R2']))).toEqual([
@@ -133,63 +87,38 @@ describe('parseDuckDuckGo', () => {
 });
 
 describe('buscar', () => {
-  it('usa Brave si responde', async () => {
-    const fetchMock = mockFetch({
-      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
-    });
+  it('si You.com limita, usa DuckDuckGo y se presenta como LocalMind', async () => {
+    const fetchMock = mockFetch({ddg: {status: 200, body: ddgPage(['T', 'R'])}});
     const out = await buscar('dólar hoy');
-    expect(out).toMatchObject({kind: 'results', via: 'brave', query: 'dólar hoy'});
+    expect(out).toMatchObject({kind: 'results', via: 'duckduckgo', query: 'dólar hoy'});
     // Antes, You.com, que limitó las consultas.
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1][0]).toContain('q=d%C3%B3lar%20hoy');
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe('https://html.duckduckgo.com/html/');
+    expect(init.body).toBe('q=d%C3%B3lar%20hoy');
+    expect(init.headers['User-Agent']).toBe('LocalMind (Android)');
   });
 
-  it('pasa a DuckDuckGo si Brave limita las consultas', async () => {
-    mockFetch({
-      brave: {status: 429, body: ''},
-      ddg: {status: 200, body: ddgPage(['T', 'R'])},
-    });
-    expect(await buscar('x')).toMatchObject({kind: 'results', via: 'duckduckgo'});
+  it('no lee el HTML de Brave', async () => {
+    const fetchMock = mockFetch({ddg: {status: 200, body: ddgPage(['T', 'R'])}});
+    await buscar('x');
+    expect(fetchMock.mock.calls.map(c => c[0]).join(' ')).not.toContain('brave.com');
   });
 
-  it('pasa a DuckDuckGo si Brave devuelve otra cosa que resultados', async () => {
-    mockFetch({
-      brave: {status: 200, body: '<html><title>Captcha</title>verifica</html>'},
-      ddg: {status: 200, body: ddgPage(['T', 'R'])},
-    });
+  it('la página anti-bots de DuckDuckGo es un fallo que lo nombra, no "sin resultados"', async () => {
+    mockFetch({ddg: {status: 202, body: '<div class="anomaly-modal__mask"></div>'}});
     const trace: string[] = [];
-    expect(await buscar('x', null, trace)).toMatchObject({kind: 'results', via: 'duckduckgo'});
-    expect(trace).toEqual([
-      'you falló: You.com limitó las consultas gratis',
-      'brave falló: el buscador no devolvió una página de resultados (HTTP 200, 43 car., título "Captcha")',
-      'duckduckgo 1 resultados',
-    ]);
-  });
-
-  it('la página anti-bots de DuckDuckGo es un fallo, no "sin resultados"', async () => {
-    mockFetch({
-      brave: {status: 200, body: '<html>captcha</html>'},
-      ddg: {status: 202, body: '<div class="anomaly-modal__mask"></div>'},
-    });
-    expect(await buscar('x')).toMatchObject({kind: 'failed'});
-  });
-
-  it('si todo falla dice el motivo de la fuente preferida', async () => {
-    mockFetch({
-      brave: {status: 429, body: ''},
-      ddg: {status: 202, body: '<div class="anomaly-modal__mask"></div>'},
-    });
-    expect(await buscar('x')).toEqual({
+    expect(await buscar('x', null, trace)).toEqual({
       kind: 'failed',
       query: 'x',
-      reason: 'You.com limitó las consultas gratis',
+      reason: 'You.com limitó las consultas gratis y DuckDuckGo bloqueó la consulta',
     });
+    expect(trace[1]).toMatch(/^duckduckgo falló: DuckDuckGo bloqueó la consulta \(HTTP 202/);
   });
 
-  it('sin red es un fallo que lo dice', async () => {
+  it('sin red es un fallo que lo dice una vez', async () => {
     mockFetch({
       you: new Error('Network request failed'),
-      brave: new Error('Network request failed'),
       ddg: new Error('Network request failed'),
     });
     expect(await buscar('x')).toMatchObject({
@@ -199,10 +128,7 @@ describe('buscar', () => {
   });
 
   it('es "sin resultados" si un buscador respondió bien sin encontrar nada', async () => {
-    mockFetch({
-      brave: {status: 200, body: bravePage()},
-      ddg: {status: 202, body: ''},
-    });
+    mockFetch({ddg: {status: 200, body: '<html>sin nada</html>'}});
     expect(await buscar('x')).toEqual({kind: 'empty', query: 'x'});
   });
 });
@@ -261,20 +187,21 @@ describe('APIs con clave', () => {
   it('si la API falla se sigue sin clave', async () => {
     mockFetch({
       braveApi: {status: 429, body: ''},
-      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
+      ddg: {status: 200, body: ddgPage(['T', 'R'])},
     });
-    expect(await buscar('q', {api: 'brave', key: 'K'})).toMatchObject({via: 'brave'});
+    expect(await buscar('q', {api: 'brave', key: 'K'})).toMatchObject({via: 'duckduckgo'});
   });
 
-  it('con todo caído, el motivo es el de la API: una clave mala se ve', async () => {
+  it('con todo caído, el motivo empieza por la API: una clave mala se ve', async () => {
     mockFetch({
       braveApi: {status: 401, body: ''},
-      brave: {status: 429, body: ''},
       ddg: {status: 202, body: ''},
     });
     expect(await buscar('q', {api: 'brave', key: 'K'})).toMatchObject({
       kind: 'failed',
-      reason: 'la clave de Brave no es válida',
+      reason:
+        'la clave de Brave no es válida, You.com limitó las consultas gratis ' +
+        'y DuckDuckGo bloqueó la consulta',
     });
   });
 
@@ -290,14 +217,12 @@ describe('APIs con clave', () => {
 
   it('con la API elegida pero sin clave, busca sin clave', async () => {
     saveSearchApi('brave');
-    const fetchMock = mockFetch({
-      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
-    });
+    const fetchMock = mockFetch({ddg: {status: 200, body: ddgPage(['T', 'R'])}});
     await ejecutarBusqueda('q');
     expect(fetchMock.mock.calls.map(c => c[0])).not.toContainEqual(
       expect.stringContaining('api.search.brave.com'),
     );
-    expect(fetchMock.mock.calls[1][0]).toContain('search.brave.com/search');
+    expect(fetchMock.mock.calls[1][0]).toContain('duckduckgo.com');
   });
 });
 
@@ -305,16 +230,16 @@ describe('ejecutarBusqueda', () => {
   it('deja una línea en logcat con lo que recibe el modelo, sin la clave', async () => {
     await saveSecret(SEARCH_API_SECRET.brave, 'secreta');
     saveSearchApi('brave');
-    mockFetch({braveApi: {status: 401, body: ''}, brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))}});
+    mockFetch({braveApi: {status: 401, body: ''}, ddg: {status: 200, body: ddgPage(['T', 'R'])}});
     const info = jest.spyOn(console, 'info').mockImplementation(() => {});
     await ejecutarBusqueda('dólar');
     expect(info).toHaveBeenCalledTimes(1);
     const line = info.mock.calls[0][0] as string;
-    expect(line).toContain('[busqueda] results via=brave n=1 api=brave q="dólar"');
+    expect(line).toContain('[busqueda] results via=duckduckgo n=1 api=brave q="dólar"');
     expect(line).toContain('al modelo: Resultados de la búsqueda');
     expect(line).toContain(
       'fuentes: brave-api falló: la clave de Brave no es válida · ' +
-        'you falló: You.com limitó las consultas gratis · brave 1 resultados',
+        'you falló: You.com limitó las consultas gratis · duckduckgo 1 resultados',
     );
     expect(line).not.toContain('\n');
     expect(line).not.toContain('secreta');
@@ -334,7 +259,7 @@ describe('formatForModel', () => {
     const msg = formatForModel({
       kind: 'results',
       query: 'dólar hoy',
-      via: 'brave',
+      via: 'duckduckgo',
       items: [
         {title: 'Dólar hoy', source: 'BolsaDeChile', snippet: 'hace 1 hora - $947'},
         {title: 'Otro', snippet: 'texto'},
@@ -356,6 +281,17 @@ describe('formatForModel', () => {
     );
     expect(failed).toContain('falló: el buscador bloqueó la consulta.');
     expect(failed).toContain('No vuelvas a buscar.');
+  });
+
+  it('del mensaje de una búsqueda fallida se recupera el motivo, y de otro no', () => {
+    const failed = formatForModel({
+      kind: 'failed',
+      query: 'por qué "falló: x"',
+      reason: 'DuckDuckGo bloqueó la consulta',
+    });
+    expect(searchFailure(failed)).toBe('DuckDuckGo bloqueó la consulta');
+    expect(searchFailure(formatForModel({kind: 'empty', query: 'q'}))).toBeNull();
+    expect(searchFailure('Resultados de la búsqueda "q". …')).toBeNull();
   });
 });
 
@@ -442,13 +378,13 @@ describe('You.com', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('un 429 de You.com también pasa a Brave', async () => {
+  it('un 429 de You.com también pasa a DuckDuckGo', async () => {
     mockFetch({
       you: {status: 429, body: ''},
-      brave: {status: 200, body: bravePage(braveResult('T', 'S', 'R'))},
+      ddg: {status: 200, body: ddgPage(['T', 'R'])},
     });
     const trace: string[] = [];
-    expect(await buscar('q', null, trace)).toMatchObject({via: 'brave'});
+    expect(await buscar('q', null, trace)).toMatchObject({via: 'duckduckgo'});
     expect(trace[0]).toBe('you falló: You.com limitó las consultas gratis');
   });
 });

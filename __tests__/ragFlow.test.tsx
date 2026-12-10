@@ -79,6 +79,7 @@ jest.mock('../src/lib/WebSearchService', () => ({
   PAGE_CHARS_FAST: 2400,
   SNIPPET_CHARS_SLOW: 160,
   SNIPPET_CHARS_FAST: 280,
+  searchFailure: jest.requireActual('../src/lib/WebSearchService').searchFailure,
   ejecutarBusqueda: jest.fn(
     async () => '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
   ),
@@ -132,6 +133,35 @@ beforeEach(() => {
 });
 
 describe('flujo RAG', () => {
+  it('si la búsqueda falla, la app lo dice por su cuenta', async () => {
+    const tree = await mountAndLoadModel();
+    mockScripts = [
+      {tokens: ['[BUSCAR:', 'dólar hoy', ']'], text: ''},
+      {tokens: ['No pude buscar.'], text: ''},
+    ];
+    (ejecutarBusqueda as jest.Mock).mockImplementationOnce(
+      async () =>
+        'La búsqueda "dólar hoy" falló: You.com limitó las consultas gratis y ' +
+        'DuckDuckGo bloqueó la consulta. Díselo al usuario en una frase y ' +
+        'ofrécele lo que sabes del tema. No vuelvas a buscar.',
+    );
+
+    const parts: string[] = [];
+    let out = '';
+    await ReactTestRenderer.act(async () => {
+      out = await llm.sendMessage('cuéntame', t => parts.push(t));
+    });
+
+    expect(out).toContain(
+      '> [La búsqueda falló: You.com limitó las consultas gratis y DuckDuckGo ' +
+        'bloqueó la consulta. La respuesta no trae datos de internet.]',
+    );
+    expect(out).toContain('No pude buscar.');
+    expect(parts.join('')).toBe(out);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('ejecuta la búsqueda al detectar [BUSCAR:…] y continúa la respuesta', async () => {
     const tree = await mountAndLoadModel();
 

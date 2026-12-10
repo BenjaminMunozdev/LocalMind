@@ -45,6 +45,7 @@ import {ProviderError, type ContextLimit} from '../lib/openai/errors';
 import {displayModelId, resolveProviderConfig} from '../lib/providers';
 import {
   ejecutarBusqueda,
+  searchFailure,
   PAGE_CHARS_FAST,
   PAGE_CHARS_SLOW,
   SNIPPET_CHARS_FAST,
@@ -472,6 +473,19 @@ const SEARCH_AGAIN_FEEDBACK =
 const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
+const FAILED_FEEDBACK_LEAD = '\n> [La búsqueda falló: ';
+
+/**
+ * Lo que ve el usuario si la búsqueda falló, dicho por la app y no por el
+ * modelo, que puede callarlo o contestar de memoria como si fuera de hoy.
+ */
+function failedFeedback(searchResult: string): string {
+  const reason = searchFailure(searchResult);
+  return reason
+    ? `${FAILED_FEEDBACK_LEAD}${reason}. La respuesta no trae datos de internet.]\n`
+    : '';
+}
+
 /**
  * Los avisos los escribe la app, no el modelo: no son tokens. Tras el de la
  * búsqueda el modelo aún tiene que leer los resultados, y contar desde el
@@ -482,7 +496,8 @@ export function isSearchNotice(token: string): boolean {
   return (
     token === SEARCH_FEEDBACK ||
     token === SEARCH_AGAIN_FEEDBACK ||
-    token === RELEASED_FEEDBACK
+    token === RELEASED_FEEDBACK ||
+    token.startsWith(FAILED_FEEDBACK_LEAD)
   );
 }
 
@@ -1918,7 +1933,11 @@ export function useLlamaModel(): UseLlamaModel {
           } else {
             pushMessage({role: 'user', content: searchResult});
           }
-          return await answerWithResults(engine, SEARCH_FEEDBACK);
+          const failed = failedFeedback(searchResult);
+          if (failed) {
+            onToken(failed);
+          }
+          return await answerWithResults(engine, SEARCH_FEEDBACK + failed);
         }
 
         const result = await completeFitting(turnEngine, interceptor);
@@ -1969,7 +1988,11 @@ export function useLlamaModel(): UseLlamaModel {
         }
 
         pushMessage({role: 'user', content: searchResult});
-        return await answerWithResults(engine, uiText);
+        const failed = failedFeedback(searchResult);
+        if (failed) {
+          onToken(failed);
+        }
+        return await answerWithResults(engine, uiText + failed);
       } catch (err: any) {
         // Solo errores reales: la interrupción ya no pasa por aquí.
         // Una generación fallida no deja métrica válida que mostrar.

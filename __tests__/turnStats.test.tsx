@@ -72,6 +72,7 @@ jest.mock('../src/lib/WebSearchService', () => ({
   PAGE_CHARS_FAST: 2400,
   SNIPPET_CHARS_SLOW: 160,
   SNIPPET_CHARS_FAST: 280,
+  searchFailure: jest.requireActual('../src/lib/WebSearchService').searchFailure,
   ejecutarBusqueda: jest.fn(
     () =>
       new Promise<string>(resolve => {

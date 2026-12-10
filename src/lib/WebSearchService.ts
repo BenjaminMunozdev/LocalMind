@@ -12,7 +12,7 @@
  * resultados": antes el modelo contestaba que no había encontrado nada, o que
  * no tenía acceso a internet.
  *
- * Con una clave de API en ajustes (Brave o Tavily) se usa esa primero, que no
+ * Con una clave de API en ajustes (You.com, Brave o Tavily) se usa esa primero, que no
  * depende de que el buscador deje pasar la consulta. Si la API falla, se
  * sigue con la búsqueda sin clave.
  *
@@ -38,10 +38,11 @@ export interface SearchItem {
 }
 
 /** Quién respondió. */
-export type SearchVia = 'brave-api' | 'tavily' | 'you' | 'duckduckgo';
+export type SearchVia = 'you-api' | 'brave-api' | 'tavily' | 'you' | 'duckduckgo';
 
 /** Id del almacén cifrado donde va la clave de cada API. */
 export const SEARCH_API_SECRET: Record<SearchApi, string> = {
+  you: 'search.you',
   brave: 'search.brave',
   tavily: 'search.tavily',
 };
@@ -203,7 +204,8 @@ function apiFailure(name: string, status: number): SourceResult {
   if (status === 401 || status === 403) {
     return {kind: 'failed', reason: `la clave de ${name} no es válida`};
   }
-  if (status === 429 || status === 432) {
+  // 402 es You.com sin saldo; 432, Tavily.
+  if (status === 402 || status === 429 || status === 432) {
     return {kind: 'failed', reason: `se acabó el cupo de ${name}`};
   }
   return {kind: 'failed', reason: `${name} respondió ${status}`};
@@ -319,8 +321,13 @@ export function parseYou(text: string): SearchItem[] {
       continue;
     }
     // Los fragmentos suelen empezar repitiendo el título como encabezado.
-    const highlights: string[] = Array.isArray(r?.contents?.highlights)
-      ? r.contents.highlights.map((h: unknown) => plainSnippet(String(h).replace(/^#.*\n?/, '')))
+    // El servidor gratuito los da en contents.highlights; la API con clave,
+    // sin extracción, en snippets.
+    const raw: unknown = Array.isArray(r?.contents?.highlights)
+      ? r.contents.highlights
+      : r?.snippets;
+    const highlights: string[] = Array.isArray(raw)
+      ? raw.map((h: unknown) => plainSnippet(String(h).replace(/^#.*\n?/, '')))
       : [];
     // La descripción, y un fragmento solo si trae la cifra que a ella le
     // falta: juntarlos todos repetía el título tres veces y cada token
@@ -358,10 +365,36 @@ async function searchYou(query: string): Promise<SourceResult> {
   return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
 }
 
+/**
+ * La API de pago de You.com, con la clave del usuario. Mismo índice y mismo
+ * formato que el servidor gratuito, sin su límite de consultas.
+ * Documentación: POST https://ydc-index.io/v1/search, cabecera X-API-Key.
+ */
+async function searchYouApi(query: string, key: string): Promise<SourceResult> {
+  const resp = await fetchText('https://ydc-index.io/v1/search', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-API-Key': key,
+    },
+    body: JSON.stringify({query, count: MAX_RESULTS + 2}),
+  });
+  if ('error' in resp) {
+    return {kind: 'failed', reason: resp.error};
+  }
+  if (resp.status < 200 || resp.status >= 300) {
+    return apiFailure('You.com', resp.status);
+  }
+  const items = parseYou(resp.text);
+  return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
+}
+
 const API_SOURCES: Record<
   SearchApi,
   [SearchVia, (q: string, key: string) => Promise<SourceResult>]
 > = {
+  you: ['you-api', searchYouApi],
   brave: ['brave-api', searchBraveApi],
   tavily: ['tavily', searchTavily],
 };

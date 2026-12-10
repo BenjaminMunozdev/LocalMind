@@ -106,14 +106,17 @@ function ProviderRow({
 /* ─── Búsqueda web ─── */
 
 /** El orden en que se recorren al tocar la fila. */
-const SEARCH_CHOICES: ReadonlyArray<SearchApi | null> = [null, 'brave', 'tavily'];
+const SEARCH_CHOICES: ReadonlyArray<SearchApi | null> = [null, 'you', 'brave', 'tavily'];
 
 const SEARCH_LABEL: Record<SearchApi, string> = {
+  you: 'api de you.com',
   brave: 'api de brave',
   tavily: 'tavily',
 };
 
 const SEARCH_NOTE: Record<SearchApi, string> = {
+  you:
+    'con clave la búsqueda va por la API de pago de you.com y no depende del cupo gratis. da crédito gratis al registrarse, sin tarjeta',
   brave:
     'con clave la búsqueda va por la API y no depende de que la dejen pasar. brave da crédito gratis cada mes y pide tarjeta para activarlo',
   tavily:
@@ -222,9 +225,9 @@ function SearchSection() {
 
       {api === null ? (
         <Text style={s.ctxNote}>
-          lee la página de brave y, si falla, la de duckduckgo: no pide
-          registro, pero pueden bloquear la consulta. toca para usar una API
-          con clave
+          usa el servidor gratuito de you.com y, si limita, la página de
+          duckduckgo: no pide registro, pero pueden limitar o bloquear la
+          consulta. toca para usar una API con clave
         </Text>
       ) : (
         <>

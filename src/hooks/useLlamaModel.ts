@@ -1106,6 +1106,10 @@ export function useLlamaModel(): UseLlamaModel {
         readAvailableMemory(),
         fileSizeOf(path),
       ]);
+      // CPU elegida por el usuario en el aviso de GPU (ahora o antes).
+      const chosenCpu =
+        isLiteRtModel(path) &&
+        (options.cpu ?? loadBackendChoice(path) === 'cpu');
       let engine: LocalEngine | LiteRtEngine;
       try {
         engine = isLiteRtModel(path)
@@ -1113,9 +1117,7 @@ export function useLlamaModel(): UseLlamaModel {
               lowMemory: lowMemoryRef.current,
               contextTokens: settingsRef.current.contextTokens,
               safe,
-              gpuFailed:
-                (options.cpu ?? loadBackendChoice(path) === 'cpu') ||
-                hasGpuFailed(path),
+              gpuFailed: chosenCpu || hasGpuFailed(path),
               modelBytes,
               availBytes,
             })
@@ -1168,9 +1170,15 @@ export function useLlamaModel(): UseLlamaModel {
       setGpuError(engine.runtime === 'litert' ? engine.gpuError : null);
       setReducedLoad(safe);
       // Se carga igual: el aviso dice a qué atenerse, no decide por el usuario.
+      // Tras elegir CPU en el aviso de GPU, no: la estimación es la de GPU
+      // (el 80 % del archivo; E2B en CPU usó el 62 %), E4B en CPU aguantó sin
+      // problemas (2026-12-10), y decir «puede cerrarse» justo después de
+      // elegir lo estable confunde.
       const {fits, needBytes, availBytes: free} = engine.memory;
       setMemoryWarning(
-        !fits && free != null ? {needBytes, availBytes: free} : null,
+        !fits && free != null && !(chosenCpu && !engine.gpu)
+          ? {needBytes, availBytes: free}
+          : null,
       );
       setLoadProgress(100);
       setStatus('ready');

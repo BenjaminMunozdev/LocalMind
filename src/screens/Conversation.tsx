@@ -26,6 +26,8 @@ import {
   type UseLlamaModel,
 } from '../hooks/useLlamaModel';
 import {memoryWarningText} from '../lib/memoryWarning';
+import {memoryDeathText} from '../lib/exitReason';
+import {confirmLoad} from '../lib/confirmLoad';
 import {isLiteRtModel} from '../lib/engines/litert';
 import {loadedText, reducedLoadText} from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/storage';
@@ -862,6 +864,23 @@ export default function Conversation({
   const showEmptyState =
     blocks.length === 0 && !isStreaming && llm.status !== 'loading';
 
+  // Android cerró la app por memoria y el arranque no recargó solo. Recarga
+  // el usuario, después de cerrar apps; antes se vuelve a mirar si cabe.
+  const memoryExit = llm.status === 'idle' ? llm.memoryExit : null;
+  const reloadAfterMemoryExit = useCallback(() => {
+    const target = llm.memoryExit;
+    if (!target) {
+      return;
+    }
+    confirmLoad(llm, target, options => {
+      if (options) {
+        llm.loadModelByPath(target.path, target.name, options);
+      } else {
+        llm.loadModelByPath(target.path, target.name);
+      }
+    });
+  }, [llm]);
+
   const rate = elapsed > 0 ? tokenCount / elapsed : 0;
   // En remoto cada aviso del stream no es un token (Gemini manda trozos
   // grandes): contarlos daría una velocidad inventada. Solo el cronómetro.
@@ -1041,6 +1060,23 @@ export default function Conversation({
           </ScrollView>
         )}
 
+        {/* ── Cierre por memoria: no se recargó solo ── */}
+        {memoryExit && (
+          <View testID="memory-exit" style={s.memoryExit}>
+            <Text style={s.systemError}>{memoryDeathText(memoryExit.name)}</Text>
+            <Pressable
+              testID="memory-exit-reload"
+              onPress={reloadAfterMemoryExit}
+              accessibilityRole="button"
+              style={({pressed}) => [
+                s.suggestion,
+                pressed && s.suggestionPressed,
+              ]}>
+              <Text style={s.suggestionTitle}>recargar</Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* ── Cuadro de texto ── */}
         <Composer
           ref={composerRef}
@@ -1192,6 +1228,14 @@ const s = StyleSheet.create({
   },
   suggestionPressed: {backgroundColor: color.bg.input},
   suggestionTitle: {...type.suggestion, color: color.text.primary},
+
+  /* Cierre por memoria */
+  memoryExit: {
+    alignItems: 'center',
+    gap: layout.jump.gap,
+    paddingHorizontal: space.screen,
+    paddingBottom: space.message,
+  },
 
   /* Contenido nuevo abajo */
   jumpWrap: {

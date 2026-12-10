@@ -2,6 +2,7 @@ package com.localmind
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -15,6 +16,10 @@ import com.facebook.react.bridge.ReactMethod
  * que el sistema puede dar ahora mismo, que es lo único que dice si un modelo
  * cabe. `availMem` es el MemAvailable del kernel: memoria libre más la caché
  * que se puede soltar sin tocar el swap.
+ *
+ * [lastExit] dice por qué murió el proceso anterior. Android lo guarda desde
+ * la versión 11, y es la única forma de saber, ya muerta la app, si la cerró
+ * el sistema por falta de memoria: antes de morir no hay señal que avise.
  *
  * Módulo legado sobre la nueva arquitectura, igual que [KeepAliveModule].
  */
@@ -39,6 +44,38 @@ class MemoryModule(reactContext: ReactApplicationContext) :
             promise.resolve(result)
         } catch (e: Exception) {
             promise.reject("E_MEMORY", e)
+        }
+    }
+
+    /**
+     * El cierre más reciente de esta app según Android, o null si no hay
+     * registro (Android 10 o anterior, o primera ejecución). Ese registro es
+     * siempre el del proceso anterior: el actual sigue vivo.
+     */
+    @ReactMethod
+    fun lastExit(promise: Promise) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            promise.resolve(null)
+            return
+        }
+        try {
+            val manager =
+                reactApplicationContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val exit = manager
+                .getHistoricalProcessExitReasons(reactApplicationContext.packageName, 0, 1)
+                .firstOrNull()
+            if (exit == null) {
+                promise.resolve(null)
+                return
+            }
+            val result = Arguments.createMap()
+            result.putInt("reason", exit.reason)
+            result.putInt("status", exit.status)
+            result.putInt("importance", exit.importance)
+            result.putDouble("timestamp", exit.timestamp.toDouble())
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.resolve(null)
         }
     }
 

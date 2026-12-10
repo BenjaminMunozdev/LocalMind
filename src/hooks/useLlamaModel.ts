@@ -1084,6 +1084,7 @@ export function useLlamaModel(): UseLlamaModel {
   const loadModelFromPath = useCallback(
     async (path: string, name: string, options: LoadOptions = {}): Promise<void> => {
       const selection = ++selectionRef.current;
+      const loadStarted = Date.now();
       setStatus('loading');
       setLoadProgress(0);
       setModelName(name);
@@ -1151,6 +1152,9 @@ export function useLlamaModel(): UseLlamaModel {
         if (selection === selectionRef.current) {
           stopKeepAlive();
         }
+        console.warn(
+          `[modelo] falló la carga de ${name}: ${(err as any)?.message ?? err}`,
+        );
         throw err;
       } finally {
         // Un error que llegó hasta aquí no cerró la app: la marca sobra.
@@ -1196,6 +1200,12 @@ export function useLlamaModel(): UseLlamaModel {
       setLoadProgress(100);
       setStatus('ready');
       setModelsVersion(v => v + 1);
+      console.info(
+        `[modelo] cargado ${name} · ${engine.runtime} · ${engine.gpu ? 'gpu' : 'cpu'} · ` +
+          `ctx ${engine.contextTokens} · ${((Date.now() - loadStarted) / 1000).toFixed(1)} s` +
+          (free != null ? ` · libre ${Math.round(free / 1024 ** 2)} MB` : '') +
+          (safe ? ' · modo reducido' : ''),
+      );
       refreshProcessMemory();
       if (settingsRef.current.keepAlive) {
         startKeepAlive(aliveText(name));

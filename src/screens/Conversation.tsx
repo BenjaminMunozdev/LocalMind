@@ -185,6 +185,33 @@ function ModelBlock({
   );
 }
 
+/** Una línea por turno para el registro (ver lib/logFile). */
+function turnLogLine(
+  model: string | null,
+  stats: GenerationStats | null,
+  sources: {url: string}[] | null,
+  text: string,
+): string {
+  const parts = [`[turno] ${model ?? 'sin modelo'}`];
+  if (stats) {
+    if (stats.promptPerSecond) {
+      parts.push(
+        `lectura ${stats.promptTokens ?? '?'} tok a ${formatRate(stats.promptPerSecond)} tok/s`,
+      );
+    }
+    parts.push(
+      `escritura ${stats.tokensPredicted} tok a ${formatRate(stats.tokensPerSecond)} tok/s`,
+      `primer token ${formatSeconds(stats.promptMs)}`,
+      `paró: ${stats.stopReason}`,
+    );
+  }
+  if (sources?.length) {
+    parts.push(`fuentes: ${sources.map(src => hostOf(src.url)).join(', ')}`);
+  }
+  parts.push(`${text.length} caracteres`);
+  return parts.join(' · ');
+}
+
 /** "es.wikipedia.org" de una dirección, para la lista de fuentes. */
 function hostOf(url: string): string {
   const m = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i);
@@ -836,6 +863,7 @@ export default function Conversation({
         .then(fullText => {
           const stats = llm.turnStats();
           const sources = llm.turnSources();
+          console.info(turnLogLine(llm.modelName, stats, sources, fullText));
           setIsStreaming(false);
           setStreamText('');
           setStreamReasoning('');
@@ -865,6 +893,7 @@ export default function Conversation({
           ]);
         })
         .catch(err => {
+          console.warn(`[turno] ${llm.modelName ?? 'sin modelo'} · error: ${err?.message ?? err}`);
           setIsStreaming(false);
           setStreamText('');
           setStreamReasoning('');

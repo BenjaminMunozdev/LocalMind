@@ -258,7 +258,14 @@ describe('lista y memoria', () => {
       await llm.loadModelByPath(path, 'e4b');
     });
     expect(native.load.mock.calls[1][1].preferGpu).toBe(false);
-    // «GPU igual» la borra.
+    // Elegida, la lista ya no pregunta: ni el aviso de GPU ni el de memoria.
+    expect(await llm.checkGpuStrain(3.65 * GiB, path)).toBeNull();
+    (NativeModules.LocalMindMemory.read as jest.Mock).mockResolvedValueOnce({
+      availBytes: 1 * GiB,
+      totalBytes: 7.12 * GiB,
+    });
+    expect(await llm.checkModelFit(3.65 * GiB, path)).toBeNull();
+    // «GPU igual» la cambia.
     await ReactTestRenderer.act(async () => {
       await llm.loadModelByPath(path, 'e4b', {cpu: false});
     });

@@ -11,6 +11,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
 import {confirmLoad} from '../lib/confirmLoad';
+import {isGpuOnlyModel, isLiteRtModel} from '../lib/engines/litert';
 import {switchModel} from '../lib/modelSwitch';
 import {
   displayModelId,
@@ -20,6 +21,7 @@ import {
   type KeyState,
 } from '../lib/providers';
 import {
+  loadBackendChoice,
   loadCatalog,
   loadFavorites,
   loadProviders,
@@ -292,29 +294,33 @@ export default function Models({
    * de uso. Solo se pregunta al pasar a un remoto con una conversación que
    * aún no ha salido del dispositivo (ver lib/modelSwitch).
    */
+  // Importar deja al usuario en el selector; elegir uno vuelve al chat.
+  const loaderFor = useCallback(
+    (model: InstalledModel) => (options?: {cpu?: boolean}) =>
+      switchModel(llm, {kind: 'local'}, () => {
+        if (options) {
+          llm.loadModelByPath(model.path, model.name, options);
+        } else {
+          llm.loadModelByPath(model.path, model.name);
+        }
+        onClose();
+      }),
+    [llm, onClose],
+  );
+
   const handlePick = useCallback(
     (model: InstalledModel) => {
       if (model.isLoaded) {
         onClose();
         return;
       }
-      // Importar deja al usuario en el selector; elegir uno vuelve al chat.
-      const load = (options?: {cpu?: boolean}) =>
-        switchModel(llm, {kind: 'local'}, () => {
-          if (options) {
-            llm.loadModelByPath(model.path, model.name, options);
-          } else {
-            llm.loadModelByPath(model.path, model.name);
-          }
-          onClose();
-        });
       // Si probablemente no cabe, se pregunta antes (ver lib/confirmLoad).
-      confirmLoad(llm, model, load);
+      confirmLoad(llm, model, loaderFor(model));
     },
-    [llm, onClose],
+    [llm, onClose, loaderFor],
   );
 
-  const handleDelete = useCallback(
+  const confirmDelete = useCallback(
     (model: InstalledModel) => {
       Alert.alert(
         'borrar modelo',
@@ -330,6 +336,33 @@ export default function Models({
       );
     },
     [llm],
+  );
+
+  /**
+   * Pulsación larga. En un .litertlm con CPU o GPU elegida, además de borrar
+   * se puede cargar con la otra: elegir en la lista respeta lo elegido.
+   */
+  const handleLongPress = useCallback(
+    (model: InstalledModel) => {
+      const choice =
+        isLiteRtModel(model.path) && !isGpuOnlyModel(model.path)
+          ? loadBackendChoice(model.path)
+          : null;
+      if (!choice) {
+        confirmDelete(model);
+        return;
+      }
+      const toCpu = choice === 'gpu';
+      Alert.alert(model.name, `elegiste cargarlo en ${choice.toUpperCase()}.`, [
+        {text: 'cancelar', style: 'cancel'},
+        {text: 'borrar', style: 'destructive', onPress: () => confirmDelete(model)},
+        {
+          text: toCpu ? 'cargar en CPU' : 'cargar en GPU',
+          onPress: () => loaderFor(model)({cpu: toCpu}),
+        },
+      ]);
+    },
+    [confirmDelete, loaderFor],
   );
 
   const totalBytes = models.reduce((sum, m) => sum + m.sizeBytes, 0);
@@ -373,7 +406,7 @@ export default function Models({
               model={model}
               memory={llm.processMemory}
               onPick={() => handlePick(model)}
-              onDelete={() => handleDelete(model)}
+              onDelete={() => handleLongPress(model)}
             />
           ))
         )}
@@ -443,7 +476,8 @@ export default function Models({
         </Pressable>
         <Text style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
           un .gguf infiere en el dispositivo; un remoto, en su proveedor. mantén
-          pulsada una fila para borrarla o quitarla de favoritos.
+          pulsada una fila para borrarla, cambiar entre CPU y GPU o quitarla de
+          favoritos.
         </Text>
       </View>
     </View>

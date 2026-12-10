@@ -1421,6 +1421,11 @@ export function useLlamaModel(): UseLlamaModel {
       if (free == null || !(sizeBytes > 0)) {
         return null;
       }
+      // Con la CPU elegida no se avisa: la estimación es la de GPU (ver el
+      // aviso tras la carga en loadModelFromPath).
+      if (path && isLiteRtModel(path) && loadBackendChoice(path) === 'cpu') {
+        return null;
+      }
       // El modelo cargado se suelta antes de mapear el nuevo: lo suyo cuenta.
       const current = engineRef.current;
       const released =
@@ -1448,13 +1453,19 @@ export function useLlamaModel(): UseLlamaModel {
   );
 
   const checkGpuStrain = useCallback(
-    (sizeBytes: number, path: string): Promise<GpuStrain | null> =>
-      gpuStrainFor(
+    async (sizeBytes: number, path: string): Promise<GpuStrain | null> => {
+      // Ya elegido: no se pregunta otra vez. Se cambia con la pulsación
+      // larga en modelos.
+      if (loadBackendChoice(path) !== null) {
+        return null;
+      }
+      return gpuStrainFor(
         sizeBytes,
         path,
         settingsRef.current.contextTokens,
         lowMemoryRef.current,
-      ),
+      );
+    },
     [],
   );
 

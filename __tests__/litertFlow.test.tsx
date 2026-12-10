@@ -26,7 +26,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {hasGpuFailed, loadIndex, loadPrefersCpu, resetAll} from '../src/lib/storage';
+import {hasGpuFailed, loadIndex, loadBackendChoice, resetAll} from '../src/lib/storage';
 import {loadedText, reducedLoadText} from '../src/lib/loadNotice';
 import {LITERT_AUTO_CTX_LOW} from '../src/lib/engines/litert';
 
@@ -252,7 +252,7 @@ describe('lista y memoria', () => {
     await ReactTestRenderer.act(async () => {
       await llm.loadModelByPath(path, 'e4b', {cpu: true});
     });
-    expect(loadPrefersCpu(path)).toBe(true);
+    expect(loadBackendChoice(path)).toBe('cpu');
     // Una carga sin elección (la del arranque, por ejemplo) la respeta.
     await ReactTestRenderer.act(async () => {
       await llm.loadModelByPath(path, 'e4b');
@@ -263,7 +263,7 @@ describe('lista y memoria', () => {
       await llm.loadModelByPath(path, 'e4b', {cpu: false});
     });
     expect(native.load.mock.calls[2][1].preferGpu).toBe(true);
-    expect(loadPrefersCpu(path)).toBe(false);
+    expect(loadBackendChoice(path)).toBe('gpu');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

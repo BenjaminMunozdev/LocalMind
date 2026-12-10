@@ -25,7 +25,7 @@ import {
   type ModelStatus,
   type UseLlamaModel,
 } from '../hooks/useLlamaModel';
-import {memoryWarningText} from '../lib/memoryWarning';
+import {gpuStrainText, memoryWarningText} from '../lib/memoryWarning';
 import {memoryDeathText} from '../lib/exitReason';
 import {confirmLoad} from '../lib/confirmLoad';
 import {isLiteRtModel} from '../lib/engines/litert';
@@ -881,6 +881,19 @@ export default function Conversation({
     });
   }, [llm]);
 
+  // El último modelo es un .litertlm grande sin CPU ni GPU elegidas: el
+  // arranque no lo cargó y elige el usuario (ver gpuChoice).
+  const gpuChoice = llm.status === 'idle' ? llm.gpuChoice : null;
+  const loadGpuChoice = useCallback(
+    (cpu: boolean) => {
+      const target = llm.gpuChoice;
+      if (target) {
+        llm.loadModelByPath(target.path, target.name, {cpu});
+      }
+    },
+    [llm],
+  );
+
   const rate = elapsed > 0 ? tokenCount / elapsed : 0;
   // En remoto cada aviso del stream no es un token (Gemini manda trozos
   // grandes): contarlos daría una velocidad inventada. Solo el cronómetro.
@@ -1074,6 +1087,30 @@ export default function Conversation({
               ]}>
               <Text style={s.suggestionTitle}>recargar</Text>
             </Pressable>
+          </View>
+        )}
+
+        {/* ── Modelo grande en GPU: el arranque pregunta antes de cargar ── */}
+        {gpuChoice && (
+          <View testID="gpu-choice" style={s.memoryExit}>
+            <Text style={s.systemError}>
+              {`${gpuChoice.name}: ${gpuStrainText(gpuChoice.needBytes, gpuChoice.gpuOnly)}`}
+            </Text>
+            {(gpuChoice.gpuOnly ? [false] : [true, false]).map(cpu => (
+              <Pressable
+                key={cpu ? 'cpu' : 'gpu'}
+                testID={cpu ? 'gpu-choice-cpu' : 'gpu-choice-gpu'}
+                onPress={() => loadGpuChoice(cpu)}
+                accessibilityRole="button"
+                style={({pressed}) => [
+                  s.suggestion,
+                  pressed && s.suggestionPressed,
+                ]}>
+                <Text style={s.suggestionTitle}>
+                  {cpu ? 'cargar en CPU' : gpuChoice.gpuOnly ? 'cargar' : 'GPU igual'}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         )}
 

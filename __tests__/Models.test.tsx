@@ -67,6 +67,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     reducedLoad: false,
     memoryWarning: null,
     memoryExit: null,
+    gpuChoice: null,
     lowMemory: false,
     checkModelFit: jest.fn(async () => null),
     checkGpuStrain: jest.fn(async () => null),
@@ -338,7 +339,10 @@ describe('Modelos', () => {
     await ReactTestRenderer.act(async () => {
       buttons.find((b: any) => b.text === 'cargar igual').onPress();
     });
-    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name);
+    // Queda elegida la GPU: el arranque no vuelve a preguntar.
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name, {
+      cpu: false,
+    });
 
     spy.mockRestore();
     await ReactTestRenderer.act(() => tree.unmount());

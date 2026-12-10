@@ -70,9 +70,9 @@ import {
   forgetGpuFailed,
   clearGpuFailed,
   hasGpuFailed,
-  loadPrefersCpu,
+  loadBackendChoice,
   markGpuFailed,
-  savePrefersCpu,
+  saveBackendChoice,
   currentSessionId,
   loadActiveModel,
   loadCatalog,
@@ -235,6 +235,14 @@ export interface UseLlamaModel {
    * modelo.
    */
   memoryExit: {name: string; path: string; sizeBytes: number} | null;
+  /**
+   * El último modelo es un .litertlm grande sin CPU ni GPU elegidas, y el
+   * arranque no lo cargó solo: en GPU deja al teléfono sin reserva (ver
+   * strainsGpu). Elige el usuario. Se borra al cargar cualquier modelo.
+   */
+  gpuChoice:
+    | ({name: string; path: string; sizeBytes: number} & GpuStrain)
+    | null;
   lowMemory: boolean;
 
   /**
@@ -800,6 +808,29 @@ function trimHistory(
 
 /* ─── Hook ─── */
 
+/** Ver UseLlamaModel.checkGpuStrain. */
+async function gpuStrainFor(
+  sizeBytes: number,
+  path: string,
+  contextTokens: number | null,
+  lowMemory: boolean,
+): Promise<GpuStrain | null> {
+  if (!isLiteRtModel(path) || !(sizeBytes > 0)) {
+    return null;
+  }
+  const info = await readMemoryInfo();
+  if (!info?.totalBytes) {
+    return null;
+  }
+  // La misma ventana que usará la carga (ver loadLiteRtEngine).
+  const nCtx = contextTokens ?? (lowMemory ? LITERT_AUTO_CTX_LOW : LITERT_AUTO_CTX);
+  const needBytes = estimateLiteRtNeedBytes(sizeBytes, nCtx);
+  if (!strainsGpu(needBytes, info.totalBytes)) {
+    return null;
+  }
+  return {needBytes, gpuOnly: isGpuOnlyModel(path)};
+}
+
 export function useLlamaModel(): UseLlamaModel {
   // Lectura síncrona del almacén en el primer render, para que la UI pueda
   // pintar el transcript y el nombre del modelo sin un frame en blanco.
@@ -851,6 +882,7 @@ export function useLlamaModel(): UseLlamaModel {
   const [reducedLoad, setReducedLoad] = useState(false);
   const [memoryExit, setMemoryExit] =
     useState<UseLlamaModel['memoryExit']>(null);
+  const [gpuChoice, setGpuChoice] = useState<UseLlamaModel['gpuChoice']>(null);
   const [memoryWarning, setMemoryWarning] = useState<MemoryShortfall | null>(
     null,
   );
@@ -1044,6 +1076,7 @@ export function useLlamaModel(): UseLlamaModel {
       setModelName(name);
       setError(null);
       setMemoryExit(null);
+      setGpuChoice(null);
       setActiveModel({
         kind: 'local',
         path,
@@ -1065,7 +1098,7 @@ export function useLlamaModel(): UseLlamaModel {
       if (options.cpu !== undefined && isLiteRtModel(path)) {
         // Elegido en el aviso de GPU: las cargas automáticas (el arranque,
         // la vuelta de segundo plano) lo respetan.
-        savePrefersCpu(path, options.cpu);
+        saveBackendChoice(path, options.cpu ? 'cpu' : 'gpu');
       }
       // Lo libre se lee ahora, con el modelo anterior ya soltado: es lo que
       // decide si cabe la copia reordenada de los pesos.
@@ -1081,7 +1114,8 @@ export function useLlamaModel(): UseLlamaModel {
               contextTokens: settingsRef.current.contextTokens,
               safe,
               gpuFailed:
-                (options.cpu ?? loadPrefersCpu(path)) || hasGpuFailed(path),
+                (options.cpu ?? loadBackendChoice(path) === 'cpu') ||
+                hasGpuFailed(path),
               modelBytes,
               availBytes,
             })
@@ -1235,6 +1269,32 @@ export function useLlamaModel(): UseLlamaModel {
         return;
       }
 
+      // Un .litertlm grande en GPU dejó al teléfono sin reserva (el
+      // 2026-12-10, E4B al abrir la app, sin pasar por el aviso del selector).
+      // Si el usuario aún no eligió CPU o GPU para él, elige antes de cargar.
+      if (isLiteRtModel(saved.path) && loadBackendChoice(saved.path) === null) {
+        let sizeBytes = 0;
+        try {
+          sizeBytes = Number((await fs.stat(saved.path)).size) || 0;
+        } catch {
+          // Sin tamaño no se puede medir: carga como siempre.
+        }
+        const strain = await gpuStrainFor(
+          sizeBytes,
+          saved.path,
+          settingsRef.current.contextTokens,
+          lowMemoryRef.current,
+        );
+        if (strain) {
+          if (!cancelled) {
+            setModelName(null);
+            setStatus('idle');
+            setGpuChoice({name: saved.name, path: saved.path, sizeBytes, ...strain});
+          }
+          return;
+        }
+      }
+
       try {
         await loadModelFromPath(saved.path, saved.name);
       } catch (err: any) {
@@ -1380,24 +1440,13 @@ export function useLlamaModel(): UseLlamaModel {
   );
 
   const checkGpuStrain = useCallback(
-    async (sizeBytes: number, path: string): Promise<GpuStrain | null> => {
-      if (!isLiteRtModel(path) || !(sizeBytes > 0)) {
-        return null;
-      }
-      const info = await readMemoryInfo();
-      if (!info?.totalBytes) {
-        return null;
-      }
-      // La misma ventana que usará la carga (ver loadLiteRtEngine).
-      const nCtx =
-        settingsRef.current.contextTokens ??
-        (lowMemoryRef.current ? LITERT_AUTO_CTX_LOW : LITERT_AUTO_CTX);
-      const needBytes = estimateLiteRtNeedBytes(sizeBytes, nCtx);
-      if (!strainsGpu(needBytes, info.totalBytes)) {
-        return null;
-      }
-      return {needBytes, gpuOnly: isGpuOnlyModel(path)};
-    },
+    (sizeBytes: number, path: string): Promise<GpuStrain | null> =>
+      gpuStrainFor(
+        sizeBytes,
+        path,
+        settingsRef.current.contextTokens,
+        lowMemoryRef.current,
+      ),
     [],
   );
 
@@ -2068,6 +2117,7 @@ export function useLlamaModel(): UseLlamaModel {
     reducedLoad,
     memoryWarning,
     memoryExit,
+    gpuChoice,
     lowMemory,
     checkModelFit,
     checkGpuStrain,

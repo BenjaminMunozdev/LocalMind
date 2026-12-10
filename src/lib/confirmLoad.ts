@@ -44,7 +44,7 @@ export function confirmLoad(
         strain.gpuOnly
           ? [
               {text: 'cancelar', style: 'cancel'},
-              {text: 'cargar igual', onPress: () => load()},
+              {text: 'cargar igual', onPress: () => load({cpu: false})},
             ]
           : [
               {text: 'cancelar', style: 'cancel'},

@@ -16,7 +16,11 @@ import type {
   StopReason,
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
-import {readAvailableMemory, readMemoryInfo} from '../lib/deviceMemory';
+import {
+  readAvailableMemory,
+  readMemoryInfo,
+  watchMemory,
+} from '../lib/deviceMemory';
 import {
   describeReading,
   isLowMemory as isLowReading,
@@ -1218,14 +1222,12 @@ export function useLlamaModel(): UseLlamaModel {
   // Con `keepAlive`, en segundo plano y generando, se mira la memoria: si
   // baja dos lecturas seguidas, se corta el turno y se suelta el modelo antes
   // de que el lmkd cierre la app (ver lib/memoryWatch).
-  const watchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const unwatchRef = useRef<(() => void) | null>(null);
   const strikesRef = useRef(0);
 
   const stopMemoryWatch = useCallback(() => {
-    if (watchTimerRef.current) {
-      clearInterval(watchTimerRef.current);
-      watchTimerRef.current = null;
-    }
+    unwatchRef.current?.();
+    unwatchRef.current = null;
     strikesRef.current = 0;
   }, []);
 
@@ -1260,14 +1262,13 @@ export function useLlamaModel(): UseLlamaModel {
 
   const startMemoryWatch = useCallback(() => {
     stopMemoryWatch();
-    watchTimerRef.current = setInterval(async () => {
+    unwatchRef.current = watchMemory(WATCH_INTERVAL_MS, info => {
       const engine = engineRef.current;
-      if (!generatingRef.current || engine?.kind !== 'local') {
-        strikesRef.current = 0;
+      if (!unwatchRef.current) {
         return;
       }
-      const info = await readMemoryInfo();
-      if (!info || !watchTimerRef.current) {
+      if (!generatingRef.current || engine?.kind !== 'local') {
+        strikesRef.current = 0;
         return;
       }
       strikesRef.current = nextStrikes(strikesRef.current, isLowReading(info));
@@ -1275,7 +1276,7 @@ export function useLlamaModel(): UseLlamaModel {
       if (strikesRef.current >= STRIKES_TO_STOP) {
         releaseForMemory().catch(() => {});
       }
-    }, WATCH_INTERVAL_MS);
+    });
   }, [releaseForMemory, stopMemoryWatch]);
 
   useEffect(() => stopMemoryWatch, [stopMemoryWatch]);

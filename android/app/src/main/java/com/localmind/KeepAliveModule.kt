@@ -43,16 +43,6 @@ class KeepAliveModule(reactContext: ReactApplicationContext) :
         KeepAliveService.update(reactApplicationContext, text)
     }
 
-    /** Para el servicio y deja [text] como aviso descartable. */
-    @ReactMethod
-    fun stopWithNotice(text: String) {
-        releaseCpu()
-        if (!KeepAliveService.stopWithNotice(reactApplicationContext, text)) {
-            val context = reactApplicationContext
-            context.stopService(Intent(context, KeepAliveService::class.java))
-        }
-    }
-
     @ReactMethod
     fun stop() {
         releaseCpu()

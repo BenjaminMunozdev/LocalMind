@@ -10,7 +10,7 @@
  * prudencia.
  */
 
-import {DeviceEventEmitter, NativeModules} from 'react-native';
+import {NativeModules} from 'react-native';
 
 interface MemoryNative {
   read(): Promise<{
@@ -19,8 +19,6 @@ interface MemoryNative {
     thresholdBytes: number;
     lowMemory: boolean;
   }>;
-  startTicks?(intervalMs: number): void;
-  stopTicks?(): void;
 }
 
 const native: MemoryNative | null =
@@ -57,65 +55,20 @@ export async function readMemoryInfo(): Promise<MemoryInfo | null> {
     return null;
   }
   try {
-    return toMemoryInfo(await native.read());
+    const info = await native.read();
+    const avail = Number(info?.availBytes);
+    if (!Number.isFinite(avail) || avail <= 0) {
+      return null;
+    }
+    const total = Number(info?.totalBytes);
+    const threshold = Number(info?.thresholdBytes);
+    return {
+      availBytes: avail,
+      totalBytes: Number.isFinite(total) && total > 0 ? total : 0,
+      thresholdBytes: Number.isFinite(threshold) && threshold > 0 ? threshold : 0,
+      lowMemory: info?.lowMemory === true,
+    };
   } catch {
     return null;
   }
-}
-
-function toMemoryInfo(info: any): MemoryInfo | null {
-  const avail = Number(info?.availBytes);
-  if (!Number.isFinite(avail) || avail <= 0) {
-    return null;
-  }
-  const total = Number(info?.totalBytes);
-  const threshold = Number(info?.thresholdBytes);
-  return {
-    availBytes: avail,
-    totalBytes: Number.isFinite(total) && total > 0 ? total : 0,
-    thresholdBytes: Number.isFinite(threshold) && threshold > 0 ? threshold : 0,
-    lowMemory: info?.lowMemory === true,
-  };
-}
-
-/** El evento con que el módulo nativo manda cada lectura. */
-export const MEMORY_TICK_EVENT = 'LocalMindMemoryTick';
-
-/**
- * Llama a `onReading` cada `intervalMs` con la memoria del sistema, hasta que
- * se llame a lo que devuelve. El reloj es nativo: los setInterval de JS se
- * pausan con la app en segundo plano, y es ahí donde se usa.
- */
-export function watchMemory(
-  intervalMs: number,
-  onReading: (info: MemoryInfo) => void,
-): () => void {
-  if (!native?.startTicks) {
-    return () => {};
-  }
-  const sub = DeviceEventEmitter.addListener(MEMORY_TICK_EVENT, raw => {
-    const info = toMemoryInfo(raw);
-    if (info) {
-      onReading(info);
-    }
-  });
-  try {
-    native.startTicks(intervalMs);
-  } catch {
-    sub.remove();
-    return () => {};
-  }
-  let stopped = false;
-  return () => {
-    if (stopped) {
-      return;
-    }
-    stopped = true;
-    sub.remove();
-    try {
-      native.stopTicks?.();
-    } catch {
-      // El módulo ya no está: el reloj se fue con él.
-    }
-  };
 }

@@ -37,7 +37,6 @@ class KeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,22 +61,7 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         running = false
-        if (instance === this) {
-            instance = null
-        }
         super.onDestroy()
-    }
-
-    /**
-     * Se para dejando un aviso que el usuario puede descartar. Con
-     * STOP_FOREGROUND_DETACH la notificación sobrevive al servicio; después
-     * se reemplaza por una normal, sin "ongoing", con el texto del motivo.
-     */
-    private fun detach(text: String) {
-        stopForeground(STOP_FOREGROUND_DETACH)
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, buildNotice(this, text))
-        stopSelf()
     }
 
     companion object {
@@ -92,38 +76,6 @@ class KeepAliveService : Service() {
         @JvmStatic
         var running: Boolean = false
             private set
-
-        private var instance: KeepAliveService? = null
-
-        /** Para el servicio dejando [text] como aviso. Sin servicio, nada. */
-        fun stopWithNotice(context: Context, text: String): Boolean {
-            val service = instance ?: return false
-            ensureChannel(context)
-            service.detach(text)
-            return true
-        }
-
-        private fun buildNotice(context: Context, text: String): Notification {
-            val open =
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                }
-            val pending =
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    open,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            return Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("LocalMind")
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-        }
 
         fun ensureChannel(context: Context) {
             val manager =

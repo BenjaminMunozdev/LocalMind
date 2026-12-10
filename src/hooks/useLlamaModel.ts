@@ -16,18 +16,7 @@ import type {
   StopReason,
 } from '../lib/chat/types';
 import {CommandInterceptor} from '../lib/CommandInterceptor';
-import {
-  readAvailableMemory,
-  readMemoryInfo,
-  watchMemory,
-} from '../lib/deviceMemory';
-import {
-  describeReading,
-  isLowMemory as isLowReading,
-  nextStrikes,
-  STRIKES_TO_STOP,
-  WATCH_INTERVAL_MS,
-} from '../lib/memoryWatch';
+import {readAvailableMemory, readMemoryInfo} from '../lib/deviceMemory';
 import {
   AUTO_CTX_MIN,
   loadLocalEngine,
@@ -63,7 +52,6 @@ import {
   releaseCpu,
   startKeepAlive,
   stopKeepAlive,
-  stopKeepAliveWithNotice,
   updateKeepAlive,
 } from '../lib/keepAlive';
 import {
@@ -306,11 +294,6 @@ export interface UseLlamaModel {
    * alternativa era que la respuesta se parase sin explicación.
    */
   stoppedInBackground: number;
-  /**
-   * Veces que la app cortó una respuesta en segundo plano y soltó el modelo
-   * porque faltaba memoria, antes de que el sistema la cerrara.
-   */
-  memoryStops: number;
   /**
    * Archiva la conversación abierta y empieza otra en blanco. No toca el
    * modelo cargado, y no borra nada: la anterior queda en el historial.
@@ -842,15 +825,7 @@ export function useLlamaModel(): UseLlamaModel {
   const [lowMemory, setLowMemory] = useState(true); // pessimistic default
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
   const turnStatsRef = useRef<GenerationStats | null>(null);
-  // El turno en curso lo cortó la vigilancia de memoria, no el usuario.
-  const memoryStopRef = useRef(false);
-  const turnStats = useCallback((): GenerationStats | null => {
-    const stats = turnStatsRef.current;
-    if (stats && memoryStopRef.current) {
-      return {...stats, partial: true, stopReason: 'lowMemory'};
-    }
-    return stats;
-  }, []);
+  const turnStats = useCallback(() => turnStatsRef.current, []);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
   // reserva si el primario se quedó sin memoria.
   const [contextTotal, setContextTotal] = useState(() =>
@@ -879,7 +854,6 @@ export function useLlamaModel(): UseLlamaModel {
   const [droppedTurns, setDroppedTurns] = useState(0);
   /** Generaciones cortadas al soltar el modelo en segundo plano. */
   const [stoppedInBackground, setStoppedInBackground] = useState(0);
-  const [memoryStops, setMemoryStops] = useState(0);
   /** Señal de cambio de conversación, para que la pantalla repinte. */
   const [conversationVersion, setConversationVersion] = useState(0);
   const [currentConversationId, setCurrentConversationId] = useState(() =>
@@ -1225,72 +1199,9 @@ export function useLlamaModel(): UseLlamaModel {
   // hacer. Sin él se hace lo mismo que PocketPal: al salir se detiene la
   // generación y se suelta el contexto, y al volver se recarga. Perder el
   // modelo a propósito es mejor que perderlo por sorpresa a media respuesta.
-  // Con `keepAlive`, en segundo plano y generando, se mira la memoria: si
-  // baja dos lecturas seguidas, se corta el turno y se suelta el modelo antes
-  // de que el lmkd cierre la app (ver lib/memoryWatch).
-  const unwatchRef = useRef<(() => void) | null>(null);
-  const strikesRef = useRef(0);
-
-  const stopMemoryWatch = useCallback(() => {
-    unwatchRef.current?.();
-    unwatchRef.current = null;
-    strikesRef.current = 0;
-  }, []);
-
-  const releaseForMemory = useCallback(async () => {
-    stopMemoryWatch();
-    const path = currentModelPathRef.current;
-    if (!path || !engineRef.current) {
-      return;
-    }
-    console.info('[memoria] corte: se detiene la respuesta y se suelta el modelo');
-    memoryStopRef.current = true;
-    // Como al soltarlo sin «mantener activo»: al volver se recarga.
-    autoReleasedRef.current = {path, name: modelNameRef.current ?? path};
-    await settleGeneration();
-    const engine = engineRef.current;
-    engineRef.current = null;
-    try {
-      await engine?.release();
-    } catch {
-      // Ya liberado.
-    }
-    stopKeepAliveWithNotice(
-      'respuesta interrumpida por poca memoria: se soltó el modelo para que ' +
-        'el sistema no cerrara la app. al volver se recarga',
-    );
-    setContextUsed(0);
-    setLoadProgress(0);
-    setStatus('idle');
-    setModelsVersion(v => v + 1);
-    setMemoryStops(n => n + 1);
-  }, [settleGeneration, stopMemoryWatch]);
-
-  const startMemoryWatch = useCallback(() => {
-    stopMemoryWatch();
-    unwatchRef.current = watchMemory(WATCH_INTERVAL_MS, info => {
-      const engine = engineRef.current;
-      if (!unwatchRef.current) {
-        return;
-      }
-      if (!generatingRef.current || engine?.kind !== 'local') {
-        strikesRef.current = 0;
-        return;
-      }
-      strikesRef.current = nextStrikes(strikesRef.current, isLowReading(info));
-      console.info(describeReading(info, strikesRef.current));
-      if (strikesRef.current >= STRIKES_TO_STOP) {
-        releaseForMemory().catch(() => {});
-      }
-    });
-  }, [releaseForMemory, stopMemoryWatch]);
-
-  useEffect(() => stopMemoryWatch, [stopMemoryWatch]);
-
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        stopMemoryWatch();
         const pending = autoReleasedRef.current;
         if (!pending) {
           return;
@@ -1304,13 +1215,7 @@ export function useLlamaModel(): UseLlamaModel {
       }
 
       const path = currentModelPathRef.current;
-      if (!engineRef.current || !path) {
-        return;
-      }
-      if (settingsRef.current.keepAlive) {
-        if (engineRef.current.kind === 'local') {
-          startMemoryWatch();
-        }
+      if (settingsRef.current.keepAlive || !engineRef.current || !path) {
         return;
       }
       const name = modelNameRef.current ?? path;
@@ -1339,7 +1244,7 @@ export function useLlamaModel(): UseLlamaModel {
       releaseForBackground();
     });
     return () => sub.remove();
-  }, [loadModelFromPath, settleGeneration, startMemoryWatch, stopMemoryWatch]);
+  }, [loadModelFromPath, settleGeneration]);
 
   // ── Liberar el contexto (el .gguf permanece en disco) ──
   const releaseModel = useCallback(async () => {
@@ -1906,7 +1811,6 @@ export function useLlamaModel(): UseLlamaModel {
       };
 
       turnStatsRef.current = null;
-      memoryStopRef.current = false;
       pushMessage({role: 'user', content: text});
 
       try {
@@ -2104,7 +2008,6 @@ export function useLlamaModel(): UseLlamaModel {
     usingJinja,
     droppedTurns,
     stoppedInBackground,
-    memoryStops,
     newConversation,
     openConversation,
     deleteConversation,

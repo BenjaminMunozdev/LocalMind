@@ -223,11 +223,7 @@ export default function ChessScreen({
 
   /* ─── Tablero ─── */
 
-  // El marco se lleva su relleno y su borde a cada lado.
-  const boardSize = Math.min(
-    width - (space.screen + BOARD.framePad + hairline) * 2,
-    480,
-  );
+  const boardSize = Math.min(width - space.screen * 2, 480);
   const cell = boardSize / 8;
   const ranks = human === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
   const files = human === 'w' ? FILES : [...FILES].reverse();
@@ -268,60 +264,53 @@ export default function ChessScreen({
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={s.frame}>
-          <View style={{width: boardSize, height: boardSize}}>
-            {ranks.map(rank => (
-              <View key={rank} style={s.rank}>
-                {files.map(file => {
-                  const sq = `${file}${rank}` as Square;
-                  const piece = game.get(sq);
-                  const light = (FILES.indexOf(file) + rank) % 2 === 1;
-                  const isLast = last && (last.from === sq || last.to === sq);
-                  return (
-                    <Pressable
-                      key={sq}
-                      testID={`sq-${sq}`}
-                      onPress={() => onSquare(sq)}
-                      style={[{width: cell, height: cell}, s.cell]}>
-                      <View
-                        style={[
-                          s.tile,
-                          {backgroundColor: light ? BOARD.light : BOARD.dark},
-                          isLast && s.lastMove,
-                          selected === sq && s.selected,
-                        ]}>
-                        {piece && (
-                          <Text
-                            style={[
-                              s.piece,
-                              {
-                                fontSize: cell * BOARD.pieceScale,
-                                lineHeight: cell - BOARD.gap,
-                              },
-                              piece.color === 'w' ? s.whitePiece : s.blackPiece,
-                            ]}>
-                            {PIECE_GLYPH[piece.type]}
-                          </Text>
-                        )}
-                        {targets.includes(sq) && (
-                          <View
-                            style={[
-                              s.dot,
-                              {
-                                width: cell * 0.26,
-                                height: cell * 0.26,
-                                borderRadius: cell * 0.13,
-                              },
-                            ]}
-                          />
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
+        <View style={{width: boardSize, height: boardSize}}>
+          {ranks.map(rank => (
+            <View key={rank} style={s.rank}>
+              {files.map(file => {
+                const sq = `${file}${rank}` as Square;
+                const piece = game.get(sq);
+                const light = (FILES.indexOf(file) + rank) % 2 === 1;
+                const isLast = last && (last.from === sq || last.to === sq);
+                return (
+                  <Pressable
+                    key={sq}
+                    testID={`sq-${sq}`}
+                    onPress={() => onSquare(sq)}
+                    style={{width: cell, height: cell}}>
+                    <View
+                      style={[
+                        s.tile,
+                        {borderRadius: cell * BOARD.tileRadiusScale},
+                        light && s.lightTile,
+                        isLast && s.lastMove,
+                        selected === sq && s.selected,
+                      ]}>
+                      {piece && (
+                        <PieceGlyph
+                          glyph={PIECE_GLYPH[piece.type]}
+                          black={piece.color === 'b'}
+                          cell={cell}
+                        />
+                      )}
+                      {targets.includes(sq) && (
+                        <View
+                          style={[
+                            s.dot,
+                            {
+                              width: cell * 0.24,
+                              height: cell * 0.24,
+                              borderRadius: cell * 0.12,
+                            },
+                          ]}
+                        />
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
         </View>
 
         <Text style={s.moves} testID="chess-moves">
@@ -384,6 +373,69 @@ export default function ChessScreen({
   );
 }
 
+/* ─── Piezas ─── */
+
+/** Ocho direcciones: las copias corridas dibujan el borde de las negras. */
+const OUTLINE = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+
+/**
+ * Una pieza. Las negras van en negro con borde blanco: una fuente no trae
+ * contorno, así que se dibuja la misma pieza en blanco corrida un poco hacia
+ * cada lado, y la negra encima.
+ */
+function PieceGlyph({
+  glyph,
+  black,
+  cell,
+}: {
+  glyph: string;
+  black: boolean;
+  cell: number;
+}) {
+  const size = {fontSize: cell * BOARD.pieceScale, lineHeight: cell};
+  return (
+    <View style={s.fillCell} pointerEvents="none">
+      {black &&
+        OUTLINE.map(([dx, dy]) => (
+          <Text
+            key={`${dx}${dy}`}
+            style={[
+              s.piece,
+              s.pieceCopy,
+              size,
+              s.blackOutline,
+              {
+                transform: [
+                  {translateX: dx * BOARD.outline},
+                  {translateY: dy * BOARD.outline},
+                ],
+              },
+            ]}>
+            {glyph}
+          </Text>
+        ))}
+      <Text
+        style={[
+          s.piece,
+          s.pieceCopy,
+          size,
+          black ? s.blackPiece : s.whitePiece,
+        ]}>
+        {glyph}
+      </Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   root: {flex: 1, backgroundColor: color.bg.app},
   fill: {flex: 1},
@@ -416,26 +468,21 @@ const s = StyleSheet.create({
     marginTop: metric.header.metaTop,
   },
 
-  frame: {
-    padding: BOARD.framePad,
-    borderWidth: hairline,
-    borderColor: color.border.subtle,
-    borderRadius: BOARD.frameRadius,
-  },
   rank: {flexDirection: 'row'},
-  // La casilla entera se toca; la baldosa deja el hueco entre casillas.
-  cell: {padding: BOARD.gap / 2},
-  tile: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BOARD.tileRadius,
-  },
+  tile: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  lightTile: {backgroundColor: BOARD.tile},
   lastMove: {backgroundColor: BOARD.lastMove},
   selected: {backgroundColor: BOARD.selected},
-  piece: {textAlign: 'center', includeFontPadding: false},
+  piece: {
+    fontFamily: BOARD.font,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  pieceCopy: {position: 'absolute', left: 0, right: 0, top: 0},
+  fillCell: {...StyleSheet.absoluteFill},
   whitePiece: {color: BOARD.whitePiece},
   blackPiece: {color: BOARD.blackPiece},
+  blackOutline: {color: BOARD.blackOutline},
   dot: {position: 'absolute', backgroundColor: BOARD.dot},
 
   moves: {

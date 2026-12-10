@@ -22,16 +22,17 @@ export const SIDE_NAME: Record<Side, string> = {w: 'blancas', b: 'negras'};
 /* ─── Piezas ─── */
 
 /**
- * Las piezas rellenas para los dos bandos; el color lo pone el estilo. U+FE0E
- * pide la forma de texto: sin él, Android dibuja el peón negro como emoji.
+ * Las piezas de Font Awesome Free (chess-king, chess-queen…), las mismas para
+ * los dos bandos: el color lo pone el estilo. Solo se ven con su fuente
+ * (chessBoard.font); con otra, son caracteres de uso privado vacíos.
  */
 export const PIECE_GLYPH: Record<string, string> = {
-  k: '♚︎',
-  q: '♛︎',
-  r: '♜︎',
-  b: '♝︎',
-  n: '♞︎',
-  p: '♟︎',
+  k: '\uF43F',
+  q: '\uF445',
+  r: '\uF447',
+  b: '\uF43A',
+  n: '\uF441',
+  p: '\uF443',
 };
 
 /* ─── Jugadas del usuario ─── */

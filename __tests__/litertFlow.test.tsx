@@ -267,6 +267,35 @@ describe('lista y memoria', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('tras elegir CPU no avisa de memoria; en GPU, sí', async () => {
+    const path = '/mock/documents/models/e4b.litertlm';
+    fs.stat.mockResolvedValue({size: 3.65 * GiB});
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    memory.mockResolvedValue({availBytes: 2.3 * GiB, totalBytes: 7.12 * GiB});
+    const tree = await mount();
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b', {cpu: false});
+    });
+    expect(llm.memoryWarning).not.toBeNull();
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b', {cpu: true});
+    });
+    expect(llm.memoryWarning).toBeNull();
+    // También en las cargas que respetan la elección guardada.
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b');
+    });
+    expect(llm.memoryWarning).toBeNull();
+    memory.mockReset();
+    memory.mockResolvedValue({
+      availBytes: 16 * GiB,
+      totalBytes: 24 * GiB,
+      thresholdBytes: 512 * 1024 ** 2,
+      lowMemory: false,
+    });
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('«cargar en CPU» carga el .litertlm sin probar la GPU', async () => {
     const tree = await mount();
     await ReactTestRenderer.act(async () => {

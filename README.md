@@ -1,6 +1,6 @@
 # LocalMind
 
-Cliente de IA para Android con estética de terminal. Corre modelos de lenguaje **dentro del teléfono**, sin conexión, y también puede usar modelos en la nube a través de cualquier API compatible con OpenAI. La app no trae IA ni clave propia: cada usuario usa su propio modelo o su propia API.
+Cliente de IA para Android. Corre modelos de lenguaje **dentro del teléfono**, sin conexión, y también puede usar modelos en la nube a través de cualquier API compatible con OpenAI. La app no trae IA ni clave propia: cada usuario usa su propio modelo o su propia API.
 
 Proyecto personal en desarrollo. No está publicado en Play Store.
 
@@ -9,10 +9,11 @@ Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropi
 ## Qué hace hoy
 
 **Motor local**
-- Carga modelos `.gguf` elegidos desde el almacenamiento del teléfono y los ejecuta con [llama.rn](https://github.com/mybigday/llama.rn) (llama.cpp).
-- Ajusta solo la ventana de contexto según la RAM disponible y, si el modelo no cabe, reintenta con una configuración de reserva.
+- Carga modelos `.gguf` con [llama.rn](https://github.com/mybigday/llama.rn) (llama.cpp) y `.litertlm` con [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) de Google. Elige el motor por la extensión del archivo.
+- LiteRT-LM prueba primero la GPU y, si falla, carga en CPU.
+- Ajusta la ventana de contexto según la RAM disponible y avisa antes de cargar si el modelo no cabe.
 - Usa la plantilla de chat del propio modelo y muestra aparte el razonamiento de los modelos que "piensan".
-- La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso.
+- La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso. Si Android cerró la app por falta de memoria, lo detecta al volver a abrirla y no recarga el modelo sola.
 
 **Motor remoto**
 - Cualquier proveedor con API compatible con OpenAI. Trae atajos para OpenRouter, Groq, Gemini y Ollama (este último por HTTPS, por ejemplo vía Tailscale).
@@ -21,17 +22,28 @@ Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropi
 - Antes de enviar a la nube una conversación que hasta ese momento solo estaba en el dispositivo, la app lo pregunta.
 
 **Conversación**
-- Búsqueda web opcional: el modelo puede pedir una búsqueda (`[BUSCAR:consulta]`), la app la intercepta en el stream, consulta DuckDuckGo y le devuelve los resultados (RAG, como máximo una búsqueda por turno).
+- Búsqueda web opcional: el modelo puede pedir una búsqueda (`[BUSCAR:consulta]`), la app la intercepta en el stream y le devuelve los resultados. Las preguntas sobre datos del día se buscan antes de llamar al modelo. Usa la clave del usuario si la configuró (You.com, Brave o Tavily), y si no, el nivel gratuito de You.com o DuckDuckGo.
 - Historial de conversaciones, copiar respuestas o bloques de código, entrada de varias líneas.
-- Interfaz propia de tipo terminal con JetBrains Mono, sin librería de navegación.
+- Ajedrez escondido: `/ajedrez` abre una partida contra el modelo, que solo puede elegir jugadas legales.
+
+## Rendimiento
+
+Medido en un POCO F6 (8 GB de RAM), build release:
+
+| Modelo | Motor | Velocidad |
+|---|---|---|
+| Qwen3.5-4B Q4_K_M | llama.cpp, CPU | 8,2 tok/s |
+| Gemma 4 E2B | LiteRT-LM, CPU | 20,5 tok/s |
+| Gemma 4 E2B | LiteRT-LM, GPU | 25,0 tok/s |
+| Gemma 4 E4B | LiteRT-LM, GPU | 11,8 tok/s |
 
 ## Stack
 
-React Native 0.86 · TypeScript · llama.rn · MMKV · Kotlin (módulos nativos: Keystore, servicio en primer plano) · Jest
+React Native 0.86 · TypeScript · llama.rn · LiteRT-LM · MMKV · Kotlin (módulos nativos: LiteRT-LM, Keystore, servicio en primer plano) · Jest
 
 ## Ejecutar
 
-Requisitos: Node 22+, Android SDK y un teléfono Android 8.0+ (para el motor local se recomiendan 8 GB de RAM o más).
+Requisitos: Node 22+, Android SDK y un teléfono Android 8.0+ de 64 bits (para el motor local se recomiendan 8 GB de RAM o más).
 
 ```sh
 npm install
@@ -40,7 +52,7 @@ npm run android    # compila e instala en el dispositivo conectado
 npm test           # pruebas
 ```
 
-Para el motor local, descarga un modelo `.gguf` (por ejemplo desde Hugging Face) y elígelo en la pantalla **Modelos**. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
+Para el motor local, descarga un modelo `.gguf` o `.litertlm` (por ejemplo desde Hugging Face) y elígelo en la pantalla **Modelos**. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
 
 ## Autor
 

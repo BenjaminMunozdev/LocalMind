@@ -587,9 +587,17 @@ export interface SearchOptions {
 }
 
 /** Busca y devuelve el mensaje para el modelo. Nunca lanza. */
+/** Un resultado que el modelo tuvo delante, para mostrarlo con la respuesta. */
+export interface SearchSource {
+  title: string;
+  url: string;
+}
+
 export async function ejecutarBusqueda(
   query: string,
   options: SearchOptions = {},
+  /** Recibe los resultados con dirección, si la búsqueda trajo alguno. */
+  onSources?: (sources: SearchSource[]) => void,
 ): Promise<string> {
   let apiKey: SearchApiKey | null = null;
   try {
@@ -615,6 +623,14 @@ export async function ejecutarBusqueda(
       snippet: page && r.url === page.url ? '' : cut(r.snippet, snippetChars),
     }));
     outcome = page ? {...outcome, items, page} : {...outcome, items};
+  }
+  if (outcome.kind === 'results' && onSources) {
+    const sources = outcome.items
+      .filter((r): r is SearchItem & {url: string} => !!r.url)
+      .map(r => ({title: r.title, url: r.url}));
+    if (sources.length > 0) {
+      onSources(sources);
+    }
   }
   const message = formatForModel(outcome);
   trace.push(`${((Date.now() - started) / 1000).toFixed(1)} s`);

@@ -101,6 +101,11 @@ export interface StoredBlock {
    * Las guardadas antes de esto no las tienen.
    */
   stats?: GenerationStats;
+  /**
+   * Resultados de búsqueda que el modelo tuvo delante para esta respuesta:
+   * sirven para comprobar de dónde sacó los datos.
+   */
+  sources?: {title: string; url: string}[];
 }
 
 /**

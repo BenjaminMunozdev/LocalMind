@@ -179,7 +179,7 @@ describe('flujo RAG', () => {
     // Dos completions: la interrumpida y la de seguimiento.
     expect(mockCompletionCalls).toHaveLength(2);
     // Un .gguf lee el prompt despacio: el trozo de página va corto.
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy', {pageChars: 600, snippetChars: 160});
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('noticias hoy', {pageChars: 600, snippetChars: 160}, expect.any(Function));
 
     const ui = parts.join('');
     expect(ui).toContain('Déjame ver. ');
@@ -241,7 +241,7 @@ describe('flujo RAG', () => {
 
     expect(mockCompletionCalls).toHaveLength(2);
     expect(ejecutarBusqueda).toHaveBeenCalledTimes(1);
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno', {pageChars: 600, snippetChars: 160});
+    expect(ejecutarBusqueda).toHaveBeenCalledWith('uno', {pageChars: 600, snippetChars: 160}, expect.any(Function));
     expect(parts.join('')).toContain('No sé, ');
     expect(parts.join('')).not.toContain('BUSCAR');
     // Había texto además del comando: no hace falta la nota.
@@ -455,6 +455,31 @@ describe('flujo RAG', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('las fuentes de la búsqueda quedan para la respuesta de ese turno', async () => {
+    const tree = await mountAndLoadModel();
+    const sources = [{title: 'Dólar hoy', url: 'https://ejemplo.cl/dolar'}];
+    (ejecutarBusqueda as jest.Mock).mockImplementationOnce(
+      async (_q: string, _o: unknown, onSources?: (s: typeof sources) => void) => {
+        onSources?.(sources);
+        return '[RESULTADO WEB] Título: Dólar hoy | Resumen: $1.028';
+      },
+    );
+    mockScripts = [{tokens: ['Está a $1.028.'], text: ''}];
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('¿A cuánto está el dólar hoy en Chile?', () => {});
+    });
+    expect(llm.turnSources()).toEqual(sources);
+
+    // El turno siguiente, sin búsqueda, no hereda las fuentes.
+    mockScripts = [{tokens: ['De nada.'], text: ''}];
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('gracias', () => {});
+    });
+    expect(llm.turnSources()).toBeNull();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('una pregunta de datos de hoy busca antes de preguntarle al modelo', async () => {
     const tree = await mountAndLoadModel();
     mockScripts = [{tokens: ['El dólar ', 'está a $1.028.'], text: ''}];
@@ -467,10 +492,11 @@ describe('flujo RAG', () => {
 
     // Una sola completion, con la pregunta y los resultados en el mismo
     // mensaje: el modelo no tiene que pedir la búsqueda.
-    expect(ejecutarBusqueda).toHaveBeenCalledWith('A cuánto está el dólar hoy en Chile', {
-      pageChars: 600,
-      snippetChars: 160,
-    });
+    expect(ejecutarBusqueda).toHaveBeenCalledWith(
+      'A cuánto está el dólar hoy en Chile',
+      {pageChars: 600, snippetChars: 160},
+      expect.any(Function),
+    );
     expect(mockCompletionCalls).toHaveLength(1);
     const messages = mockCompletionCalls[0].messages;
     expect(messages).toHaveLength(2);

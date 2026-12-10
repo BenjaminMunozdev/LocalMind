@@ -15,6 +15,7 @@ import {
   StatusBar,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
 } from 'react-native';
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
@@ -68,12 +69,14 @@ type Block =
   | {id: string; kind: 'user'; text: string}
   // `partial`: el proceso murió mientras el modelo escribía esto.
   // `stats`: lectura y escritura del turno que la produjo.
+  // `sources`: resultados de búsqueda que el modelo tuvo delante.
   | {
       id: string;
       kind: 'text';
       text: string;
       partial?: boolean;
       stats?: GenerationStats;
+      sources?: {title: string; url: string}[];
     }
   | {id: string; kind: 'reasoning'; text: string; partial?: boolean}
   | {id: string; kind: 'system'; text: string; level: 'info' | 'error' | 'success'};
@@ -107,12 +110,15 @@ function ModelBlock({
   cursor,
   partial,
   metrics,
+  sources,
 }: {
   text: string;
   cursor?: boolean;
   partial?: boolean;
   /** Línea de métricas, solo si hay datos reales para este turno. */
   metrics?: string | null;
+  /** Resultados de búsqueda que el modelo tuvo delante. */
+  sources?: {title: string; url: string}[];
 }) {
   // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
   const segments = useMemo(() => splitSegments(text), [text]);
@@ -151,8 +157,38 @@ function ModelBlock({
           {metrics ? <Text style={s.metrics}>{metrics}</Text> : null}
         </View>
       ) : null}
+      {/*
+        De dónde sacó los datos: un modelo chico puede inventar aunque tenga
+        los resultados delante, y así se comprueba.
+      */}
+      {!cursor && sources && sources.length > 0 ? (
+        <View style={s.gutter} testID="answer-sources">
+          <Text style={s.note}>fuentes</Text>
+          {sources.map((source, i) => (
+            <Pressable
+              key={source.url}
+              onPress={() => Linking.openURL(source.url).catch(() => {})}
+              accessibilityRole="link"
+              testID={`answer-source-${i}`}>
+              {({pressed}) => (
+                <Text
+                  style={[s.source, pressed && s.sourcePressed]}
+                  numberOfLines={1}>
+                  {`${i + 1}. ${source.title} · ${hostOf(source.url)}`}
+                </Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
+}
+
+/** "es.wikipedia.org" de una dirección, para la lista de fuentes. */
+function hostOf(url: string): string {
+  const m = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i);
+  return m ? m[1] : url;
 }
 
 /** Cursor de generación. */
@@ -233,6 +269,7 @@ const RenderBlock = memo(function RenderBlockInner({block}: {block: Block}) {
           text={block.text}
           partial={block.partial}
           metrics={hasStats(block.stats) ? statsLine(block.stats) : null}
+          sources={block.sources}
         />
       );
     case 'reasoning':
@@ -798,6 +835,7 @@ export default function Conversation({
       turn
         .then(fullText => {
           const stats = llm.turnStats();
+          const sources = llm.turnSources();
           setIsStreaming(false);
           setStreamText('');
           setStreamReasoning('');
@@ -820,6 +858,7 @@ export default function Conversation({
                     kind: 'text' as const,
                     text: fullText,
                     ...(stats ? {stats} : {}),
+                    ...(sources ? {sources} : {}),
                   },
                 ]
               : []),
@@ -1177,6 +1216,8 @@ const s = StyleSheet.create({
   bubbleText: {...type.input, color: color.text.primary},
   body: {...type.body, color: color.text.primary},
   note: {...type.label, color: color.text.tertiary},
+  source: {...type.label, color: color.text.secondary},
+  sourcePressed: {color: color.text.primary},
   caret: {color: color.text.primary},
   actions: {
     flexDirection: 'row',

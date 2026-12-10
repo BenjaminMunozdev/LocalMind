@@ -48,6 +48,7 @@ import {
   PAGE_CHARS_SLOW,
   SNIPPET_CHARS_FAST,
   SNIPPET_CHARS_SLOW,
+  type SearchSource,
 } from '../lib/WebSearchService';
 import {freshQuery, needsFreshData} from '../lib/freshness';
 import {fillPromptVars} from '../lib/promptVars';
@@ -286,6 +287,11 @@ export interface UseLlamaModel {
    * resuelve, y cada respuesta guarda las suyas.
    */
   turnStats: () => GenerationStats | null;
+  /**
+   * Los resultados de búsqueda con dirección que el modelo tuvo delante en
+   * el turno que acaba de resolver sendMessage, o null si no buscó.
+   */
+  turnSources: () => SearchSource[] | null;
   /** Ocupación del contexto, o null si no hay modelo cargado. */
   contextUsage: ContextUsage | null;
   /** Uso de memoria del proceso, no del modelo. */
@@ -890,6 +896,11 @@ export function useLlamaModel(): UseLlamaModel {
   const [lastStats, setLastStats] = useState<GenerationStats | null>(null);
   const turnStatsRef = useRef<GenerationStats | null>(null);
   const turnStats = useCallback(() => turnStatsRef.current, []);
+  const turnSourcesRef = useRef<SearchSource[] | null>(null);
+  const turnSources = useCallback(() => turnSourcesRef.current, []);
+  const keepSources = useCallback((sources: SearchSource[]) => {
+    turnSourcesRef.current = sources;
+  }, []);
   // El denominador es el n_ctx efectivo de la carga, que puede ser el de
   // reserva si el primario se quedó sin memoria.
   const [contextTotal, setContextTotal] = useState(() =>
@@ -1964,6 +1975,7 @@ export function useLlamaModel(): UseLlamaModel {
       };
 
       turnStatsRef.current = null;
+      turnSourcesRef.current = null;
       pushMessage({role: 'user', content: text});
 
       try {
@@ -1978,6 +1990,7 @@ export function useLlamaModel(): UseLlamaModel {
           const searchResult = await ejecutarBusqueda(
             freshQuery(text),
             searchOptions,
+            keepSources,
           );
           const engine = engineRef.current;
           if (engine !== turnEngine) {
@@ -2034,7 +2047,11 @@ export function useLlamaModel(): UseLlamaModel {
         onToken(SEARCH_FEEDBACK);
         const uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
 
-        const searchResult = await ejecutarBusqueda(pendingQuery, searchOptions);
+        const searchResult = await ejecutarBusqueda(
+          pendingQuery,
+          searchOptions,
+          keepSources,
+        );
 
         // El modelo puede haberse liberado o cambiado durante la búsqueda:
         // borrar el cargado o elegir otro lo suelta de inmediato. Se sale con
@@ -2079,7 +2096,7 @@ export function useLlamaModel(): UseLlamaModel {
         }
       }
     },
-    [refreshProcessMemory],
+    [refreshProcessMemory, keepSources],
   );
 
   // ── Stop generation ──
@@ -2147,6 +2164,7 @@ export function useLlamaModel(): UseLlamaModel {
     releaseModel,
     lastStats,
     turnStats,
+    turnSources,
     // En remoto, sin cuenta del proveedor no hay ocupación que enseñar.
     contextUsage:
       contextTotal > 0 && (activeModel?.kind !== 'remote' || contextUsed > 0)

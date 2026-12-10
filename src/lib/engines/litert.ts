@@ -91,6 +91,14 @@ export function isLiteRtModel(path: string): boolean {
  * Ventana automática. Más chica que en llama.rn: LiteRT-LM reserva la caché
  * entera al cargar, y en GPU esa memoria no se comparte con nada.
  */
+/**
+ * Los .litertlm «-gpu» vienen compilados solo para GPU: en CPU no cargan
+ * ("tf_lite_prefill_decode not found in the model").
+ */
+export function isGpuOnlyModel(path: string): boolean {
+  return /-gpu\.litertlm$/i.test(path);
+}
+
 export const LITERT_AUTO_CTX = 4096;
 export const LITERT_AUTO_CTX_LOW = 2048;
 

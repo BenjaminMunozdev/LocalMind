@@ -51,6 +51,8 @@ const KEYS = {
   modelLoading: 'model.loading',
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
   litertGpuFailed: 'litert.gpuFailed',
+  /** Rutas de .litertlm que el usuario eligió cargar en CPU. */
+  litertPreferCpu: 'litert.preferCpu',
   /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */
   searchApi: 'search.api',
 } as const;
@@ -1058,6 +1060,44 @@ export function forgetGpuFailed(path: string): void {
     s.set(KEYS.litertGpuFailed, JSON.stringify(current.filter(p => p !== path)));
   } catch {
     // Queda apuntado; solo cuesta cargar en CPU.
+  }
+}
+
+/**
+ * Archivos .litertlm que el usuario eligió cargar en CPU (el aviso de GPU de
+ * confirmLoad). Las cargas que no pasan por el aviso, como la del arranque,
+ * respetan la elección.
+ */
+function readPreferCpu(): string[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(s.getString(KEYS.litertPreferCpu) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(p => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function loadPrefersCpu(path: string): boolean {
+  return readPreferCpu().includes(path);
+}
+
+export function savePrefersCpu(path: string, cpu: boolean): void {
+  const s = ready();
+  const current = readPreferCpu();
+  if (!s || current.includes(path) === cpu) {
+    return;
+  }
+  try {
+    s.set(
+      KEYS.litertPreferCpu,
+      JSON.stringify(cpu ? [...current, path] : current.filter(p => p !== path)),
+    );
+  } catch {
+    // Sin la elección guardada, la próxima carga prueba la GPU, nada más.
   }
 }
 

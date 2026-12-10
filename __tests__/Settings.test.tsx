@@ -53,6 +53,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     memoryExit: null,
     lowMemory: false,
     checkModelFit: jest.fn(async () => null),
+    checkGpuStrain: jest.fn(async () => null),
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
     stopGeneration: jest.fn(async () => {}),

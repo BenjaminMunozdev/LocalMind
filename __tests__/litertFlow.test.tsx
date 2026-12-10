@@ -26,7 +26,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {hasGpuFailed, loadIndex, resetAll} from '../src/lib/storage';
+import {hasGpuFailed, loadIndex, loadPrefersCpu, resetAll} from '../src/lib/storage';
 import {loadedText, reducedLoadText} from '../src/lib/loadNotice';
 import {LITERT_AUTO_CTX_LOW} from '../src/lib/engines/litert';
 
@@ -223,6 +223,47 @@ describe('lista y memoria', () => {
     expect(await llm.checkModelFit(8 * GiB, '/m/grande.litertlm')).toMatchObject({
       fitsAfterClosing: false,
     });
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('avisa de un .litertlm grande en GPU aunque quepa, no de uno chico', async () => {
+    const tree = await mount();
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    // El POCO F6: E4B (3,65 GB) saturaba en GPU; E2B (2,59 GB), no.
+    const phone = {totalBytes: 7.12 * GiB, availBytes: 4 * GiB};
+    memory.mockResolvedValueOnce(phone);
+    expect(
+      await llm.checkGpuStrain(3.65 * GiB, '/m/gemma-4-E4B-it.litertlm'),
+    ).toMatchObject({gpuOnly: false});
+    memory.mockResolvedValueOnce(phone);
+    expect(
+      await llm.checkGpuStrain(3.4 * GiB, '/m/gemma-4-E4B-it-gpu.litertlm'),
+    ).toMatchObject({gpuOnly: true});
+    memory.mockResolvedValueOnce(phone);
+    expect(await llm.checkGpuStrain(2.59 * GiB, '/m/gemma-4-E2B-it.litertlm')).toBeNull();
+    // Un .gguf no pasa por LiteRT: su GPU es otra cosa.
+    expect(await llm.checkGpuStrain(3.65 * GiB, '/m/qwen.gguf')).toBeNull();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('recuerda la CPU elegida para ese archivo hasta que se elige GPU', async () => {
+    const path = '/mock/documents/models/e4b.litertlm';
+    const tree = await mount();
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b', {cpu: true});
+    });
+    expect(loadPrefersCpu(path)).toBe(true);
+    // Una carga sin elección (la del arranque, por ejemplo) la respeta.
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b');
+    });
+    expect(native.load.mock.calls[1][1].preferGpu).toBe(false);
+    // «GPU igual» la borra.
+    await ReactTestRenderer.act(async () => {
+      await llm.loadModelByPath(path, 'e4b', {cpu: false});
+    });
+    expect(native.load.mock.calls[2][1].preferGpu).toBe(true);
+    expect(loadPrefersCpu(path)).toBe(false);
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

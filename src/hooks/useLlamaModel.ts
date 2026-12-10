@@ -23,14 +23,19 @@ import {
   type LocalEngine,
 } from '../lib/engines/local';
 import {
+  isGpuOnlyModel,
   isLiteRtModel,
+  LITERT_AUTO_CTX,
+  LITERT_AUTO_CTX_LOW,
   LITERT_EXTENSION,
   loadLiteRtEngine,
   type LiteRtEngine,
 } from '../lib/engines/litert';
 import {
+  estimateLiteRtNeedBytes,
   planLiteRtLoad,
   planLoad,
+  strainsGpu,
   usableTotalBytes,
 } from '../lib/engines/loadPlan';
 import {createRemoteEngine} from '../lib/engines/remote';
@@ -65,7 +70,9 @@ import {
   forgetGpuFailed,
   clearGpuFailed,
   hasGpuFailed,
+  loadPrefersCpu,
   markGpuFailed,
+  savePrefersCpu,
   currentSessionId,
   loadActiveModel,
   loadCatalog,
@@ -184,8 +191,18 @@ export interface MemoryShortfall {
 }
 
 export interface LoadOptions {
-  /** Un .litertlm en CPU aunque la GPU esté disponible. */
+  /**
+   * Un .litertlm en CPU (true) o en GPU (false), y la elección queda guardada
+   * para ese archivo. Sin ella, vale la guardada; si no hay, GPU.
+   */
   cpu?: boolean;
+}
+
+/** Un .litertlm que en GPU dejaría al teléfono sin reserva. */
+export interface GpuStrain {
+  needBytes: number;
+  /** Archivo «-gpu»: no hay CPU que ofrecer. */
+  gpuOnly: boolean;
 }
 
 export interface UseLlamaModel {
@@ -230,6 +247,11 @@ export interface UseLlamaModel {
     sizeBytes: number,
     path?: string,
   ) => Promise<MemoryShortfall | null>;
+  /**
+   * Si este .litertlm en GPU dejaría al teléfono sin reserva aunque quepa
+   * (ver strainsGpu). null para un .gguf, uno chico o si no se pudo medir.
+   */
+  checkGpuStrain: (sizeBytes: number, path: string) => Promise<GpuStrain | null>;
 
   pickAndLoadModel: () => Promise<void>;
   sendMessage: (
@@ -1040,6 +1062,11 @@ export function useLlamaModel(): UseLlamaModel {
       // Si la carga anterior de este archivo cerró la app, esta va directo
       // al modo reducido: el primario no avisa antes de tumbar el proceso.
       const safe = beginModelLoad(path) > 0;
+      if (options.cpu !== undefined && isLiteRtModel(path)) {
+        // Elegido en el aviso de GPU: las cargas automáticas (el arranque,
+        // la vuelta de segundo plano) lo respetan.
+        savePrefersCpu(path, options.cpu);
+      }
       // Lo libre se lee ahora, con el modelo anterior ya soltado: es lo que
       // decide si cabe la copia reordenada de los pesos.
       const [availBytes, modelBytes] = await Promise.all([
@@ -1053,7 +1080,8 @@ export function useLlamaModel(): UseLlamaModel {
               lowMemory: lowMemoryRef.current,
               contextTokens: settingsRef.current.contextTokens,
               safe,
-              gpuFailed: options.cpu === true || hasGpuFailed(path),
+              gpuFailed:
+                (options.cpu ?? loadPrefersCpu(path)) || hasGpuFailed(path),
               modelBytes,
               availBytes,
             })
@@ -1347,6 +1375,28 @@ export function useLlamaModel(): UseLlamaModel {
         availBytes,
         fitsAfterClosing: plan.needBytes <= usable,
       };
+    },
+    [],
+  );
+
+  const checkGpuStrain = useCallback(
+    async (sizeBytes: number, path: string): Promise<GpuStrain | null> => {
+      if (!isLiteRtModel(path) || !(sizeBytes > 0)) {
+        return null;
+      }
+      const info = await readMemoryInfo();
+      if (!info?.totalBytes) {
+        return null;
+      }
+      // La misma ventana que usará la carga (ver loadLiteRtEngine).
+      const nCtx =
+        settingsRef.current.contextTokens ??
+        (lowMemoryRef.current ? LITERT_AUTO_CTX_LOW : LITERT_AUTO_CTX);
+      const needBytes = estimateLiteRtNeedBytes(sizeBytes, nCtx);
+      if (!strainsGpu(needBytes, info.totalBytes)) {
+        return null;
+      }
+      return {needBytes, gpuOnly: isGpuOnlyModel(path)};
     },
     [],
   );
@@ -2020,6 +2070,7 @@ export function useLlamaModel(): UseLlamaModel {
     memoryExit,
     lowMemory,
     checkModelFit,
+    checkGpuStrain,
     pickAndLoadModel,
     sendMessage,
     stopGeneration,

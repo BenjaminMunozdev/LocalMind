@@ -83,3 +83,6 @@ apk/
 # Modelos: viven en el teléfono, nunca en el repositorio
 *.gguf
 *.litertlm
+
+# Notas locales de Claude Code
+CLAUDE.local.md

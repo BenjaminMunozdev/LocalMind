@@ -4,6 +4,8 @@ Cliente de IA para Android con estética de terminal. Corre modelos de lenguaje 
 
 Proyecto personal en desarrollo. No está publicado en Play Store.
 
+Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropic. El diseño, las decisiones y las mediciones en el teléfono son míos.
+
 ## Qué hace hoy
 
 **Motor local**

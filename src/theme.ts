@@ -103,25 +103,27 @@ export const color = {
  * dos colores.
  */
 export const chessBoard = {
-  /** Casillas: dos grises apenas distintos, como baldosas sobre el fondo. */
-  light: '#2F2F2F',
-  dark: '#262626',
-  /** La última jugada: la casilla toma un tinte del dorado. */
+  /**
+   * Solo las casillas claras son baldosas; las oscuras son el fondo de la
+   * pantalla.
+   */
+  tile: '#2C2C2C',
+  /** La última jugada: la casilla toma un tinte cálido. */
   lastMove: '#3A3324',
   selected: '#404040',
   /** Destinos legales de la pieza elegida. */
-  dot: 'rgba(200,164,94,0.6)',
-  /** Blancas en gris claro, negras en dorado. */
-  whitePiece: '#DCDCDC',
-  blackPiece: '#C8A45E',
-  /** Hueco entre casillas y radio de cada una. */
-  gap: 3,
-  tileRadius: 4,
-  /** Marco del tablero. */
-  framePad: 10,
-  frameRadius: 14,
-  /** Alto de la pieza respecto de la casilla. */
-  pieceScale: 0.62,
+  dot: 'rgba(220,220,220,0.3)',
+  /** Blancas en gris claro; negras en negro con borde blanco. */
+  whitePiece: '#D6D6D6',
+  blackPiece: '#0D0D0D',
+  blackOutline: '#E6E6E6',
+  /** Grosor del borde de las negras. */
+  outline: 1.25,
+  /** Radio de la baldosa y alto de la pieza, respecto de la casilla. */
+  tileRadiusScale: 0.14,
+  pieceScale: 0.56,
+  /** Font Awesome Free (OFL 1.1): las piezas sólidas. */
+  font: 'FontAwesome-Solid',
 } as const;
 
 /* ─── Escala tipográfica ─── */

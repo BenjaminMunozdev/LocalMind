@@ -297,7 +297,10 @@ function statsLine(stats: GenerationStats): string {
       parts.push(formatSeconds(stats.tokensPredicted * stats.msPerToken));
     }
   }
-  if (stats.partial) {
+  if (stats.stopReason === 'lowMemory') {
+    // Dice por qué quedó a medias; «parcial» sobraría.
+    parts.push('interrumpida por poca memoria');
+  } else if (stats.partial) {
     parts.push('parcial');
   }
   // Sin tope de tokens, agotar la ventana es el límite real.
@@ -661,6 +664,27 @@ export default function Conversation({
       },
     ]);
   }, [llm.stoppedInBackground]);
+
+  /* ─── Aviso de modelo soltado por falta de memoria ─── */
+
+  const seenMemoryStopRef = useRef(llm.memoryStops);
+  useEffect(() => {
+    if (llm.memoryStops <= seenMemoryStopRef.current) {
+      return;
+    }
+    seenMemoryStopRef.current = llm.memoryStops;
+    setBlocks(p => [
+      ...p,
+      {
+        id: nextId('sys'),
+        kind: 'system',
+        text:
+          'respuesta interrumpida por poca memoria · el modelo se soltó para ' +
+          'que el sistema no cerrara la app, y se recarga al volver',
+        level: 'info',
+      },
+    ]);
+  }, [llm.memoryStops]);
 
   /* ─── Nueva conversación ─── */
 

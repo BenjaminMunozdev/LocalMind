@@ -16,6 +16,7 @@ interface KeepAliveNative {
   start(text: string): void;
   update(text: string): void;
   stop(): void;
+  stopWithNotice?(text: string): void;
   holdCpu(): void;
   releaseCpu(): void;
 }
@@ -94,5 +95,21 @@ export function releaseCpu(): void {
     native?.releaseCpu();
   } catch {
     // El módulo nativo tiene su propio tope de tiempo por si acaso.
+  }
+}
+
+/**
+ * Para el servicio dejando un aviso en la notificación, para cuando la app
+ * soltó el modelo por su cuenta y el usuario no está mirando.
+ */
+export function stopKeepAliveWithNotice(text: string): void {
+  try {
+    if (native?.stopWithNotice) {
+      native.stopWithNotice(text);
+    } else {
+      native?.stop();
+    }
+  } catch {
+    // Si no se pudo parar, el servicio muere con el proceso.
   }
 }

@@ -98,6 +98,7 @@ export interface ChatDelta {
  * 'toolCalls'   paró para que se ejecuten herramientas
  * 'filtered'    el proveedor cortó la respuesta por su filtro de contenido
  * 'stopped'     el usuario pulsó detener
+ * 'lowMemory'   la app la cortó en segundo plano porque faltaba memoria
  */
 export type StopReason =
   | 'eos'
@@ -106,7 +107,8 @@ export type StopReason =
   | 'limit'
   | 'toolCalls'
   | 'filtered'
-  | 'stopped';
+  | 'stopped'
+  | 'lowMemory';
 
 export interface ChatResult {
   /** Texto final de la respuesta, sin razonamiento ni llamadas. */

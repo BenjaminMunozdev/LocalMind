@@ -63,6 +63,8 @@ NativeModules.LocalMindMemory = {
     thresholdBytes: 512 * 1024 ** 2,
     lowMemory: false,
   })),
+  // Por qué murió el proceso anterior: por defecto, sin registro.
+  lastExit: jest.fn(async () => null),
 };
 
 // LiteRT-LM. Por defecto carga en GPU y responde "hola" en dos trozos, que

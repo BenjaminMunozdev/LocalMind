@@ -47,6 +47,7 @@ import {
 import {freshQuery, needsFreshData} from '../lib/freshness';
 import {fillPromptVars} from '../lib/promptVars';
 import {readGgufInfo} from '../lib/ggufInfo';
+import {isMemoryDeath, readLastExit} from '../lib/exitReason';
 import {
   holdCpu,
   releaseCpu,
@@ -210,6 +211,13 @@ export interface UseLlamaModel {
    * muy lento o cerrarse. null si cabe o si no se pudo medir.
    */
   memoryWarning: MemoryShortfall | null;
+  /**
+   * Android cerró la app por falta de memoria mientras este modelo trabajaba,
+   * y por eso el arranque no lo recargó solo: hacerlo con las mismas apps
+   * abiertas volvería a ahogar el teléfono. Se borra al cargar cualquier
+   * modelo.
+   */
+  memoryExit: {name: string; path: string; sizeBytes: number} | null;
   lowMemory: boolean;
 
   /**
@@ -819,6 +827,8 @@ export function useLlamaModel(): UseLlamaModel {
     null,
   );
   const [reducedLoad, setReducedLoad] = useState(false);
+  const [memoryExit, setMemoryExit] =
+    useState<UseLlamaModel['memoryExit']>(null);
   const [memoryWarning, setMemoryWarning] = useState<MemoryShortfall | null>(
     null,
   );
@@ -1011,6 +1021,7 @@ export function useLlamaModel(): UseLlamaModel {
       setLoadProgress(0);
       setModelName(name);
       setError(null);
+      setMemoryExit(null);
       setActiveModel({
         kind: 'local',
         path,
@@ -1168,6 +1179,30 @@ export function useLlamaModel(): UseLlamaModel {
               'Prueba con un modelo más pequeño o una cuantización menor.',
           );
           setStatus('error');
+        }
+        return;
+      }
+
+      // Si Android cerró la app por memoria mientras trabajaba, recargar solo
+      // volvería a ahogar el teléfono con las mismas apps abiertas (el
+      // 2026-12-09 lo mató dos veces seguidas y trabó la interfaz del
+      // sistema). Se avisa y recarga el usuario, después de cerrar apps.
+      const exit = await readLastExit();
+      if (isMemoryDeath(exit)) {
+        console.info(
+          `[memoria] el proceso anterior murió por memoria (motivo ${exit!.reason}, ` +
+            `señal ${exit!.status}, importancia ${exit!.importance}): no se recarga solo`,
+        );
+        let sizeBytes = 0;
+        try {
+          sizeBytes = Number((await fs.stat(saved.path)).size) || 0;
+        } catch {
+          // Sin tamaño, el aviso previo a cargar no puede medir: carga igual.
+        }
+        if (!cancelled) {
+          setModelName(null);
+          setStatus('idle');
+          setMemoryExit({name: saved.name, path: saved.path, sizeBytes});
         }
         return;
       }
@@ -1982,6 +2017,7 @@ export function useLlamaModel(): UseLlamaModel {
     localRuntime,
     reducedLoad,
     memoryWarning,
+    memoryExit,
     lowMemory,
     checkModelFit,
     pickAndLoadModel,

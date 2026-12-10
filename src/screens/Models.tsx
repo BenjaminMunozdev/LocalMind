@@ -10,8 +10,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
-import {closeAppsText, memoryWarningText} from '../lib/memoryWarning';
-import {isLiteRtModel} from '../lib/engines/litert';
+import {confirmLoad} from '../lib/confirmLoad';
 import {switchModel} from '../lib/modelSwitch';
 import {
   displayModelId,
@@ -309,33 +308,8 @@ export default function Models({
           }
           onClose();
         });
-      // Si probablemente no cabe, se pregunta antes: una carga así puede
-      // dejar la app casi sin responder o cerrarla. La decisión es del usuario.
-      llm
-        .checkModelFit(model.sizeBytes, model.path)
-        .catch(() => null)
-        .then(shortfall => {
-          if (!shortfall) {
-            load();
-            return;
-          }
-          if (!shortfall.fitsAfterClosing) {
-            Alert.alert(model.name, memoryWarningText(shortfall), [
-              {text: 'cancelar', style: 'cancel'},
-              {text: 'cargar igual', onPress: () => load()},
-            ]);
-            return;
-          }
-          // Cabría cerrando apps: eso lo hace el usuario, y el texto lo dice.
-          const litert = isLiteRtModel(model.path);
-          Alert.alert(model.name, closeAppsText(shortfall, litert), [
-            {text: 'cancelar', style: 'cancel'},
-            ...(litert
-              ? [{text: 'cargar en CPU', onPress: () => load({cpu: true})}]
-              : []),
-            {text: 'cargar igual', onPress: () => load()},
-          ]);
-        });
+      // Si probablemente no cabe, se pregunta antes (ver lib/confirmLoad).
+      confirmLoad(llm, model, load);
     },
     [llm, onClose],
   );

@@ -12,7 +12,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {AppState, TextInput} from 'react-native';
+import {AppState, NativeModules, TextInput} from 'react-native';
 
 /** Palancas del mock, para detener la generación o la carga a voluntad. */
 const mockCtl: {
@@ -291,3 +291,82 @@ describe('al volver', () => {
     await ReactTestRenderer.act(() => second.unmount());
   });
 });
+
+describe('si Android la cerró por memoria', () => {
+  /** El registro que deja Android cuando el lmkd mata la app trabajando. */
+  const LOW_MEMORY_EXIT = {
+    reason: 3,
+    status: 0,
+    importance: 125,
+    timestamp: 0,
+  };
+
+  async function dieAndReopen() {
+    const first = await mount();
+    await loadModel();
+    await ask(first, QUESTION);
+    await goToBackground();
+    await ReactTestRenderer.act(() => first.unmount());
+
+    const blobUtil = require('react-native-blob-util').default;
+    blobUtil.fs.exists.mockResolvedValue(true);
+    blobUtil.fs.stat.mockResolvedValue({size: 1024});
+    NativeModules.LocalMindMemory.lastExit.mockResolvedValueOnce(
+      LOW_MEMORY_EXIT,
+    );
+    const {initLlama} = require('llama.rn');
+    (initLlama as jest.Mock).mockClear();
+    return mount();
+  }
+
+  it('no recarga solo: avisa y pide cerrar apps, con la conversación en su sitio', async () => {
+    const second = await dieAndReopen();
+    const {initLlama} = require('llama.rn');
+
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(llm.status).toBe('idle');
+    expect(llm.memoryExit?.name).toBe('modelo.gguf');
+    const text = textOf(second);
+    expect(text).toContain('por falta de memoria');
+    expect(text).toContain('cierra las apps');
+    expect(text).toContain(QUESTION);
+
+    await ReactTestRenderer.act(() => second.unmount());
+  });
+
+  it('«recargar» carga el modelo si cabe y el aviso se va', async () => {
+    const second = await dieAndReopen();
+    const {initLlama} = require('llama.rn');
+
+    await ReactTestRenderer.act(async () => {
+      second.root.findByProps({testID: 'memory-exit-reload'}).props.onPress();
+    });
+
+    expect(initLlama).toHaveBeenCalledTimes(1);
+    expect(llm.status).toBe('ready');
+    expect(llm.memoryExit).toBeNull();
+    expect(second.root.findAllByProps({testID: 'memory-exit'})).toHaveLength(0);
+
+    await ReactTestRenderer.act(() => second.unmount());
+  });
+
+  it('un cierre en caché (importancia 400) recarga como siempre', async () => {
+    const first = await mount();
+    await loadModel();
+    await ReactTestRenderer.act(() => first.unmount());
+
+    const blobUtil = require('react-native-blob-util').default;
+    blobUtil.fs.exists.mockResolvedValue(true);
+    NativeModules.LocalMindMemory.lastExit.mockResolvedValueOnce({
+      ...LOW_MEMORY_EXIT,
+      importance: 400,
+    });
+    const second = await mount();
+
+    expect(llm.status).toBe('ready');
+    expect(llm.memoryExit).toBeNull();
+
+    await ReactTestRenderer.act(() => second.unmount());
+  });
+});
+

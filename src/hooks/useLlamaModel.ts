@@ -429,6 +429,8 @@ const SYSTEM_PROMPT = [
   'Para buscar, escribe solo: [BUSCAR:consulta corta]',
   'Los resultados llegan en un mensaje aparte; con ellos responde la pregunta original.',
   '',
+  'Si no sabes algo o no estás seguro, dilo. No inventes datos, cifras, nombres, fechas ni citas. Con resultados de búsqueda, responde con lo que dicen.',
+  '',
   'Responde en el idioma del usuario, claro y directo, con markdown simple. La pantalla no muestra LaTeX: nunca uses $ ni \\text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
 ].join('\n');
 

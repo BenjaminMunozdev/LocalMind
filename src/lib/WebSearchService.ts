@@ -6,10 +6,11 @@
  * primero cuando se pudo leer (ver webPage).
  *
  * Sin clave va primero You.com, por su servidor gratuito, y si limita las
- * consultas se lee el HTML de un buscador: Brave y, si falla, DuckDuckGo. Desde una IP móvil compartida DuckDuckGo responde casi
- * siempre con su página anti-bots (HTTP 202), y antes eso se leía como "sin
- * resultados": el modelo contestaba que no había encontrado nada, o que no
- * tenía acceso a internet. Ahora un bloqueo es un fallo y se dice como tal.
+ * consultas, la página HTML de DuckDuckGo. A DuckDuckGo se le pide como
+ * LocalMind, sin hacerse pasar por un navegador: si bloquea la consulta (su
+ * página anti-bots, HTTP 202), es un fallo y se dice como tal, nunca "sin
+ * resultados": antes el modelo contestaba que no había encontrado nada, o que
+ * no tenía acceso a internet.
  *
  * Con una clave de API en ajustes (Brave o Tavily) se usa esa primero, que no
  * depende de que el buscador deje pasar la consulta. Si la API falla, se
@@ -37,7 +38,7 @@ export interface SearchItem {
 }
 
 /** Quién respondió. */
-export type SearchVia = 'brave-api' | 'tavily' | 'you' | 'brave' | 'duckduckgo';
+export type SearchVia = 'brave-api' | 'tavily' | 'you' | 'duckduckgo';
 
 /** Id del almacén cifrado donde va la clave de cada API. */
 export const SEARCH_API_SECRET: Record<SearchApi, string> = {
@@ -67,9 +68,8 @@ export type SearchOutcome =
 const MAX_RESULTS = 3;
 const MAX_SNIPPET = 280;
 
-const USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 ' +
-  '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+/** Quién pregunta, dicho tal cual: la app no se hace pasar por un navegador. */
+export const USER_AGENT = 'LocalMind (Android)';
 const HEADERS = {
   'User-Agent': USER_AGENT,
   Accept: 'text/html',
@@ -99,44 +99,6 @@ export function clean(html: string): string {
 
 function cut(text: string, max: number): string {
   return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
-}
-
-/* ─── Brave ─── */
-
-/**
- * Cada resultado web de search.brave.com es un bloque con
- * `data-type="web"`: título en `search-snippet-title`, sitio en la primera
- * línea del encabezado y resumen en `content`. El resumen empieza con la
- * fecha ("hace 12 horas - …"), que se conserva: le dice al modelo qué tan
- * reciente es.
- */
-export function parseBrave(html: string): SearchItem[] {
-  const items: SearchItem[] = [];
-  for (const block of html.split('data-type="web"').slice(1)) {
-    const title = block.match(/search-snippet-title[^>]*>([\s\S]*?)<\/div>/);
-    if (!title) {
-      continue;
-    }
-    const source = block.match(
-      /desktop-small-semibold t-secondary text-ellipsis">([\s\S]*?)<\/div>/,
-    );
-    const content = block.match(/<div class="content [^"]*"[^>]*>([\s\S]*?)<\/div>/);
-    const item: SearchItem = {
-      title: clean(title[1]),
-      snippet: cut(content ? clean(content[1]) : '', MAX_SNIPPET),
-    };
-    const site = source ? clean(source[1]) : '';
-    if (site) {
-      item.source = site;
-    }
-    if (item.title) {
-      items.push(item);
-    }
-    if (items.length === MAX_RESULTS) {
-      break;
-    }
-  }
-  return items;
 }
 
 /* ─── DuckDuckGo ─── */
@@ -203,41 +165,6 @@ function describe(status: number, html: string): string {
   return `HTTP ${status}, ${html.length} car., título "${title ? clean(title[1]) : ''}"`;
 }
 
-async function searchBrave(query: string): Promise<SourceResult> {
-  const url = `https://search.brave.com/search?q=${encodeURIComponent(query)}&source=web`;
-  const resp = await fetchText(url, {method: 'GET', headers: HEADERS});
-  if ('error' in resp) {
-    return {kind: 'failed', reason: resp.error};
-  }
-  if (resp.status === 429) {
-    return {
-      kind: 'failed',
-      reason: 'el buscador limitó las consultas',
-      detail: describe(resp.status, resp.text),
-    };
-  }
-  if (resp.status < 200 || resp.status >= 300) {
-    return {
-      kind: 'failed',
-      reason: `el buscador respondió ${resp.status}`,
-      detail: describe(resp.status, resp.text),
-    };
-  }
-  const items = parseBrave(resp.text);
-  if (items.length > 0) {
-    return {kind: 'results', items};
-  }
-  // Una página de resultados sin bloques web es "nada encontrado"; cualquier
-  // otra cosa (un captcha, un cambio de diseño) no lo es.
-  return resp.text.includes('id="results"') || resp.text.includes('mixed-main')
-    ? {kind: 'empty'}
-    : {
-        kind: 'failed',
-        reason: 'el buscador no devolvió una página de resultados',
-        detail: describe(resp.status, resp.text),
-      };
-}
-
 async function searchDuckDuckGo(query: string): Promise<SourceResult> {
   const resp = await fetchText('https://html.duckduckgo.com/html/', {
     method: 'POST',
@@ -250,12 +177,12 @@ async function searchDuckDuckGo(query: string): Promise<SourceResult> {
   if (isDuckDuckGoBlock(resp.status, resp.text)) {
     return {
       kind: 'failed',
-      reason: 'el buscador bloqueó la consulta',
+      reason: 'DuckDuckGo bloqueó la consulta',
       detail: describe(resp.status, resp.text),
     };
   }
   if (resp.status < 200 || resp.status >= 300) {
-    return {kind: 'failed', reason: `el buscador respondió ${resp.status}`};
+    return {kind: 'failed', reason: `DuckDuckGo respondió ${resp.status}`};
   }
   const items = parseDuckDuckGo(resp.text);
   return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
@@ -441,7 +368,6 @@ const API_SOURCES: Record<
 
 const SOURCES: ReadonlyArray<[SearchVia, (q: string) => Promise<SourceResult>]> = [
   ['you', searchYou],
-  ['brave', searchBrave],
   ['duckduckgo', searchDuckDuckGo],
 ];
 
@@ -467,7 +393,7 @@ export async function buscar(
   }
 
   let empty = false;
-  let reason: string | null = null;
+  const reasons: string[] = [];
   for (const [via, search] of sources) {
     let result: SourceResult;
     try {
@@ -486,12 +412,23 @@ export async function buscar(
     if (result.kind === 'empty') {
       empty = true;
     } else {
-      reason ??= result.reason;
+      if (!reasons.includes(result.reason)) {
+        reasons.push(result.reason);
+      }
     }
   }
   return empty
     ? {kind: 'empty', query}
-    : {kind: 'failed', query, reason: reason ?? 'no se pudo buscar'};
+    : {kind: 'failed', query, reason: joinReasons(reasons)};
+}
+
+/** "a, b y c": los motivos de cada fuente, en el orden en que se probaron. */
+function joinReasons(reasons: string[]): string {
+  if (reasons.length === 0) {
+    return 'no se pudo buscar';
+  }
+  const last = reasons[reasons.length - 1];
+  return reasons.length === 1 ? last : `${reasons.slice(0, -1).join(', ')} y ${last}`;
 }
 
 /** La clave de la API elegida en ajustes, si hay una y se puede leer. */
@@ -559,8 +496,24 @@ export function formatForModel(
     case 'empty':
       return `La búsqueda "${outcome.query}" no encontró resultados. ${WITHOUT_RESULTS}`;
     case 'failed':
-      return `La búsqueda "${outcome.query}" falló: ${outcome.reason}. ${WITHOUT_RESULTS}`;
+      return `La búsqueda "${outcome.query}${FAILED_SEP}${outcome.reason}. ${WITHOUT_RESULTS}`;
   }
+}
+
+const FAILED_SEP = '" falló: ';
+
+/**
+ * El motivo, si el mensaje para el modelo es el de una búsqueda fallida. La
+ * app lo muestra por su cuenta: un modelo pequeño puede no decirlo, o
+ * contestar como si tuviera resultados.
+ */
+export function searchFailure(message: string): string | null {
+  const tail = `. ${WITHOUT_RESULTS}`;
+  const at = message.lastIndexOf(FAILED_SEP);
+  if (!message.startsWith('La búsqueda "') || !message.endsWith(tail) || at < 0) {
+    return null;
+  }
+  return message.slice(at + FAILED_SEP.length, -tail.length) || null;
 }
 
 /**

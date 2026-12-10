@@ -134,9 +134,9 @@ function secretLabel(state: SecretState): string {
 }
 
 /**
- * Qué buscador usa [BUSCAR:…]. Sin clave se lee la página de Brave y, si
- * falla, la de DuckDuckGo. Con una API elegida y su clave guardada, va
- * primero la API; si falla, se sigue sin clave.
+ * Qué buscador usa [BUSCAR:…]. Sin clave va el servidor gratuito de You.com
+ * y, si limita, la página de DuckDuckGo. Con una API elegida y su clave
+ * guardada, va primero la API; si falla, se sigue sin clave.
  */
 function SearchSection() {
   const [api, setApi] = useState<SearchApi | null>(() => loadSearchApi());

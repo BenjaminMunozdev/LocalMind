@@ -1064,7 +1064,7 @@ export function forgetGpuFailed(path: string): void {
 /* ─── Búsqueda web ─── */
 
 /** APIs de búsqueda con clave. La clave va en el almacén cifrado, no aquí. */
-export type SearchApi = 'brave' | 'tavily';
+export type SearchApi = 'you' | 'brave' | 'tavily';
 
 export function loadSearchApi(): SearchApi | null {
   const s = ready();
@@ -1073,7 +1073,7 @@ export function loadSearchApi(): SearchApi | null {
   }
   try {
     const v = s.getString(KEYS.searchApi);
-    return v === 'brave' || v === 'tavily' ? v : null;
+    return v === 'you' || v === 'brave' || v === 'tavily' ? v : null;
   } catch {
     return null;
   }

@@ -25,9 +25,12 @@ type Reply =
   | Error
   | ((url: string, init?: any) => {status: number; body: string});
 
-type Host = 'ddg' | 'braveApi' | 'tavily' | 'you' | 'jina';
+type Host = 'ddg' | 'braveApi' | 'tavily' | 'you' | 'youApi' | 'jina';
 
 function hostKey(url: string): Host {
+  if (url.includes('ydc-index.io')) {
+    return 'youApi';
+  }
   if (url.includes('api.you.com')) {
     return 'you';
   }
@@ -134,6 +137,61 @@ describe('buscar', () => {
 });
 
 describe('APIs con clave', () => {
+  it('la de You.com va por POST con X-API-Key y lee los snippets', async () => {
+    const fetchMock = mockFetch({
+      youApi: {
+        status: 200,
+        body: JSON.stringify({
+          results: {
+            web: [
+              {
+                url: 'https://www.bcentral.cl/dolar',
+                title: 'Dólar observado',
+                description: 'Tipo de cambio del día',
+                snippets: ['El dólar observado es $947,20'],
+                page_age: '2026-12-09T10:00:00',
+              },
+            ],
+          },
+          metadata: {query: 'dólar'},
+        }),
+      },
+    });
+    const out = await buscar('dólar', {api: 'you', key: 'K'});
+    expect(out).toEqual({
+      kind: 'results',
+      query: 'dólar',
+      via: 'you-api',
+      items: [
+        {
+          title: 'Dólar observado',
+          snippet: 'Tipo de cambio del día … El dólar observado es $947,20',
+          source: 'bcentral.cl',
+          url: 'https://www.bcentral.cl/dolar',
+          date: '2026-12-09',
+        },
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://ydc-index.io/v1/search');
+    expect(init.method).toBe('POST');
+    expect(init.headers['X-API-Key']).toBe('K');
+    expect(JSON.parse(init.body)).toEqual({query: 'dólar', count: 5});
+  });
+
+  it('You.com sin saldo (402) lo dice, y sigue con el servidor gratuito', async () => {
+    mockFetch({
+      youApi: {status: 402, body: '{"error":"payment required"}'},
+      ddg: {status: 200, body: ddgPage(['T', 'R'])},
+    });
+    const trace: string[] = [];
+    expect(await buscar('q', {api: 'you', key: 'K'}, trace)).toMatchObject({
+      via: 'duckduckgo',
+    });
+    expect(trace[0]).toBe('you-api falló: se acabó el cupo de You.com');
+  });
+
   const braveJson = JSON.stringify({
     web: {
       results: [

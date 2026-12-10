@@ -355,11 +355,15 @@ describe('Ajustes', () => {
       });
     };
 
-    it('por defecto busca sin clave, y tocar recorre brave, tavily y vuelta', async () => {
+    it('por defecto busca sin clave, y tocar recorre you.com, brave, tavily y vuelta', async () => {
       const tree = await mount(makeLlm());
       const value = () => tree.root.findByProps({testID: 'search-api-value'}).props.children;
       expect(value()).toBe('sin clave');
       expect(textOf(tree)).toContain('duckduckgo');
+
+      await press(tree, 'search-api-toggle');
+      expect(value()).toBe('api de you.com');
+      expect(loadSearchApi()).toBe('you');
 
       await press(tree, 'search-api-toggle');
       expect(value()).toBe('api de brave');

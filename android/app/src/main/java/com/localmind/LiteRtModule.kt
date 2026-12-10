@@ -61,6 +61,13 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
     private val nativeLock = Any()
 
     @Volatile private var engine: Engine? = null
+    /**
+     * Número de la carga vigente. Este módulo guarda un solo motor; con el
+     * número, el release de una carga ya reemplazada no cierra la nueva (el
+     * 2026-12-10 pasó: el release de E4B quedó en cola tras la carga de E2B
+     * y la cerró). Solo desde el worker.
+     */
+    private var engineId = 0
     @Volatile private var conversation: Conversation? = null
 
     /** Turno en vuelo; se resuelve una sola vez, gane quien gane. */
@@ -126,6 +133,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                     }
                 }
                 engine = loaded
+                engineId += 1
                 Log.i(
                     TAG,
                     "load backend=$backend maxNumTokens=$maxNumTokens " +
@@ -135,6 +143,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
 
                 val result = Arguments.createMap()
                 result.putString("backend", backend)
+                result.putInt("engineId", engineId)
                 if (gpuError != null) result.putString("gpuError", gpuError)
                 if (maxNumTokens != null) result.putInt("maxNumTokens", maxNumTokens)
                 promise.resolve(result)
@@ -336,11 +345,19 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
         promise.resolve(null)
     }
 
-    /** Suelta conversación y motor: la memoria vuelve al sistema. */
+    /**
+     * Suelta conversación y motor: la memoria vuelve al sistema. Con un
+     * número de carga (>= 0), solo si esa carga sigue siendo la vigente.
+     */
     @ReactMethod
-    fun release(promise: Promise) {
+    fun release(id: Double, promise: Promise) {
         worker.execute {
-            closeAll()
+            val wanted = id.toInt()
+            if (wanted >= 0 && wanted != engineId) {
+                Log.i(TAG, "release omitido: la carga $wanted ya la reemplazó la $engineId")
+            } else {
+                closeAll()
+            }
             promise.resolve(null)
         }
     }

@@ -282,6 +282,8 @@ function createLocalEngine(
   const paramsFor = (request: ChatRequest) => ({
     messages: request.messages.map(toLlamaMessage),
     ...COMPLETION_PARAMS,
+    ...(request.maxTokens ? {n_predict: request.maxTokens} : {}),
+    ...(request.grammar ? {grammar: request.grammar} : {}),
     temperature: request.temperature,
     ...(usingJinja
       ? {

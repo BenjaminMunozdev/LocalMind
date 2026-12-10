@@ -244,6 +244,12 @@ export interface UseLlamaModel {
     onReasoning?: (accumulated: string) => void,
   ) => Promise<string>;
   stopGeneration: () => Promise<void>;
+  /**
+   * Una consulta suelta al modelo cargado, fuera de la conversación: no lee
+   * ni toca su historial. La usa el ajedrez. Ocupa el motor como un turno
+   * (no se puede chatear a la vez) y lanza si no hay modelo o está ocupado.
+   */
+  completeAside: (request: ChatRequest) => Promise<ChatResult>;
   releaseModel: () => Promise<void>;
 
   /** Métricas de la última completion, o null si aún no hubo ninguna. */
@@ -2020,6 +2026,38 @@ export function useLlamaModel(): UseLlamaModel {
   );
 
   // ── Stop generation ──
+  const completeAside = useCallback(
+    async (request: ChatRequest): Promise<ChatResult> => {
+      const engine = engineRef.current;
+      if (!engine) {
+        throw new Error('No hay modelo cargado');
+      }
+      if (generatingRef.current) {
+        throw new Error('Ya hay una generación en curso');
+      }
+      const local = engine.kind === 'local';
+      generatingRef.current = true;
+      setStatus('generating');
+      if (local && settingsRef.current.keepAlive) {
+        holdCpu();
+        updateKeepAlive(ALIVE_GENERATING);
+      }
+      try {
+        return await engine.complete(request, () => {});
+      } finally {
+        generatingRef.current = false;
+        if (local) {
+          releaseCpu();
+          updateKeepAlive(aliveText(modelNameRef.current));
+        }
+        if (engineRef.current) {
+          setStatus('ready');
+        }
+      }
+    },
+    [],
+  );
+
   const stopGeneration = useCallback(async () => {
     if (engineRef.current && generatingRef.current) {
       await engineRef.current.stop();
@@ -2045,6 +2083,7 @@ export function useLlamaModel(): UseLlamaModel {
     pickAndLoadModel,
     sendMessage,
     stopGeneration,
+    completeAside,
     releaseModel,
     lastStats,
     turnStats,

@@ -64,6 +64,8 @@ NativeModules.LocalMindMemory = {
     thresholdBytes: 512 * 1024 ** 2,
     lowMemory: false,
   })),
+  startTicks: jest.fn(),
+  stopTicks: jest.fn(),
 };
 
 // LiteRT-LM. Por defecto carga en GPU y responde "hola" en dos trozos, que

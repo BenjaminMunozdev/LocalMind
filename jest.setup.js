@@ -50,6 +50,7 @@ NativeModules.LocalMindKeepAlive = {
   start: jest.fn(),
   update: jest.fn(),
   stop: jest.fn(),
+  stopWithNotice: jest.fn(),
   holdCpu: jest.fn(),
   releaseCpu: jest.fn(),
 };

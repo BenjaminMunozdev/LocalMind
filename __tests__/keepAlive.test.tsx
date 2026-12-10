@@ -157,6 +157,7 @@ beforeEach(() => {
   native.start.mockClear();
   native.update.mockClear();
   native.stop.mockClear();
+  native.stopWithNotice.mockClear();
   native.holdCpu.mockClear();
   native.releaseCpu.mockClear();
 });
@@ -245,6 +246,98 @@ describe('mantener vivo activado', () => {
 
     expect(native.stop).toHaveBeenCalled();
     expect(llm.status).toBe('idle');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('poca memoria en segundo plano', () => {
+  const MiB = 1024 ** 2;
+  const reading = (availMb: number) => ({
+    availBytes: availMb * MiB,
+    totalBytes: 7 * 1024 * MiB,
+    thresholdBytes: 221 * MiB,
+    lowMemory: false,
+  });
+
+  async function tick() {
+    await ReactTestRenderer.act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    // La lectura es asíncrona, y soltar el modelo también.
+    for (let i = 0; i < 6; i++) {
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+      });
+    }
+  }
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('dos lecturas bajas seguidas cortan, guardan lo escrito y sueltan el modelo', async () => {
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const tree = await mount();
+    await loadModel();
+    await ask(tree, 'hola');
+    await toState('background');
+
+    // Umbral: el doble del threshold del sistema, 442 MB.
+    memory.mockResolvedValueOnce(reading(300));
+    await tick();
+    expect(mockContext.stopCompletion).not.toHaveBeenCalled();
+
+    memory.mockResolvedValueOnce(reading(280));
+    await tick();
+    expect(mockContext.stopCompletion).toHaveBeenCalled();
+    expect(mockContext.release).toHaveBeenCalled();
+    expect(native.stopWithNotice).toHaveBeenCalledWith(
+      expect.stringContaining('poca memoria'),
+    );
+    expect(native.stop).not.toHaveBeenCalled();
+    const text = textOf(tree);
+    expect(text).toContain('medio');
+    expect(text).toContain('interrumpida por poca memoria');
+    expect(text).toContain('respuesta interrumpida por poca memoria');
+
+    // Al volver se recarga, como con «liberar al salir».
+    const loads = (initLlama as jest.Mock).mock.calls.length;
+    await toState('active');
+    expect((initLlama as jest.Mock).mock.calls.length).toBe(loads + 1);
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un pico pasajero no corta: hacen falta dos lecturas bajas seguidas', async () => {
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const tree = await mount();
+    await loadModel();
+    await ask(tree, 'hola');
+    await toState('background');
+
+    memory.mockResolvedValueOnce(reading(300));
+    await tick();
+    memory.mockResolvedValueOnce(reading(900));
+    await tick();
+    memory.mockResolvedValueOnce(reading(300));
+    await tick();
+    expect(mockContext.stopCompletion).not.toHaveBeenCalled();
+    expect(mockContext.release).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('sin generar no vigila: el modelo quieto no se suelta', async () => {
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const tree = await mount();
+    await loadModel();
+    await toState('background');
+    memory.mockResolvedValue(reading(200));
+    await tick();
+    await tick();
+    expect(mockContext.release).not.toHaveBeenCalled();
+    memory.mockReset();
+    memory.mockImplementation(async () => reading(16 * 1024));
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

@@ -334,6 +334,9 @@ function getPlaceholder(status: ModelStatus): string {
 
 /* ─── Pantalla ─── */
 
+/** Abren el ajedrez escondido, en castellano o en inglés. */
+const CHESS_COMMANDS = ['/ajedrez', '/chess'];
+
 export default function Conversation({
   llm,
   onOpenModels,
@@ -343,7 +346,7 @@ export default function Conversation({
   llm: UseLlamaModel;
   onOpenModels: () => void;
   onOpenHistory: () => void;
-  /** /ajedrez: el juego escondido. Sin él, el comando va al modelo. */
+  /** /ajedrez o /chess: el juego escondido. Sin él, va al modelo. */
   onOpenChess?: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -716,8 +719,8 @@ export default function Conversation({
         return true;
       }
 
-      // /ajedrez: no está en ningún menú a propósito.
-      if (text.toLowerCase() === '/ajedrez' && onOpenChess) {
+      // /ajedrez o /chess: no está en ningún menú a propósito.
+      if (CHESS_COMMANDS.includes(text.toLowerCase()) && onOpenChess) {
         onOpenChess();
         return true;
       }

@@ -110,8 +110,10 @@ beforeEach(() => {
   ]);
 });
 
-describe('/ajedrez', () => {
-  it('abre el juego y no le manda nada al modelo', async () => {
+const CHESS_COMMANDS = ['/Ajedrez', '/CHESS'];
+
+describe('/ajedrez y /chess', () => {
+  it.each(CHESS_COMMANDS)('%s abre el juego sin el modelo', async command => {
     const onOpenChess = jest.fn();
     function Chat() {
       const hook = useLlamaModel();
@@ -133,7 +135,7 @@ describe('/ajedrez', () => {
       await llm.pickAndLoadModel();
     });
     await ReactTestRenderer.act(async () => {
-      tree.root.findByType(TextInput).props.onChangeText('/Ajedrez');
+      tree.root.findByType(TextInput).props.onChangeText(command);
     });
     await ReactTestRenderer.act(async () => {
       tree.root.findByProps({testID: 'send'}).props.onPress();
@@ -141,7 +143,7 @@ describe('/ajedrez', () => {
 
     expect(onOpenChess).toHaveBeenCalledTimes(1);
     expect(mockContext.completion).not.toHaveBeenCalled();
-    expect(textOf(tree)).not.toContain('/Ajedrez');
+    expect(textOf(tree)).not.toContain(command);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

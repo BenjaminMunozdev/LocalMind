@@ -15,7 +15,7 @@ npx jest                # pruebas (mockean llama.rn y los módulos nativos)
 cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a   # release
 ```
 
-La CI (`.github/workflows/ci.yml`) corre las tres primeras en cada push; cada commit las deja en verde.
+Las tres primeras se corren a mano antes de cada push; cada commit las deja en verde.
 
 **`npm install` en Windows:** el postinstall de llama.rn falla. Instala con `RNLLAMA_SKIP_POSTINSTALL=1` y pon las bibliotecas nativas a mano (`android/src/main/jniLibs` y el marcador `.llama-rn.sha256` dentro de `node_modules/llama.rn`).
 

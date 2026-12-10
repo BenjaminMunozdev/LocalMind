@@ -69,6 +69,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     memoryExit: null,
     lowMemory: false,
     checkModelFit: jest.fn(async () => null),
+    checkGpuStrain: jest.fn(async () => null),
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
     stopGeneration: jest.fn(async () => {}),
@@ -269,6 +270,104 @@ describe('Modelos', () => {
     expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name, {
       cpu: true,
     });
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un .litertlm grande avisa de la GPU y ofrece CPU', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const litert = {
+      ...CATALOG[1],
+      fileName: 'gemma-4-E4B-it.xyz.litertlm',
+      path: '/models/gemma-4-E4B-it.xyz.litertlm',
+      name: 'gemma-4-E4B-it.litertlm',
+    };
+    const llm = makeLlm({
+      listModels: jest.fn(async () => [CATALOG[0], litert]),
+      checkGpuStrain: jest.fn(async () => ({needBytes: 3.2 * GiB, gpuOnly: false})),
+    });
+    const tree = await mount(llm, jest.fn());
+    const row = tree.root.findByProps({testID: `model-${litert.fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('~3.2 GB');
+    expect(message).toContain('sin reserva');
+    expect(buttons.map((b: any) => b.text)).toEqual([
+      'cancelar',
+      'GPU igual',
+      'cargar en CPU',
+    ]);
+    // El aviso de GPU reemplaza al de memoria: no se pregunta dos veces.
+    expect(llm.checkModelFit).not.toHaveBeenCalled();
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'GPU igual').onPress();
+    });
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name, {
+      cpu: false,
+    });
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un «-gpu» grande avisa, pero sin CPU: no corre en CPU', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const litert = {
+      ...CATALOG[1],
+      fileName: 'gemma-4-E4B-it-gpu.xyz.litertlm',
+      path: '/models/gemma-4-E4B-it-gpu.litertlm',
+      name: 'gemma-4-E4B-it-gpu.litertlm',
+    };
+    const llm = makeLlm({
+      listModels: jest.fn(async () => [CATALOG[0], litert]),
+      checkGpuStrain: jest.fn(async () => ({needBytes: 3 * GiB, gpuOnly: true})),
+    });
+    const tree = await mount(llm, jest.fn());
+    const row = tree.root.findByProps({testID: `model-${litert.fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('solo corre en GPU');
+    expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'cargar igual']);
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'cargar igual').onPress();
+    });
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('un «-gpu» que cabría cerrando apps no ofrece CPU', async () => {
+    const GiB = 1024 ** 3;
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const litert = {
+      ...CATALOG[1],
+      fileName: 'gemma-4-E2B-it-gpu.xyz.litertlm',
+      path: '/models/gemma-4-E2B-it-gpu.litertlm',
+      name: 'gemma-4-E2B-it-gpu.litertlm',
+    };
+    const llm = makeLlm({
+      listModels: jest.fn(async () => [CATALOG[0], litert]),
+      checkModelFit: jest.fn(async () => ({
+        needBytes: 2.2 * GiB,
+        availBytes: 1.4 * GiB,
+        fitsAfterClosing: true,
+      })),
+    });
+    const tree = await mount(llm, jest.fn());
+    const row = tree.root.findByProps({testID: `model-${litert.fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onPress();
+    });
+    const [, , buttons] = spy.mock.calls[0] as any[];
+    expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'cargar igual']);
 
     spy.mockRestore();
     await ReactTestRenderer.act(() => tree.unmount());

@@ -9,6 +9,7 @@
 import {
   estimateLiteRtNeedBytes,
   estimateNeedBytes,
+  strainsGpu,
   planLiteRtLoad,
   planLoad,
   UBATCH_FULL,
@@ -79,5 +80,20 @@ describe('planLiteRtLoad', () => {
     expect(planLiteRtLoad({modelBytes: 2.5 * GiB, availBytes: need - 1, nCtx: 4096}).fits).toBe(
       false,
     );
+  });
+});
+
+describe('strainsGpu', () => {
+  // Lo medido en el POCO F6 (7,12 GB) con 4096 tokens de ventana.
+  const total = 7.12 * GiB;
+
+  it('Gemma E4B satura en GPU; E2B, genérico o «-gpu», no', () => {
+    expect(strainsGpu(estimateLiteRtNeedBytes(3.65 * GiB, 4096), total)).toBe(true);
+    expect(strainsGpu(estimateLiteRtNeedBytes(2.59 * GiB, 4096), total)).toBe(false);
+    expect(strainsGpu(estimateLiteRtNeedBytes(2.34 * GiB, 4096), total)).toBe(false);
+  });
+
+  it('sin RAM total conocida, no avisa', () => {
+    expect(strainsGpu(10 * GiB, 0)).toBe(false);
   });
 });

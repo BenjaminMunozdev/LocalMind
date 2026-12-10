@@ -19,6 +19,21 @@ export function memoryWarningText(shortfall: {
 }
 
 /**
+ * Un .litertlm grande en GPU: cabe, pero deja al teléfono sin reserva (ver
+ * GPU_STRAIN_FRACTION). Si el archivo es «-gpu», no hay CPU que ofrecer.
+ */
+export function gpuStrainText(needBytes: number, gpuOnly: boolean): string {
+  return (
+    `necesita ~${gbLabel(needBytes)}. en GPU este modelo deja al teléfono sin ` +
+    'reserva: otras apps se cerrarán y el sistema puede trabarse.' +
+    (gpuOnly
+      ? ' este archivo solo corre en GPU; la versión genérica (sin "-gpu") ' +
+        'puede ir en CPU.'
+      : ' en CPU va más lento, pero estable.')
+  );
+}
+
+/**
  * No cabe en lo libre pero sí cabría cerrando otras apps. LocalMind no puede
  * cerrarlas (desde Android 14 ninguna app puede): lo hace el usuario desde
  * recientes, o el sistema por su cuenta durante la carga, a veces tarde.

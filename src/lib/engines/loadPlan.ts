@@ -104,6 +104,20 @@ export function estimateLiteRtNeedBytes(modelBytes: number, nCtx: number): numbe
   return modelBytes * LITERT_WEIGHTS_FRACTION + nCtx * KV_PER_TOKEN + LITERT_OVERHEAD;
 }
 
+/**
+ * Un .litertlm que pide más que esta fracción de la RAM total satura el
+ * teléfono en GPU, aunque quepa en lo libre: la GPU guarda su propia copia de
+ * los pesos. Medido el 2026-12-10 en el POCO F6 (7,1 GB), con el lmkd
+ * cerrando procesos con la app en pantalla: Gemma E4B (pide ~3,2 GB, el 45 %)
+ * en GPU, 60-100 por minuto, servicios del sistema incluidos; en CPU, ninguno
+ * pasada la carga. E2B (~2,4 GB, el 34 %) en GPU, 7-13 y ningún servicio.
+ */
+export const GPU_STRAIN_FRACTION = 0.4;
+
+export function strainsGpu(needBytes: number, totalBytes: number): boolean {
+  return totalBytes > 0 && needBytes > totalBytes * GPU_STRAIN_FRACTION;
+}
+
 /** Si un .litertlm cabe en lo libre. Sin datos, sí. */
 export function planLiteRtLoad(input: {
   modelBytes: number | null;

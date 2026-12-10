@@ -377,6 +377,42 @@ describe('Modelos', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('con CPU elegida, la pulsación larga ofrece GPU además de borrar', async () => {
+    const {resetAll, saveBackendChoice} = require('../src/lib/storage');
+    resetAll();
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const litert = {
+      ...CATALOG[1],
+      fileName: 'gemma-4-E4B-it.xyz.litertlm',
+      path: '/models/gemma-4-E4B-it.xyz.litertlm',
+      name: 'gemma-4-E4B-it.litertlm',
+    };
+    saveBackendChoice(litert.path, 'cpu');
+    const llm = makeLlm({listModels: jest.fn(async () => [CATALOG[0], litert])});
+    const tree = await mount(llm, jest.fn());
+    const row = tree.root.findByProps({testID: `model-${litert.fileName}`});
+    await ReactTestRenderer.act(async () => {
+      row.props.onLongPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('CPU');
+    expect(buttons.map((b: any) => b.text)).toEqual([
+      'cancelar',
+      'borrar',
+      'cargar en GPU',
+    ]);
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'cargar en GPU').onPress();
+    });
+    expect(llm.loadModelByPath).toHaveBeenCalledWith(litert.path, litert.name, {
+      cpu: false,
+    });
+
+    resetAll();
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('un .gguf que cabría cerrando apps no ofrece CPU: ya va en CPU', async () => {
     const GiB = 1024 ** 3;
     const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

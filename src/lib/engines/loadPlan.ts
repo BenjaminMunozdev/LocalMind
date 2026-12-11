@@ -105,6 +105,34 @@ export function estimateLiteRtNeedBytes(modelBytes: number, nCtx: number): numbe
 }
 
 /**
+ * Un .litertlm int8 en GPU ocupa más que su archivo: la GPU no trabaja en
+ * int8 y guarda los pesos al doble de tamaño. Medido el 2026-12-11 en el
+ * POCO F6: Qwen3.5-2B_int8.litertlm (2,0 GB), que en CPU pediría ~1,9 GB, en
+ * GPU llevó la app a 2,4 GB, casi todo en swap, sin terminar de cargar en
+ * 2,5 min; la memoria libre cayó de 3,4 GB a 440 MB y el lmkd cerró la app
+ * en pantalla. Los int4 y mixtos (Gemma E2B, E4B, Qwen 0.8B mixed48) no.
+ */
+const LITERT_INT8_GPU_FACTOR = 2;
+
+/** El nombre del archivo dice int8 (o q8), como publica litert-community. */
+export function isInt8LiteRt(path: string): boolean {
+  const name = path.split('/').pop() ?? path;
+  return /(^|[^a-z0-9])(int8|q8)([^a-z0-9]|$)/i.test(name);
+}
+
+/** Lo que pide un .litertlm en GPU (ver isInt8LiteRt). */
+export function estimateLiteRtGpuNeedBytes(
+  modelBytes: number,
+  nCtx: number,
+  path: string,
+): number {
+  if (!isInt8LiteRt(path)) {
+    return estimateLiteRtNeedBytes(modelBytes, nCtx);
+  }
+  return modelBytes * LITERT_INT8_GPU_FACTOR + nCtx * KV_PER_TOKEN + LITERT_OVERHEAD;
+}
+
+/**
  * Un .litertlm que pide más que esta fracción de la RAM total satura el
  * teléfono en GPU, aunque quepa en lo libre: la GPU guarda su propia copia de
  * los pesos. Medido el 2026-12-10 en el POCO F6 (7,1 GB), con el lmkd

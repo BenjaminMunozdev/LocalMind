@@ -7,8 +7,10 @@
  */
 
 import {
+  estimateLiteRtGpuNeedBytes,
   estimateLiteRtNeedBytes,
   estimateNeedBytes,
+  isInt8LiteRt,
   strainsGpu,
   planLiteRtLoad,
   planLoad,
@@ -86,6 +88,26 @@ describe('planLiteRtLoad', () => {
 describe('strainsGpu', () => {
   // Lo medido en el POCO F6 (7,12 GB) con 4096 tokens de ventana.
   const total = 7.12 * GiB;
+
+  it('un int8 satura en GPU aunque su archivo sea chico', () => {
+    const path = '/data/models/Qwen3.5-2B_int8.z23lz4.litertlm';
+    // En CPU pide lo de siempre; en GPU, los pesos al doble.
+    expect(strainsGpu(estimateLiteRtNeedBytes(1.97 * GiB, 4096), total)).toBe(false);
+    expect(strainsGpu(estimateLiteRtGpuNeedBytes(1.97 * GiB, 4096, path), total)).toBe(true);
+    // Un int4 o mixto no cambia.
+    const e2b = '/data/models/gemma-4-E2B-it.16swzk0.litertlm';
+    expect(estimateLiteRtGpuNeedBytes(2.41 * GiB, 4096, e2b)).toBe(
+      estimateLiteRtNeedBytes(2.41 * GiB, 4096),
+    );
+  });
+
+  it('reconoce int8 por el nombre, no por cualquier 8', () => {
+    expect(isInt8LiteRt('Qwen3.5-2B_int8.litertlm')).toBe(true);
+    expect(isInt8LiteRt('gemma3-1b-it-q8.litertlm')).toBe(true);
+    expect(isInt8LiteRt('gemma3-1b-it-int4.litertlm')).toBe(false);
+    expect(isInt8LiteRt('Qwen3.5-0.8B_mixed48_h1024.litertlm')).toBe(false);
+    expect(isInt8LiteRt('/models/int8/gemma-4-E2B-it.litertlm')).toBe(false);
+  });
 
   it('Gemma E4B satura en GPU; E2B, genérico o «-gpu», no', () => {
     expect(strainsGpu(estimateLiteRtNeedBytes(3.65 * GiB, 4096), total)).toBe(true);

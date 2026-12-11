@@ -32,7 +32,7 @@ import {
   type LiteRtEngine,
 } from '../lib/engines/litert';
 import {
-  estimateLiteRtNeedBytes,
+  estimateLiteRtGpuNeedBytes,
   planLiteRtLoad,
   planLoad,
   strainsGpu,
@@ -832,7 +832,7 @@ async function gpuStrainFor(
   }
   // La misma ventana que usará la carga (ver loadLiteRtEngine).
   const nCtx = contextTokens ?? (lowMemory ? LITERT_AUTO_CTX_LOW : LITERT_AUTO_CTX);
-  const needBytes = estimateLiteRtNeedBytes(sizeBytes, nCtx);
+  const needBytes = estimateLiteRtGpuNeedBytes(sizeBytes, nCtx, path);
   if (!strainsGpu(needBytes, info.totalBytes)) {
     return null;
   }

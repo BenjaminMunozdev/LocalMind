@@ -62,6 +62,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     gpuEnabled: false,
     gpuError: null,
     localRuntime: null,
+    acceptsImages: false,
     reducedLoad: false,
     memoryWarning: null,
     memoryExit: null,

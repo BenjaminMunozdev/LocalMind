@@ -219,6 +219,8 @@ export interface UseLlamaModel {
   gpuError: string | null;
   /** Motor del modelo local cargado; null sin modelo o con un remoto. */
   localRuntime: 'llama' | 'litert' | null;
+  /** El modelo cargado lee imágenes (un .litertlm con visión, como Gemma 4). */
+  acceptsImages: boolean;
   /**
    * El modelo cargado entró en modo reducido (contexto de reserva, sin GPU)
    * porque su carga anterior cerró la app.
@@ -269,6 +271,8 @@ export interface UseLlamaModel {
     onSearchCommand?: (query: string) => void,
     /** Razonamiento acumulado, si el modelo lo emite y hay parseo de chat. */
     onReasoning?: (accumulated: string) => void,
+    /** Imágenes adjuntas (rutas); solo con `acceptsImages`. */
+    images?: string[],
   ) => Promise<string>;
   stopGeneration: () => Promise<void>;
   /**
@@ -890,6 +894,7 @@ export function useLlamaModel(): UseLlamaModel {
   const [localRuntime, setLocalRuntime] = useState<'llama' | 'litert' | null>(
     null,
   );
+  const [acceptsImages, setAcceptsImages] = useState(false);
   const [reducedLoad, setReducedLoad] = useState(false);
   const [memoryExit, setMemoryExit] =
     useState<UseLlamaModel['memoryExit']>(null);
@@ -1177,6 +1182,7 @@ export function useLlamaModel(): UseLlamaModel {
       setContextUsed(0);
       setGpuEnabled(engine.gpu);
       setLocalRuntime(engine.runtime);
+      setAcceptsImages(engine.acceptsImages === true);
       if (engine.runtime === 'litert') {
         if (engine.gpuError) {
           // La próxima carga de este archivo va directo a CPU.
@@ -1432,6 +1438,7 @@ export function useLlamaModel(): UseLlamaModel {
     setGpuEnabled(false);
     setGpuError(null);
     setLocalRuntime(null);
+    setAcceptsImages(false);
     setMemoryWarning(null);
     setLoadProgress(0);
     setError(null);
@@ -1533,6 +1540,7 @@ export function useLlamaModel(): UseLlamaModel {
       setGpuEnabled(false);
       setGpuError(null);
       setLocalRuntime(null);
+      setAcceptsImages(false);
       setLoadProgress(0);
       setLastStats(null);
       setContextTotal(catalogContextOf(providerId, modelId));
@@ -1799,10 +1807,14 @@ export function useLlamaModel(): UseLlamaModel {
       onToken: (token: string) => void,
       onSearchCommand?: (query: string) => void,
       onReasoning?: (accumulated: string) => void,
+      images?: string[],
     ): Promise<string> => {
       const turnEngine = engineRef.current;
       if (!turnEngine) {
         throw new Error('No hay modelo cargado');
+      }
+      if (images?.length && !turnEngine.acceptsImages) {
+        throw new Error('este modelo no lee imágenes');
       }
       if (generatingRef.current) {
         throw new Error('Ya hay una generación en curso');
@@ -1994,14 +2006,19 @@ export function useLlamaModel(): UseLlamaModel {
 
       turnStatsRef.current = null;
       turnSourcesRef.current = null;
-      pushMessage({role: 'user', content: text});
+      pushMessage({
+        role: 'user',
+        content: text,
+        ...(images?.length ? {images} : {}),
+      });
 
       // Para el registro (lib/logFile): cuándo empezó el turno y, con un
       // modelo local, la memoria libre mientras genera. Un cuelgue a mitad
       // de respuesta no deja la línea [turno] del final.
       console.info(
         `[turno] empieza · ${modelNameRef.current ?? 'sin modelo'} · ` +
-          `${text.length} car. · historial ${messagesRef.current?.length ?? 0} mensajes`,
+          `${text.length} car. · historial ${messagesRef.current?.length ?? 0} mensajes` +
+          (images?.length ? ` · ${images.length} imagen` : ''),
       );
       const turnStarted = Date.now();
       const memoryLog = local
@@ -2023,7 +2040,8 @@ export function useLlamaModel(): UseLlamaModel {
         // que el modelo lo pida: los chicos a veces contestan de memoria.
         // Solo en local, que es donde están los modelos que no obedecen; un
         // remoto sigue el prompt.
-        if (local && useBuiltInSearch && needsFreshData(text)) {
+        // Con una imagen la pregunta es sobre ella: nada que buscar antes.
+        if (local && useBuiltInSearch && !images?.length && needsFreshData(text)) {
           onToken(SEARCH_FEEDBACK);
           const searchResult = await ejecutarBusqueda(
             freshQuery(text),
@@ -2191,6 +2209,7 @@ export function useLlamaModel(): UseLlamaModel {
     gpuEnabled,
     gpuError,
     localRuntime,
+    acceptsImages,
     reducedLoad,
     memoryWarning,
     memoryExit,

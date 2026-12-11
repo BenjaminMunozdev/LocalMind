@@ -106,6 +106,12 @@ function headersFor(config: ProviderConfig, accept: string): Record<string, stri
  * lista de tool_calls vacía, que algunos proveedores rechazan.
  */
 function toWire(message: ChatMessage): Record<string, unknown> {
+  if (message.role === 'user' && message.images) {
+    // Las imágenes son rutas del teléfono: no viajan al proveedor.
+    const text = {...message};
+    delete text.images;
+    return text;
+  }
   if (message.role !== 'assistant') {
     return message;
   }

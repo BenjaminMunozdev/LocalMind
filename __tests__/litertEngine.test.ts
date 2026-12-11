@@ -43,6 +43,7 @@ describe('carga', () => {
     expect(native.load).toHaveBeenCalledWith('/m/a.litertlm', {
       maxNumTokens: LITERT_AUTO_CTX,
       preferGpu: true,
+      vision: true,
     });
     expect(engine.gpu).toBe(true);
     expect(engine.gpuError).toBeNull();
@@ -288,5 +289,53 @@ describe('completar', () => {
     await engine.release();
     // Con su número de carga: si otra la reemplazó, el nativo no la cierra.
     expect(native.release).toHaveBeenCalledWith(7);
+  });
+});
+
+describe('imágenes', () => {
+  const PHOTO = '/data/images/1.jpg';
+  const withPhoto: ChatMessage = {role: 'user', content: '¿qué es?', images: [PHOTO]};
+
+  async function load(vision: boolean) {
+    native.load.mockImplementationOnce(async (_path: string, options: any) => ({
+      backend: 'gpu',
+      maxNumTokens: options.maxNumTokens,
+      engineId: 7,
+      vision,
+    }));
+    return loadLiteRtEngine('/m/gemma-4-E2B-it.litertlm', {lowMemory: false, contextTokens: null});
+  }
+
+  it('con visión, manda la imagen con el mensaje', async () => {
+    const engine = await load(true);
+    expect(engine.acceptsImages).toBe(true);
+    await engine.complete(request([withPhoto]), () => {});
+    expect(native.send).toHaveBeenCalledWith('¿qué es?', {
+      enableThinking: false,
+      images: [PHOTO],
+    });
+  });
+
+  it('una imagen de un turno anterior vuelve en el historial', async () => {
+    const engine = await load(true);
+    await engine.complete(
+      request([withPhoto, {role: 'assistant', content: 'un gato'}, {role: 'user', content: '¿y el color?'}]),
+      () => {},
+    );
+    expect(native.reset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        history: [
+          {role: 'user', content: '¿qué es?', images: [PHOTO]},
+          {role: 'assistant', content: 'un gato'},
+        ],
+      }),
+    );
+  });
+
+  it('sin visión, va solo el texto', async () => {
+    const engine = await load(false);
+    expect(engine.acceptsImages).toBe(false);
+    await engine.complete(request([withPhoto]), () => {});
+    expect(native.send).toHaveBeenCalledWith('¿qué es?', {enableThinking: false});
   });
 });

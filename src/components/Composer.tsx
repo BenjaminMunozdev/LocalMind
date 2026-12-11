@@ -1,6 +1,7 @@
 import React, {memo, useCallback, useImperativeHandle, useState} from 'react';
-import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Icon from './Icon';
+import {imageUri} from '../lib/images';
 import {color, icon, layout, radius, space, type} from '../theme';
 
 /** De un botón redondo de 36 a los 44 de zona táctil mínima. */
@@ -28,6 +29,12 @@ interface Props {
   contextLabel: string | null;
   /** Margen inferior: el del diseño más el inset del sistema, si toca. */
   bottomPad: number;
+  /** El modelo lee imágenes: se muestra «imagen» para adjuntar una. */
+  canAttach?: boolean;
+  /** Ruta de la imagen adjunta, si hay. */
+  attachment?: string | null;
+  onAttach?: () => void;
+  onClearAttachment?: () => void;
 }
 
 /**
@@ -47,12 +54,17 @@ function Composer({
   onStop,
   contextLabel,
   bottomPad,
+  canAttach = false,
+  attachment = null,
+  onAttach,
+  onClearAttachment,
 }: Props) {
   const [text, setText] = useState('');
 
   useImperativeHandle(ref, () => ({setText}), []);
 
-  const canSend = ready && text.trim().length > 0;
+  // Una imagen sola también se puede mandar: la pantalla pone la pregunta.
+  const canSend = ready && (text.trim().length > 0 || attachment !== null);
 
   const send = useCallback(() => {
     if (onSend(text)) {
@@ -63,6 +75,21 @@ function Composer({
   return (
     <View style={[s.wrap, {paddingBottom: bottomPad}]}>
       <View style={s.composer}>
+        {attachment !== null && (
+          <View style={s.attachmentRow} testID="attachment">
+            <Image source={{uri: imageUri(attachment)}} style={s.thumb} />
+            <Pressable
+              testID="clear-attachment"
+              onPress={onClearAttachment}
+              hitSlop={BUTTON_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Quitar la imagen">
+              {({pressed}) => (
+                <Text style={[s.attach, pressed && s.attachPressed]}>quitar</Text>
+              )}
+            </Pressable>
+          </View>
+        )}
         {/*
           Crece hacia arriba hasta cinco líneas y a partir de ahí desplaza.
           `submitBehavior='submit'` mantiene el retorno como envío pese al
@@ -83,6 +110,19 @@ function Composer({
           editable={editable}
         />
         <View style={s.controls}>
+          {canAttach && attachment === null && !streaming && (
+            <Pressable
+              testID="attach"
+              onPress={onAttach}
+              hitSlop={BUTTON_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Adjuntar una imagen"
+              style={s.attachButton}>
+              {({pressed}) => (
+                <Text style={[s.attach, pressed && s.attachPressed]}>+ imagen</Text>
+              )}
+            </Pressable>
+          )}
           {contextLabel !== null && (
             <Text style={s.context}>{contextLabel}</Text>
           )}
@@ -150,6 +190,17 @@ const s = StyleSheet.create({
     gap: layout.composer.controlGap,
   },
   context: {...type.label, color: color.text.tertiary},
+  attachmentRow: {flexDirection: 'row', alignItems: 'center', gap: layout.composer.controlGap},
+  thumb: {
+    width: layout.attachment.thumb,
+    height: layout.attachment.thumb,
+    borderRadius: radius.listItem,
+    backgroundColor: color.bg.app,
+  },
+  // Empuja el resto de controles a la derecha.
+  attachButton: {marginRight: 'auto'},
+  attach: {...type.label, color: color.text.secondary},
+  attachPressed: {color: color.text.primary},
   round: {
     width: layout.composer.button,
     height: layout.composer.button,

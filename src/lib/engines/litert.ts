@@ -34,6 +34,9 @@ interface LiteRtLoadResult {
   engineId?: number;
   gpuError?: string;
   maxNumTokens?: number;
+  /** El modelo trae codificador de imágenes y quedó cargado. */
+  vision?: boolean;
+  visionError?: string;
 }
 
 interface LiteRtTurnResult {
@@ -51,16 +54,19 @@ interface LiteRtTurnResult {
 interface LiteRtNative {
   load(
     path: string,
-    options: {maxNumTokens: number; preferGpu: boolean},
+    options: {maxNumTokens: number; preferGpu: boolean; vision: boolean},
   ): Promise<LiteRtLoadResult>;
   reset(options: {
     systemPrompt: string;
-    history: {role: string; content: string}[];
+    history: NativeMessage[];
     temperature: number;
     topK: number;
     topP: number;
   }): Promise<void>;
-  send(text: string, options: {enableThinking: boolean}): Promise<LiteRtTurnResult>;
+  send(
+    text: string,
+    options: {enableThinking: boolean; images?: string[]},
+  ): Promise<LiteRtTurnResult>;
   stop(): Promise<void>;
   /** -1 suelta lo que haya; un número, solo esa carga si sigue vigente. */
   release(engineId: number): Promise<void>;
@@ -126,14 +132,35 @@ interface Synced {
   messages: ChatMessage[];
 }
 
-function plain(message: ChatMessage): {role: string; content: string} {
-  return {role: message.role, content: message.content ?? ''};
+interface NativeMessage {
+  role: string;
+  content: string;
+  images?: string[];
+}
+
+function imagesOf(message: ChatMessage): string[] {
+  return message.role === 'user' ? message.images ?? [] : [];
+}
+
+/** Para el nativo. Las imágenes, solo si el motor cargó con visión. */
+function plain(message: ChatMessage, vision: boolean): NativeMessage {
+  const images = vision ? imagesOf(message) : [];
+  return {
+    role: message.role,
+    content: message.content ?? '',
+    ...(images.length > 0 ? {images} : {}),
+  };
 }
 
 function sameMessages(a: ChatMessage[], b: ChatMessage[]): boolean {
   return (
     a.length === b.length &&
-    a.every((m, i) => m.role === b[i].role && (m.content ?? '') === (b[i].content ?? ''))
+    a.every(
+      (m, i) =>
+        m.role === b[i].role &&
+        (m.content ?? '') === (b[i].content ?? '') &&
+        imagesOf(m).join('\n') === imagesOf(b[i]).join('\n'),
+    )
   );
 }
 
@@ -176,7 +203,7 @@ function createLiteRtEngine(
       synced = null;
       await native.reset({
         systemPrompt: system,
-        history: prefix.map(plain),
+        history: prefix.map(m => plain(m, loaded.vision === true)),
         temperature: request.temperature,
         topK: TOP_K,
         topP: TOP_P,
@@ -201,8 +228,10 @@ function createLiteRtEngine(
 
     let turn: LiteRtTurnResult;
     try {
+      const images = loaded.vision ? imagesOf(last) : [];
       turn = await native.send(last.content ?? '', {
         enableThinking: request.enableThinking ?? false,
+        ...(images.length > 0 ? {images} : {}),
       });
     } catch (err) {
       synced = null;
@@ -258,6 +287,7 @@ function createLiteRtEngine(
     usingJinja: true,
     gpu: loaded.backend === 'gpu',
     gpuError: loaded.gpuError ?? null,
+    acceptsImages: loaded.vision === true,
     contextTokens,
     memory,
 
@@ -335,7 +365,8 @@ export async function loadLiteRtEngine(
   const preferGpu = !options.safe && !options.gpuFailed;
   let loaded: LiteRtLoadResult;
   try {
-    loaded = await native.load(path, {maxNumTokens: nCtx, preferGpu});
+    // El nativo solo la activa si el archivo trae codificador de imágenes.
+    loaded = await native.load(path, {maxNumTokens: nCtx, preferGpu, vision: true});
   } catch (err) {
     throw explainLoadError(err, preferGpu);
   }

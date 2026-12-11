@@ -30,7 +30,7 @@ jest.mock('@react-native-documents/picker', () => ({
     UNABLE_TO_OPEN_FILE_TYPE: 'UNABLE_TO_OPEN_FILE_TYPE',
     NULL_PRESENTER: 'NULL_PRESENTER',
   },
-  types: {allFiles: '*/*'},
+  types: {allFiles: '*/*', images: 'image/*'},
 }));
 
 // El portapapeles es un TurboModule: getEnforcing revienta fuera del binario.

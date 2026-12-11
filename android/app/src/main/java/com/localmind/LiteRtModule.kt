@@ -9,6 +9,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.google.ai.edge.litertlm.Backend
@@ -22,6 +23,7 @@ import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -101,6 +103,11 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                 val maxNumTokens =
                     if (options.hasKey("maxNumTokens")) options.getInt("maxNumTokens") else null
                 val preferGpu = options.hasKey("preferGpu") && options.getBoolean("preferGpu")
+                // Visión solo si el archivo trae el codificador de imágenes:
+                // pedirla a un modelo de solo texto hace fallar la carga.
+                val wantVision = options.hasKey("vision") && options.getBoolean("vision") &&
+                    supportsVision(path)
+                var visionError: String? = null
                 // Kernels compilados de la GPU. En caché: se pueden regenerar,
                 // y no ensucian la carpeta de modelos.
                 val cacheDir = File(reactApplicationContext.cacheDir, "litertlm")
@@ -110,18 +117,33 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                 var gpuError: String? = null
                 var loaded: Engine? = null
                 var backend = "cpu"
+                var vision = wantVision
+                // Si la visión hace fallar la carga, el modelo sirve igual
+                // para texto: se reintenta sin ella con el mismo backend.
+                val openWithVision = { gpu: Boolean ->
+                    try {
+                        open(path, gpu, maxNumTokens, cacheDir, vision)
+                    } catch (t: Throwable) {
+                        if (!vision) throw t
+                        visionError = t.message ?: t.javaClass.simpleName
+                        vision = false
+                        open(path, gpu, maxNumTokens, cacheDir, false)
+                    }
+                }
                 if (preferGpu) {
                     try {
-                        loaded = open(path, Backend.GPU(), maxNumTokens, cacheDir)
+                        loaded = openWithVision(true)
                         backend = "gpu"
                     } catch (t: Throwable) {
                         // También UnsatisfiedLinkError: sin libOpenCL.so no hay GPU.
                         gpuError = t.message ?: t.javaClass.simpleName
+                        vision = wantVision
+                        visionError = null
                     }
                 }
                 if (loaded == null) {
                     loaded = try {
-                        open(path, Backend.CPU(), maxNumTokens, cacheDir)
+                        openWithVision(false)
                     } catch (t: Throwable) {
                         // Si antes falló la GPU, los dos motivos: el de la CPU
                         // solo ("no está en el modelo") no explica nada.
@@ -136,15 +158,18 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                 engineId += 1
                 Log.i(
                     TAG,
-                    "load backend=$backend maxNumTokens=$maxNumTokens " +
+                    "load backend=$backend maxNumTokens=$maxNumTokens vision=$vision " +
                         "ms=${SystemClock.elapsedRealtime() - loadStart}" +
-                        (gpuError?.let { " gpuError=$it" } ?: ""),
+                        (gpuError?.let { " gpuError=$it" } ?: "") +
+                        (visionError?.let { " visionError=$it" } ?: ""),
                 )
 
                 val result = Arguments.createMap()
                 result.putString("backend", backend)
                 result.putInt("engineId", engineId)
                 if (gpuError != null) result.putString("gpuError", gpuError)
+                result.putBoolean("vision", vision)
+                visionError?.let { result.putString("visionError", it) }
                 if (maxNumTokens != null) result.putInt("maxNumTokens", maxNumTokens)
                 promise.resolve(result)
             } catch (t: Throwable) {
@@ -153,7 +178,18 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    private fun open(path: String, backend: Backend, maxNumTokens: Int?, cacheDir: String): Engine {
+    /** Si el .litertlm trae codificador de imágenes. Ante la duda, no. */
+    private fun supportsVision(path: String): Boolean =
+        runCatching { ModelInfo.from(path).use { it.inputModalities().vision } }.getOrDefault(false)
+
+    private fun open(
+        path: String,
+        gpu: Boolean,
+        maxNumTokens: Int?,
+        cacheDir: String,
+        vision: Boolean,
+    ): Engine {
+        val backend: Backend = if (gpu) Backend.GPU() else Backend.CPU()
         // Sin esto getBenchmarkInfo falla ("Benchmark is not enabled") y las
         // métricas serían las nuestras, que cuentan entregas del callback y no
         // tokens. La bandera se lee al crear el motor.
@@ -164,6 +200,9 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                 backend = backend,
                 maxNumTokens = maxNumTokens,
                 cacheDir = cacheDir,
+                // El codificador de imágenes va donde va el modelo: en CPU,
+                // para no sumar memoria de GPU a un modelo que no cabía en ella.
+                visionBackend = if (!vision) null else if (gpu) Backend.GPU() else Backend.CPU(),
             ),
         )
         try {
@@ -197,7 +236,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
                         val item = items.getMap(i) ?: continue
                         val text = item.getString("content").orEmpty()
                         when (item.getString("role")) {
-                            "user" -> history.add(Message.user(text))
+                            "user" -> history.add(Message.user(userContents(text, item.getArray("images"))))
                             "assistant" -> history.add(Message.model(text))
                             "tool" -> history.add(Message.tool(Contents.of(text)))
                         }
@@ -223,6 +262,17 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    /** Las imágenes primero y después el texto, como las espera Gemma. */
+    private fun userContents(text: String, images: ReadableArray?): Contents {
+        if (images == null || images.size() == 0) return Contents.of(text)
+        val parts = mutableListOf<Content>()
+        for (i in 0 until images.size()) {
+            images.getString(i)?.let { parts.add(Content.ImageFile(it)) }
+        }
+        parts.add(Content.Text(text))
+        return Contents.of(parts)
+    }
+
     /**
      * Manda un mensaje del usuario. El texto sale por eventos [EVENT_DELTA];
      * la promesa se resuelve al terminar, también si se detuvo.
@@ -243,7 +293,7 @@ class LiteRtModule(reactContext: ReactApplicationContext) :
             val enableThinking = options.hasKey("enableThinking") && options.getBoolean("enableThinking")
             try {
                 conv.sendMessageAsync(
-                    Contents.of(text),
+                    userContents(text, if (options.hasKey("images")) options.getArray("images") else null),
                     object : MessageCallback {
                         override fun onMessage(message: Message) {
                             if (t.firstAt == 0L) t.firstAt = SystemClock.elapsedRealtime()

@@ -88,6 +88,8 @@ export interface StoredBlock {
   id: string;
   kind: 'user' | 'text' | 'system' | 'reasoning';
   text: string;
+  /** Imágenes que el usuario adjuntó a su mensaje (rutas de archivo). */
+  images?: string[];
   level?: 'info' | 'error' | 'success';
   /**
    * El turno quedó a medias: el sistema mató el proceso mientras el modelo

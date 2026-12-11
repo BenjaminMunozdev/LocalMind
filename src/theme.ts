@@ -280,6 +280,8 @@ export const layout = {
     /** Tope al que deja de crecer el campo: cinco líneas de 16 × 1.45. */
     inputMaxHeight: 116,
   },
+  /** Imagen adjunta: miniatura en el cuadro de texto y en el mensaje. */
+  attachment: {thumb: 56, image: 180},
   /** Píldora de «contenido nuevo abajo». No especificada. */
   jump: {padX: 14, bottom: 12, gap: 6},
   stream: {

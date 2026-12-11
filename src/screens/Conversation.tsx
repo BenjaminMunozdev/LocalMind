@@ -16,6 +16,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Linking,
+  Image,
   Pressable,
 } from 'react-native';
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
@@ -34,6 +35,7 @@ import {loadedText, reducedLoadText} from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/storage';
 import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
+import {imageUri, pickImage} from '../lib/images';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
@@ -66,7 +68,7 @@ const COPY_INSET = (layout.action.hit - icon.action) / 2;
 /* ─── Block types ─── */
 
 type Block =
-  | {id: string; kind: 'user'; text: string}
+  | {id: string; kind: 'user'; text: string; images?: string[]}
   // `partial`: el proceso murió mientras el modelo escribía esto.
   // `stats`: lectura y escritura del turno que la produjo.
   // `sources`: resultados de búsqueda que el modelo tuvo delante.
@@ -90,10 +92,22 @@ const STARTERS = [
 
 /* ─── Piezas ─── */
 
-/** Mensaje del usuario: burbuja a la derecha. */
-function UserBlock({text}: {text: string}) {
+/** Pregunta que va con una imagen enviada sin texto. */
+const IMAGE_ONLY_PROMPT = 'describe esta imagen';
+
+/** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
+function UserBlock({text, images}: {text: string; images?: string[]}) {
   return (
     <View style={[s.turn, s.userRow]}>
+      {images?.map(path => (
+        <Image
+          key={path}
+          source={{uri: imageUri(path)}}
+          style={s.userImage}
+          resizeMode="cover"
+          accessibilityLabel="imagen adjunta"
+        />
+      ))}
       <View style={s.bubble}>
         <Text style={s.bubbleText}>{text}</Text>
       </View>
@@ -289,7 +303,7 @@ function SystemBlock({text, level}: {text: string; level: string}) {
 const RenderBlock = memo(function RenderBlockInner({block}: {block: Block}) {
   switch (block.kind) {
     case 'user':
-      return <UserBlock text={block.text} />;
+      return <UserBlock text={block.text} images={block.images} />;
     case 'text':
       return (
         <ModelBlock
@@ -428,6 +442,8 @@ export default function Conversation({
   // Streaming state (kept separate for performance — only StreamBlock re-renders per token)
   const [streamText, setStreamText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  /** Imagen elegida para el próximo mensaje (ruta de la copia). */
+  const [attachment, setAttachment] = useState<string | null>(null);
   const [tokenCount, setTokenCount] = useState(0);
   // Cronómetro del turno: el diseño muestra tok/s y segundos mientras genera,
   // y esos datos solo llegan del hook cuando la completion ya terminó.
@@ -774,10 +790,12 @@ export default function Conversation({
   // Devuelve si el texto se consumió, para que el cuadro sepa si vaciarse.
   const send = useCallback(
     (raw: string): boolean => {
-      const text = raw.trim();
-      if (!text) {
+      const typed = raw.trim();
+      const images = attachment ? [attachment] : undefined;
+      if (!typed && !images) {
         return false;
       }
+      const text = typed || IMAGE_ONLY_PROMPT;
 
       // /model command → open picker
       if (text.toLowerCase() === '/model') {
@@ -797,8 +815,9 @@ export default function Conversation({
 
       const asked: Block[] = [
         ...blocks,
-        {id: nextId('u'), kind: 'user', text},
+        {id: nextId('u'), kind: 'user', text, ...(images ? {images} : {})},
       ];
+      setAttachment(null);
       setBlocks(asked);
       setStreamText('');
       setStreamReasoning('');
@@ -845,6 +864,7 @@ export default function Conversation({
           liveRef.current.reasoning = accumulated;
           setStreamReasoning(accumulated);
         },
+        images,
       );
 
       // La pregunta se guarda ya, sin esperar al primer token: evaluar el
@@ -910,7 +930,7 @@ export default function Conversation({
         });
       return true;
     },
-    [blocks, llm, persistPartial, onOpenChess],
+    [blocks, llm, persistPartial, onOpenChess, attachment],
   );
 
   // El cuadro de texto está memoizado: necesita callbacks que no cambien en
@@ -925,6 +945,32 @@ export default function Conversation({
   const handleStop = useCallback(() => {
     latestRef.current.llm.stopGeneration();
   }, []);
+  const handleAttach = useCallback(() => {
+    pickImage()
+      .then(path => {
+        if (path) {
+          setAttachment(path);
+        }
+      })
+      .catch(err =>
+        setBlocks(prev => [
+          ...prev,
+          {
+            id: nextId('sys'),
+            kind: 'system',
+            text: `no se pudo abrir la imagen: ${err?.message ?? err}`,
+            level: 'error',
+          },
+        ]),
+      );
+  }, []);
+  const clearAttachment = useCallback(() => setAttachment(null), []);
+  // Un modelo que no lee imágenes no puede recibir la que quedó elegida.
+  useEffect(() => {
+    if (!llm.acceptsImages) {
+      setAttachment(null);
+    }
+  }, [llm.acceptsImages]);
   const composerRef = useRef<ComposerHandle>(null);
 
   /* ─── Derived ─── */
@@ -1192,6 +1238,10 @@ export default function Conversation({
           onSend={handleSend}
           onStop={handleStop}
           contextLabel={contextLabel}
+          canAttach={llm.acceptsImages}
+          attachment={attachment}
+          onAttach={handleAttach}
+          onClearAttachment={clearAttachment}
           bottomPad={
             (keyboardUp ? 0 : insets.bottom) + layout.composer.marginBottom
           }
@@ -1243,6 +1293,13 @@ const s = StyleSheet.create({
     paddingHorizontal: layout.bubble.padX,
   },
   bubbleText: {...type.input, color: color.text.primary},
+  userImage: {
+    marginBottom: layout.composer.rowGap,
+    width: layout.attachment.image,
+    height: layout.attachment.image,
+    borderRadius: radius.userBubble,
+    backgroundColor: color.bg.userBubble,
+  },
   body: {...type.body, color: color.text.primary},
   note: {...type.label, color: color.text.tertiary},
   source: {...type.label, color: color.text.secondary},

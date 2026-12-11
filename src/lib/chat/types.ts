@@ -47,7 +47,15 @@ export interface ToolCall {
 
 export type ChatMessage =
   | {role: 'system'; content: string}
-  | {role: 'user'; content: string}
+  | {
+      role: 'user';
+      content: string;
+      /**
+       * Imágenes adjuntas, como rutas de archivo. Solo las lee un motor con
+       * `acceptsImages`; los demás las ignoran.
+       */
+      images?: string[];
+    }
   | {
       role: 'assistant';
       /** null cuando el turno fue solo llamadas a herramientas. */
@@ -162,6 +170,8 @@ export interface ChatResult {
  */
 export interface ChatEngine {
   readonly kind: 'local' | 'remote';
+  /** Si entiende imágenes en los mensajes del usuario. */
+  readonly acceptsImages?: boolean;
   complete(
     request: ChatRequest,
     onDelta: (delta: ChatDelta) => void,

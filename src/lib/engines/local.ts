@@ -215,6 +215,12 @@ function naturalStopReason(
  * mensaje que ya encaja pasa tal cual, sin copiarlo.
  */
 function toLlamaMessage(message: ChatMessage): RNLlamaOAICompatibleMessage {
+  if (message.role === 'user' && message.images) {
+    // Sin proyector de visión (mmproj) llama.rn no las lee: va el texto.
+    const text = {...message};
+    delete text.images;
+    return text as RNLlamaOAICompatibleMessage;
+  }
   if (message.content === null) {
     return {...message, content: ''} as RNLlamaOAICompatibleMessage;
   }

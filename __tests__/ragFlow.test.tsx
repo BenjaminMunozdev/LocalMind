@@ -480,6 +480,18 @@ describe('flujo RAG', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('el registro anota el inicio del turno', async () => {
+    const tree = await mountAndLoadModel();
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+    mockScripts = [{tokens: ['Hola.'], text: ''}];
+    await ReactTestRenderer.act(async () => {
+      await llm.sendMessage('hola', () => {});
+    });
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[turno\] empieza · .* · 4 car\./));
+    info.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('una pregunta de datos de hoy busca antes de preguntarle al modelo', async () => {
     const tree = await mountAndLoadModel();
     mockScripts = [{tokens: ['El dólar ', 'está a $1.028.'], text: ''}];

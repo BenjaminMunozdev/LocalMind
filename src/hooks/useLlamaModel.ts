@@ -397,6 +397,9 @@ export interface UseLlamaModel {
 
 /* ─── Constants ─── */
 
+/** Cada cuánto el registro anota la memoria libre mientras genera. */
+const TURN_MEMORY_LOG_MS = 10_000;
+
 /**
  * El de fábrica. Se escribió para modelos de 1 a 8B y se midió en el PC con
  * los del teléfono (Gemma 4 E2B con LiteRT-LM, Qwen3.5-4B, Gemma 4 E4B), con
@@ -1823,6 +1826,8 @@ export function useLlamaModel(): UseLlamaModel {
         setConversationLeftDevice(true);
       }
 
+      /** Trozos que entregó el motor en el turno, para el registro. */
+      let turnDeltas = 0;
       const maxInteractions = local
         ? getMaxInteractions(lowMemoryRef.current)
         : REMOTE_MAX_INTERACTIONS;
@@ -1865,6 +1870,7 @@ export function useLlamaModel(): UseLlamaModel {
        * acumulado, que es lo que consume cada uno.
        */
       const route = (target: CommandInterceptor) => (delta: ChatDelta) => {
+        turnDeltas++;
         if (delta.reasoningSoFar) {
           onReasoning?.(delta.reasoningSoFar);
         }
@@ -1990,6 +1996,26 @@ export function useLlamaModel(): UseLlamaModel {
       turnSourcesRef.current = null;
       pushMessage({role: 'user', content: text});
 
+      // Para el registro (lib/logFile): cuándo empezó el turno y, con un
+      // modelo local, la memoria libre mientras genera. Un cuelgue a mitad
+      // de respuesta no deja la línea [turno] del final.
+      console.info(
+        `[turno] empieza · ${modelNameRef.current ?? 'sin modelo'} · ` +
+          `${text.length} car. · historial ${messagesRef.current?.length ?? 0} mensajes`,
+      );
+      const turnStarted = Date.now();
+      const memoryLog = local
+        ? setInterval(() => {
+            readAvailableMemory().then(free =>
+              console.info(
+                `[memoria] generando ${Math.round((Date.now() - turnStarted) / 1000)} s · ` +
+                  `libre ${free != null ? Math.round(free / 1024 ** 2) : '?'} MB · ` +
+                  `${turnDeltas} trozos`,
+              ),
+            );
+          }, TURN_MEMORY_LOG_MS)
+        : null;
+
       try {
         /* ── Búsqueda antes de preguntar ── */
 
@@ -2095,6 +2121,9 @@ export function useLlamaModel(): UseLlamaModel {
         pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
         throw err;
       } finally {
+        if (memoryLog) {
+          clearInterval(memoryLog);
+        }
         generatingRef.current = false;
         if (local) {
           releaseCpu();

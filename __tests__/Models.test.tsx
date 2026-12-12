@@ -518,8 +518,8 @@ describe('Modelos', () => {
     const tree = await mount(makeLlm({listModels: jest.fn(async () => [])}));
     const text = textOf(tree);
 
-    expect(text).toContain('Ningún .gguf importado');
-    expect(text).toContain('importar .gguf');
+    expect(text).toContain('Todavía no hay modelos');
+    expect(text).toContain('importar modelo');
     expect(text).not.toContain('EN MEMORIA');
 
     await ReactTestRenderer.act(() => tree.unmount());

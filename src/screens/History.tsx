@@ -99,11 +99,9 @@ function SessionRow({
 export default function History({
   llm,
   onClose,
-  onOpenSettings,
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
-  onOpenSettings: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState<ChatIndex>({
@@ -146,6 +144,14 @@ export default function History({
     },
     [llm],
   );
+
+  // Con la conversación abierta vacía no hay nada que archivar: solo vuelve.
+  const startNew = useCallback(() => {
+    if (llm.hasConversation()) {
+      llm.newConversation();
+    }
+    onClose();
+  }, [llm, onClose]);
 
   const totalBytes = index.sessions.reduce((sum, m) => sum + m.bytes, 0);
   const count = index.sessions.length;
@@ -191,11 +197,11 @@ export default function History({
 
       <View style={s.footer}>
         <Pressable
-          testID="open-settings"
-          onPress={onOpenSettings}
+          testID="new-conversation"
+          onPress={startNew}
           style={({pressed}) => [s.settings, pressed && s.pressed]}>
-          <Text style={s.settingsText}>ajustes ▸</Text>
-          <Text style={s.settingsHint}>generación, prompt, proveedores</Text>
+          <Text style={s.settingsText}>+ nueva conversación</Text>
+          <Text style={s.settingsHint}>la actual queda guardada aquí</Text>
         </Pressable>
         <Text
           style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>

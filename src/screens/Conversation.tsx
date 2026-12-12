@@ -92,6 +92,11 @@ const STARTERS = [
 
 /* ─── Piezas ─── */
 
+/** Nombre del modelo para el selector: sin la extensión del archivo. */
+function modelLabel(name: string | null): string {
+  return name ? name.replace(/\.(gguf|litertlm)$/i, '') : 'elegir modelo';
+}
+
 /** Pregunta que va con una imagen enviada sin texto. */
 const IMAGE_ONLY_PROMPT = 'describe esta imagen';
 
@@ -421,11 +426,13 @@ export default function Conversation({
   llm,
   onOpenModels,
   onOpenHistory,
+  onOpenSettings,
   onOpenChess,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
   onOpenHistory: () => void;
+  onOpenSettings: () => void;
   /** /ajedrez o /chess: el juego escondido. Sin él, va al modelo. */
   onOpenChess?: () => void;
 }) {
@@ -754,13 +761,6 @@ export default function Conversation({
 
   // Sin confirmación: ya no borra nada. La conversación abierta queda
   // guardada en el historial y esto solo abre una en blanco.
-  const startNew = useCallback(() => {
-    if (blocks.length === 0 && !llm.hasConversation()) {
-      return;
-    }
-    llm.newConversation();
-  }, [blocks.length, llm]);
-
   /* ─── Cambio de conversación ─── */
 
   // El hook es quien decide qué conversación está abierta; la pantalla recoge
@@ -1059,28 +1059,15 @@ export default function Conversation({
             style={s.headerButton}>
             <Icon name="menu" size={icon.header} tint={color.text.primary} />
           </Pressable>
+          {/* El modelo se elige abajo, junto al cuadro de texto. */}
+          <View style={s.headerCenter} />
           <Pressable
-            testID="open-models"
-            onPress={onOpenModels}
+            testID="open-settings"
+            onPress={onOpenSettings}
             accessibilityRole="button"
-            accessibilityLabel="Cambiar de modelo"
-            style={s.headerCenter}>
-            <Text style={s.title} numberOfLines={1} ellipsizeMode="middle">
-              {llm.modelName ?? 'Elegir modelo'}
-            </Text>
-            <Icon
-              name="chevronDown"
-              size={icon.chevron}
-              tint={color.text.secondary}
-            />
-          </Pressable>
-          <Pressable
-            testID="new-conversation"
-            onPress={startNew}
-            accessibilityRole="button"
-            accessibilityLabel="Nueva conversación"
+            accessibilityLabel="Ajustes"
             style={s.headerButton}>
-            <Icon name="pencil" size={icon.header} tint={color.text.primary} />
+            <Icon name="gear" size={icon.header} tint={color.text.primary} />
           </Pressable>
         </View>
 
@@ -1106,8 +1093,8 @@ export default function Conversation({
                 {remoteProvider
                   ? `Lo que escribas se envía a ${remoteProvider}, junto con toda la conversación.`
                   : llm.modelName
-                  ? 'El modelo ya está en memoria. Nada de lo que escribas aquí toca la red.'
-                  : 'Carga un modelo .gguf para empezar. Nada de lo que escribas aquí toca la red.'}
+                  ? 'Modelo listo. Corre en tu teléfono: lo que escribas no sale de él.'
+                  : 'Elige un modelo abajo para empezar. Los .gguf y .litertlm corren en tu teléfono, sin enviar lo que escribas.'}
               </Text>
             </ScrollView>
           ) : (
@@ -1239,6 +1226,8 @@ export default function Conversation({
           onStop={handleStop}
           contextLabel={contextLabel}
           canAttach={llm.acceptsImages}
+          modelLabel={modelLabel(llm.modelName)}
+          onOpenModels={onOpenModels}
           attachment={attachment}
           onAttach={handleAttach}
           onClearAttachment={clearAttachment}

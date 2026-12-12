@@ -50,7 +50,7 @@ function Harness({onRender}: {onRender: React.ProfilerOnRenderCallback}) {
   const llm = useLlamaModel();
   return (
     <Profiler id="conversation" onRender={onRender}>
-      <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} />
+      <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} onOpenSettings={() => {}} />
     </Profiler>
   );
 }

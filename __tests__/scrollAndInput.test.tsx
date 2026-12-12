@@ -61,7 +61,7 @@ function Harness() {
   const hook = useLlamaModel();
   llm = hook;
   return (
-    <Conversation llm={hook} onOpenModels={() => {}} onOpenHistory={() => {}} />
+    <Conversation llm={hook} onOpenModels={() => {}} onOpenHistory={() => {}} onOpenSettings={() => {}} />
   );
 }
 

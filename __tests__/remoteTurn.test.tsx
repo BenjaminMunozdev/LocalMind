@@ -140,7 +140,7 @@ let llm!: UseLlamaModel;
 function Harness() {
   const hook = useLlamaModel();
   llm = hook;
-  return <Conversation llm={hook} onOpenModels={() => {}} onOpenHistory={() => {}} />;
+  return <Conversation llm={hook} onOpenModels={() => {}} onOpenHistory={() => {}} onOpenSettings={() => {}} />;
 }
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
@@ -409,8 +409,9 @@ describe('lo que la pantalla dice sobre adónde va lo escrito', () => {
       await llm.newConversation();
     });
     const text = textOf(tree);
-    expect(text).toContain('modelo.gguf');
-    expect(text).toContain('Nada de lo que escribas aquí toca la red.');
+    // El selector, junto al cuadro de texto, lo muestra sin la extensión.
+    expect(text).toContain('modelo');
+    expect(text).toContain('lo que escribas no sale de él.');
     expect(text).not.toContain('se envía a');
 
     await ReactTestRenderer.act(() => tree.unmount());

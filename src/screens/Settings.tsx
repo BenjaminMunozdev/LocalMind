@@ -612,8 +612,8 @@ export default function Settings({
         )}
 
         <Text style={[s.note, {paddingBottom: insets.bottom + metric.listBottom}]}>
-          Un modelo .gguf infiere en el dispositivo: lo que escribas no sale
-          de él, salvo las búsquedas web que pida el modelo. Con un modelo
+          Un modelo local (.gguf o .litertlm) corre en el teléfono: lo que
+          escribas no sale de él, salvo las búsquedas web que pida el modelo. Con un modelo
           remoto, cada mensaje viaja a su proveedor junto con toda la
           conversación. Las claves de API se guardan cifradas con el Keystore;
           las conversaciones, en disco local y sin cifrar.

@@ -125,7 +125,7 @@ async function layoutSlider(
 it('la nota de privacidad dice lo local, lo remoto y dónde van las claves', async () => {
   const tree = await mount(makeLlm());
   const text = textOf(tree).replace(/\s+/g, ' ');
-  expect(text).toContain('Un modelo .gguf infiere en el dispositivo');
+  expect(text).toContain('Un modelo local (.gguf o .litertlm) corre en el teléfono');
   expect(text).toContain(
     'Con un modelo remoto, cada mensaje viaja a su proveedor junto con toda la conversación.',
   );

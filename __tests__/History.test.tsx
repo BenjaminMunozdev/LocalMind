@@ -109,16 +109,10 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
   };
 }
 
-async function mount(
-  llm: UseLlamaModel,
-  onClose = () => {},
-  onOpenSettings = () => {},
-) {
+async function mount(llm: UseLlamaModel, onClose = () => {}) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(
-      <History llm={llm} onClose={onClose} onOpenSettings={onOpenSettings} />,
-    );
+    tree = ReactTestRenderer.create(<History llm={llm} onClose={onClose} />);
   });
   return tree;
 }
@@ -270,14 +264,30 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('los ajustes se alcanzan desde aquí', async () => {
-    const onOpenSettings = jest.fn();
-    const tree = await mount(makeLlm(), () => {}, onOpenSettings);
+  it('«nueva conversación» archiva la abierta y vuelve al chat', async () => {
+    const onClose = jest.fn();
+    const llm = {...makeLlm(), hasConversation: jest.fn(() => true)};
+    const tree = await mount(llm, onClose);
 
     await ReactTestRenderer.act(async () => {
-      tree.root.findByProps({testID: 'open-settings'}).props.onPress();
+      tree.root.findByProps({testID: 'new-conversation'}).props.onPress();
     });
-    expect(onOpenSettings).toHaveBeenCalled();
+    expect(llm.newConversation).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con la abierta vacía, solo vuelve', async () => {
+    const onClose = jest.fn();
+    const llm = makeLlm();
+    const tree = await mount(llm, onClose);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'new-conversation'}).props.onPress();
+    });
+    expect(llm.newConversation).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

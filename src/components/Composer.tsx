@@ -2,7 +2,7 @@ import React, {memo, useCallback, useImperativeHandle, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Icon from './Icon';
 import {imageUri} from '../lib/images';
-import {color, icon, layout, radius, space, type} from '../theme';
+import {color, hairline, icon, layout, radius, space, type} from '../theme';
 
 /** De un botón redondo de 36 a los 44 de zona táctil mínima. */
 const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
@@ -35,6 +35,9 @@ interface Props {
   attachment?: string | null;
   onAttach?: () => void;
   onClearAttachment?: () => void;
+  /** Nombre del modelo, en el selector junto a «+». */
+  modelLabel?: string;
+  onOpenModels?: () => void;
 }
 
 /**
@@ -58,6 +61,8 @@ function Composer({
   attachment = null,
   onAttach,
   onClearAttachment,
+  modelLabel,
+  onOpenModels,
 }: Props) {
   const [text, setText] = useState('');
 
@@ -110,19 +115,33 @@ function Composer({
           editable={editable}
         />
         <View style={s.controls}>
-          {canAttach && attachment === null && !streaming && (
-            <Pressable
-              testID="attach"
-              onPress={onAttach}
-              hitSlop={BUTTON_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel="Adjuntar una imagen"
-              style={s.attachButton}>
-              {({pressed}) => (
-                <Text style={[s.attach, pressed && s.attachPressed]}>+ imagen</Text>
-              )}
-            </Pressable>
-          )}
+          <View style={s.left}>
+            {canAttach && attachment === null && !streaming && (
+              <Pressable
+                testID="attach"
+                onPress={onAttach}
+                hitSlop={BUTTON_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Adjuntar una imagen"
+                style={({pressed}) => [s.round, s.roundOutline, pressed && s.pressed]}>
+                <Icon name="plus" size={icon.send} tint={color.text.secondary} />
+              </Pressable>
+            )}
+            {modelLabel !== undefined && (
+              <Pressable
+                testID="open-models"
+                onPress={onOpenModels}
+                hitSlop={BUTTON_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Cambiar de modelo"
+                style={({pressed}) => [s.model, pressed && s.pressed]}>
+                <Text style={s.modelText} numberOfLines={1} ellipsizeMode="middle">
+                  {modelLabel}
+                </Text>
+                <Icon name="chevronDown" size={icon.chevron} tint={color.text.secondary} />
+              </Pressable>
+            )}
+          </View>
           {contextLabel !== null && (
             <Text style={s.context}>{contextLabel}</Text>
           )}
@@ -197,8 +216,25 @@ const s = StyleSheet.create({
     borderRadius: radius.listItem,
     backgroundColor: color.bg.app,
   },
-  // Empuja el resto de controles a la derecha.
-  attachButton: {marginRight: 'auto'},
+  // Lo de la izquierda cede espacio: el nombre del modelo se recorta.
+  left: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: layout.composer.controlGap,
+  },
+  roundOutline: {borderWidth: hairline, borderColor: color.border.control},
+  pressed: {backgroundColor: color.bg.userBubble},
+  model: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.unit,
+    height: layout.composer.button,
+    paddingHorizontal: layout.composer.controlGap,
+    borderRadius: radius.pill,
+  },
+  modelText: {...type.label, color: color.text.secondary, flexShrink: 1},
   attach: {...type.label, color: color.text.secondary},
   attachPressed: {color: color.text.primary},
   round: {

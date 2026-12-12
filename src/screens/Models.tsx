@@ -396,7 +396,8 @@ export default function Models({
         {models.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyText}>
-              Ningún .gguf importado todavía.
+              Todavía no hay modelos. Importa un .gguf o un .litertlm desde
+              tus archivos.
             </Text>
           </View>
         ) : (
@@ -471,13 +472,13 @@ export default function Models({
         <Pressable
           onPress={() => llm.pickAndLoadModel()}
           style={({pressed}) => [s.import, pressed && s.pressed]}>
-          <Text style={s.importText}>+ importar .gguf</Text>
-          <Text style={s.importHint}>desde archivos</Text>
+          <Text style={s.importText}>+ importar modelo</Text>
+          <Text style={s.importHint}>.gguf o .litertlm</Text>
         </Pressable>
         <Text style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
-          un .gguf infiere en el dispositivo; un remoto, en su proveedor. mantén
-          pulsada una fila para borrarla, cambiar entre CPU y GPU o quitarla de
-          favoritos.
+          los modelos de este equipo corren en tu teléfono; los remotos, en su
+          proveedor. mantén pulsada una fila para borrarla, cambiar entre CPU y
+          GPU o quitarla de favoritos.
         </Text>
       </View>
     </View>

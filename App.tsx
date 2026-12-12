@@ -48,7 +48,7 @@ function Shell() {
 
   const goBack = useCallback(() => setScreen('conversation'), []);
   // Ajustes solo se alcanza desde el historial, así que atrás vuelve allí.
-  const leaveSettings = useCallback(() => setScreen('history'), []);
+  const leaveSettings = useCallback(() => setScreen('conversation'), []);
   // Y un proveedor solo desde Ajustes.
   const leaveProvider = useCallback(() => setScreen('settings'), []);
   const openProvider = useCallback((id: string | null) => {
@@ -92,6 +92,7 @@ function Shell() {
           llm={llm}
           onOpenModels={() => setScreen('models')}
           onOpenHistory={() => setScreen('history')}
+          onOpenSettings={() => setScreen('settings')}
           onOpenChess={() => setScreen('chess')}
         />
       </View>
@@ -109,11 +110,7 @@ function Shell() {
         />
       )}
       {screen === 'history' && (
-        <History
-          llm={llm}
-          onClose={goBack}
-          onOpenSettings={() => setScreen('settings')}
-        />
+        <History llm={llm} onClose={goBack} />
       )}
       {screen === 'settings' && (
         <Settings

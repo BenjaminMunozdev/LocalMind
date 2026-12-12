@@ -128,7 +128,7 @@ describe('/ajedrez y /chess', () => {
         <Conversation
           llm={hook}
           onOpenModels={() => {}}
-          onOpenHistory={() => {}}
+          onOpenHistory={() => {}} onOpenSettings={() => {}}
           onOpenChess={onOpenChess}
         />
       );

@@ -64,6 +64,9 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   expect(inHistory).not.toContain('¿En qué te ayudo?');
 
   await ReactTestRenderer.act(async () => {
+    expect(backHandler(spy)()).toBe(true);
+  });
+  await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'open-settings'}).props.onPress();
   });
 
@@ -75,12 +78,7 @@ test('llega a ajustes por el historial y vuelve con el botón atrás', async () 
   // posición del campo no vale, que es una prop y no texto renderizado.
   expect(inSettings).not.toContain('¿En qué te ayudo?');
 
-  // Atrás desde ajustes vuelve al historial, no al chat: es de donde vino.
-  await ReactTestRenderer.act(async () => {
-    expect(backHandler(spy)()).toBe(true);
-  });
-  expect(textOf(tree)).toContain('Ninguna conversación guardada');
-
+  // Atrás desde ajustes vuelve al chat: la tuerca está en su cabecera.
   await ReactTestRenderer.act(async () => {
     expect(backHandler(spy)()).toBe(true);
   });
@@ -96,9 +94,6 @@ test('de ajustes a un proveedor nuevo, y atrás vuelve a ajustes', async () => {
 
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(<App />);
-  });
-  await ReactTestRenderer.act(async () => {
-    tree.root.findByProps({testID: 'open-history'}).props.onPress();
   });
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'open-settings'}).props.onPress();

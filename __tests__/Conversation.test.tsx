@@ -10,9 +10,13 @@ import {useLlamaModel} from '../src/hooks/useLlamaModel';
 import {loadIndex, resetAll, saveChatState} from '../src/lib/storage';
 
 /** La pantalla recibe el hook desde el shell, que es donde vive. */
+/** El hook del último render, para lo que se pide desde otra pantalla. */
+let currentLlm: ReturnType<typeof useLlamaModel>;
+
 function Harness() {
   const llm = useLlamaModel();
-  return <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} />;
+  currentLlm = llm;
+  return <Conversation llm={llm} onOpenModels={() => {}} onOpenHistory={() => {}} onOpenSettings={() => {}} />;
 }
 
 /** Recoge todos los strings renderizados en el árbol. */
@@ -46,7 +50,7 @@ describe('Conversación', () => {
     });
 
     const text = textOf(tree);
-    expect(text).toContain('Elegir modelo');
+    expect(text).toContain('elegir modelo');
     expect(text).toContain('¿En qué te ayudo?');
     expect(text).toContain('Explícame este trozo de código');
 
@@ -116,7 +120,8 @@ describe('Conversación', () => {
     expect(textOf(tree)).toContain('hola');
 
     await ReactTestRenderer.act(async () => {
-      tree.root.findByProps({testID: 'new-conversation'}).props.onPress();
+      // El botón está en el historial; la conversación solo recoge el cambio.
+      currentLlm.newConversation();
     });
 
     // Ya no hay nada que confirmar: no se pierde, se archiva.

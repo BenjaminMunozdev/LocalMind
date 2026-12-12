@@ -21,7 +21,9 @@ export type IconName =
   | 'stop'
   | 'copy'
   | 'check'
-  | 'crosshair';
+  | 'crosshair'
+  | 'plus'
+  | 'gear';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -238,6 +240,64 @@ function draw(name: IconName, size: number, tint: string) {
           {bar(tint, mid, far, ST, len)}
           {bar(tint, near, mid, len, ST)}
           {bar(tint, far, mid, len, ST)}
+        </>
+      );
+    }
+    case 'plus': {
+      const len = size * 0.64;
+      const start = (size - len) / 2;
+      const mid = (size - ST) / 2;
+      return (
+        <>
+          {bar(tint, start, mid, len, ST)}
+          {bar(tint, mid, start, ST, len)}
+        </>
+      );
+    }
+    case 'gear': {
+      // Aro con ocho dientes alrededor y un agujero en el centro.
+      const ring = size * 0.68;
+      const hole = size * 0.24;
+      const toothW = size * 0.16;
+      const toothH = size * 0.18;
+      const reach = size / 2 - toothH / 2;
+      const circle = (d: number) => (
+        <View
+          style={[
+            s.abs,
+            {
+              left: (size - d) / 2,
+              top: (size - d) / 2,
+              width: d,
+              height: d,
+              borderRadius: d / 2,
+              borderWidth: ST,
+              borderColor: tint,
+            },
+          ]}
+        />
+      );
+      return (
+        <>
+          {[0, 45, 90, 135, 180, 225, 270, 315].map(angle => (
+            <View
+              key={angle}
+              style={[
+                s.abs,
+                {
+                  left: (size - toothW) / 2,
+                  top: (size - toothH) / 2,
+                  width: toothW,
+                  height: toothH,
+                  backgroundColor: tint,
+                  borderRadius: ST / 2,
+                  transform: [{rotate: `${angle}deg`}, {translateY: -reach}],
+                },
+              ]}
+            />
+          ))}
+          {circle(ring)}
+          {circle(hole)}
         </>
       );
     }

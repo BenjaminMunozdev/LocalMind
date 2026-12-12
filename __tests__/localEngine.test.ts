@@ -44,7 +44,20 @@ const mockContext = {
   }),
   stopCompletion: jest.fn(async () => {}),
   release: jest.fn(async () => {}),
+  initMultimodal: jest.fn(async () => {
+    if (mockVisionFails) {
+      throw new Error('wrong projector');
+    }
+    mockVisionOn = true;
+    return true;
+  }),
+  isMultimodalEnabled: jest.fn(async () => mockVisionOn),
+  releaseMultimodal: jest.fn(async () => {
+    mockVisionOn = false;
+  }),
 };
+let mockVisionOn = false;
+let mockVisionFails = false;
 
 jest.mock('llama.rn', () => ({
   __esModule: true,
@@ -413,5 +426,62 @@ describe('ciclo de vida', () => {
     const stopped = engine.stop();
     expect(stopped).toBeInstanceOf(Promise);
     await expect(stopped.catch(() => {})).resolves.toBeUndefined();
+  });
+});
+
+describe('lector de imágenes (mmproj)', () => {
+  const PHOTO = '/data/images/1.jpg';
+  const withPhoto: ChatRequest = {
+    messages: [
+      {role: 'system', content: 'sé breve'},
+      {role: 'user', content: '¿qué es?', images: [PHOTO]},
+    ],
+    temperature: 0.4,
+  };
+
+  beforeEach(() => {
+    mockVisionOn = false;
+    mockVisionFails = false;
+    mockParams.length = 0;
+    mockContext.initMultimodal.mockClear();
+  });
+
+  const loadWith = (mmprojPath: string | null) =>
+    loadLocalEngine('/m.gguf', {lowMemory: false, contextTokens: null, mmprojPath}, () => {});
+
+  it('carga el mmproj tras el modelo y manda la imagen antes del texto', async () => {
+    const engine = await loadWith('/mmproj/x.gguf');
+    expect(mockContext.initMultimodal).toHaveBeenCalledWith(
+      expect.objectContaining({path: '/mmproj/x.gguf', use_gpu: false}),
+    );
+    expect(engine.acceptsImages).toBe(true);
+    await engine.complete(withPhoto, () => {});
+    expect(mockParams[0].messages[1]).toEqual({
+      role: 'user',
+      content: [
+        {type: 'image_url', image_url: {url: PHOTO}},
+        {type: 'text', text: '¿qué es?'},
+      ],
+    });
+  });
+
+  it('si el mmproj falla, el modelo queda para texto y dice por qué', async () => {
+    mockVisionFails = true;
+    const engine = await loadWith('/mmproj/otro.gguf');
+    expect(engine.acceptsImages).toBe(false);
+    expect(engine.visionError).toBe('wrong projector');
+    await engine.complete(withPhoto, () => {});
+    expect(mockParams[0].messages[1]).toEqual({role: 'user', content: '¿qué es?'});
+  });
+
+  it('sin mmproj no lo intenta; se puede agregar y quitar sin recargar', async () => {
+    const engine = await loadWith(null);
+    expect(mockContext.initMultimodal).not.toHaveBeenCalled();
+    expect(engine.acceptsImages).toBe(false);
+    expect(await engine.setVision('/mmproj/x.gguf')).toBe(true);
+    expect(engine.acceptsImages).toBe(true);
+    await engine.setVision(null);
+    expect(engine.acceptsImages).toBe(false);
+    expect(mockContext.releaseMultimodal).toHaveBeenCalled();
   });
 });

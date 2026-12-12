@@ -65,6 +65,9 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     gpuError: null,
     localRuntime: null,
     acceptsImages: false,
+    visionError: null,
+    attachMmproj: jest.fn(async () => false),
+    detachMmproj: jest.fn(async () => {}),
     reducedLoad: false,
     memoryWarning: null,
     memoryExit: null,
@@ -554,6 +557,62 @@ describe('Modelos', () => {
     expect(textOf(tree)).toContain('del proceso');
     expect(labels).not.toContain('del modelo');
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('lector de imágenes (mmproj)', () => {
+  const litert: InstalledModel = {
+    ...CATALOG[1],
+    fileName: 'gemma-4-E2B-it.xyz.litertlm',
+    path: '/models/gemma-4-E2B-it.xyz.litertlm',
+    name: 'gemma-4-E2B-it.litertlm',
+    runtime: 'litert',
+  };
+
+  it('el «+» sale solo en los .gguf y ofrece agregar el lector', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm({listModels: jest.fn(async () => [CATALOG[1], litert])});
+    const tree = await mount(llm);
+
+    expect(tree.root.findAllByProps({testID: `options-${litert.fileName}`})).toHaveLength(0);
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: `options-${CATALOG[1].fileName}`}).props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('mmproj');
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'agregar lector').onPress();
+    });
+    expect(llm.attachMmproj).toHaveBeenCalledWith(CATALOG[1]);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('con lector, la fila lo dice, suma su peso y deja quitarlo', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const withReader: InstalledModel = {
+      ...CATALOG[1],
+      mmproj: {fileName: 'mmproj-phi.q.gguf', name: 'mmproj-phi.gguf', sizeBytes: 0.3 * GB},
+    };
+    const llm = makeLlm({listModels: jest.fn(async () => [withReader])});
+    const tree = await mount(llm);
+
+    const text = textOf(tree);
+    expect(text).toContain('2.5 GB');
+    expect(text).toContain('lee imágenes');
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: `options-${withReader.fileName}`}).props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any[];
+    expect(message).toContain('mmproj-phi.gguf');
+    await ReactTestRenderer.act(async () => {
+      buttons.find((b: any) => b.text === 'quitar lector').onPress();
+    });
+    expect(llm.detachMmproj).toHaveBeenCalledWith(withReader);
+
+    spy.mockRestore();
     await ReactTestRenderer.act(() => tree.unmount());
   });
 });

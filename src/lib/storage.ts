@@ -51,6 +51,7 @@ const KEYS = {
   modelLoading: 'model.loading',
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
   litertGpuFailed: 'litert.gpuFailed',
+  modelMmproj: 'models.mmproj',
   /** CPU o GPU elegido por el usuario para cada .litertlm, por ruta. */
   litertBackendChoice: 'litert.backendChoice',
   /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */
@@ -1508,5 +1509,49 @@ export function resetAll(): void {
     schemaChecked = true;
   } catch {
     // Nada que hacer.
+  }
+}
+
+/**
+ * Lector de imágenes (mmproj) de cada .gguf, por nombre de archivo de los
+ * dos. Depende del modelo y no de la cuantización: varias versiones del mismo
+ * modelo pueden apuntar al mismo mmproj.
+ */
+export function loadMmprojMap(): Record<string, string> {
+  const s = ready();
+  if (!s) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(s.getString(KEYS.modelMmproj) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (e): e is [string, string] => typeof e[1] === 'string',
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/** Asocia (o con null, suelta) el mmproj de un modelo. */
+export function saveMmproj(modelFile: string, mmprojFile: string | null): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  const map = loadMmprojMap();
+  if (mmprojFile) {
+    map[modelFile] = mmprojFile;
+  } else {
+    delete map[modelFile];
+  }
+  try {
+    s.set(KEYS.modelMmproj, JSON.stringify(map));
+  } catch {
+    // Sin guardar: el modelo carga sin lector, que es lo de antes.
   }
 }

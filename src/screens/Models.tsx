@@ -29,7 +29,8 @@ import {
   type CatalogModel,
   type StoredProvider,
 } from '../lib/storage';
-import {color, hairline, metric, space, type} from '../theme';
+import Icon from '../components/Icon';
+import {color, hairline, icon, metric, space, type} from '../theme';
 
 const GB = 1024 ** 3;
 /** Casillas de la barra de memoria del artboard. */
@@ -52,15 +53,19 @@ function ModelRow({
   memory,
   onPick,
   onDelete,
+  onOptions,
 }: {
   model: InstalledModel;
   memory: {usedBytes: number; totalBytes: number} | null;
   onPick: () => void;
   onDelete: () => void;
+  /** El cuadro «+» de la derecha; solo en los .gguf. */
+  onOptions?: () => void;
 }) {
   const meta = [
-    gb(model.sizeBytes),
+    gb(model.sizeBytes + (model.mmproj?.sizeBytes ?? 0)),
     model.runtime === 'litert' ? 'LiteRT' : null,
+    model.mmproj ? 'lee imágenes' : null,
     model.contextLength ? `ctx ${model.contextLength.toLocaleString('es-ES')}` : null,
     model.quantization,
     model.isLoaded ? null : 'en disco',
@@ -78,36 +83,50 @@ function ModelRow({
   const [touched, setTouched] = useState(false);
 
   return (
-    <Pressable
-      testID={`model-${model.fileName}`}
-      onPress={onPick}
-      onLongPress={onDelete}
-      onPressIn={() => setTouched(true)}
-      onPressOut={() => setTouched(false)}
-      style={[s.row, touched && s.pressed]}>
-      <View style={s.rowHead}>
-        <Text style={s.mark}>{model.isLoaded ? '›' : ''}</Text>
-        <Text style={s.name} numberOfLines={1}>
-          {model.name}
-        </Text>
-        {model.isLoaded && <Text style={s.resident}>EN MEMORIA</Text>}
-      </View>
-      <View style={s.metaRow}>
-        <Text style={s.meta}>{meta}</Text>
-        {touched && <Text style={s.hint}>mantener para borrar</Text>}
-      </View>
-      {model.isLoaded && memory && (
-        <View style={s.barRow}>
-          <Text style={s.barText}>
-            <Text style={s.barOn}>{on}</Text>
-            <Text style={s.barOff}>{off}</Text>
+    <View style={s.rowWrap}>
+      <Pressable
+        testID={`model-${model.fileName}`}
+        onPress={onPick}
+        onLongPress={onDelete}
+        onPressIn={() => setTouched(true)}
+        onPressOut={() => setTouched(false)}
+        style={[s.row, s.rowMain, touched && s.pressed]}>
+        <View style={s.rowHead}>
+          <Text style={s.mark}>{model.isLoaded ? '›' : ''}</Text>
+          <Text style={s.name} numberOfLines={1}>
+            {model.name}
           </Text>
-          <Text style={s.meta}>
-            {gb(memory.usedBytes)} / {gb(memory.totalBytes)} del proceso
-          </Text>
+          {model.isLoaded && <Text style={s.resident}>EN MEMORIA</Text>}
         </View>
+        <View style={s.metaRow}>
+          <Text style={s.meta}>{meta}</Text>
+          {touched && <Text style={s.hint}>mantener para borrar</Text>}
+        </View>
+        {model.isLoaded && memory && (
+          <View style={s.barRow}>
+            <Text style={s.barText}>
+              <Text style={s.barOn}>{on}</Text>
+              <Text style={s.barOff}>{off}</Text>
+            </Text>
+            <Text style={s.meta}>
+              {gb(memory.usedBytes)} / {gb(memory.totalBytes)} del proceso
+            </Text>
+          </View>
+        )}
+      </Pressable>
+      {onOptions && (
+        <Pressable
+          testID={`options-${model.fileName}`}
+          onPress={onOptions}
+          accessibilityRole="button"
+          accessibilityLabel={
+            model.mmproj ? 'Lector de imágenes' : 'Agregar lector de imágenes'
+          }
+          style={({pressed}) => [s.options, pressed && s.pressed]}>
+          <Icon name="plus" size={icon.header} tint={color.text.secondary} />
+        </Pressable>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -315,7 +334,12 @@ export default function Models({
         return;
       }
       // Si probablemente no cabe, se pregunta antes (ver lib/confirmLoad).
-      confirmLoad(llm, model, loaderFor(model));
+      // El lector de imágenes se carga con el modelo: cuenta en la memoria.
+      confirmLoad(
+        llm,
+        {...model, sizeBytes: model.sizeBytes + (model.mmproj?.sizeBytes ?? 0)},
+        loaderFor(model),
+      );
     },
     [llm, onClose, loaderFor],
   );
@@ -365,7 +389,48 @@ export default function Models({
     [confirmDelete, loaderFor],
   );
 
-  const totalBytes = models.reduce((sum, m) => sum + m.sizeBytes, 0);
+  /** El cuadro «+» de un .gguf: agregar o quitar su lector de imágenes. */
+  const handleOptions = useCallback(
+    (model: InstalledModel) => {
+      const attach = () =>
+        llm.attachMmproj(model).catch(err =>
+          Alert.alert('lector de imágenes', err?.message ?? String(err)),
+        );
+      if (model.mmproj) {
+        Alert.alert(
+          model.name,
+          `lee imágenes con ${model.mmproj.name} (${gb(model.mmproj.sizeBytes)}).`,
+          [
+            {text: 'cancelar', style: 'cancel'},
+            {
+              text: 'quitar lector',
+              style: 'destructive',
+              onPress: () => llm.detachMmproj(model),
+            },
+            {text: 'cambiar', onPress: attach},
+          ],
+        );
+        return;
+      }
+      Alert.alert(
+        model.name,
+        'para que este modelo lea imágenes hace falta su lector (mmproj): un ' +
+          '.gguf aparte que se baja de la misma página del modelo. el Q8_0 ' +
+          'pesa la mitad que el F16 y casi no pierde calidad. ocupa memoria ' +
+          'además del modelo.',
+        [
+          {text: 'cancelar', style: 'cancel'},
+          {text: 'agregar lector', onPress: attach},
+        ],
+      );
+    },
+    [llm],
+  );
+
+  const totalBytes = models.reduce(
+    (sum, m) => sum + m.sizeBytes + (m.mmproj?.sizeBytes ?? 0),
+    0,
+  );
   const loaded = models.filter(m => m.isLoaded).length;
   const remoteCount = sections.reduce((n, sec) => n + sec.favorites.size, 0);
   const headerMeta = [
@@ -408,6 +473,9 @@ export default function Models({
               memory={llm.processMemory}
               onPick={() => handlePick(model)}
               onDelete={() => handleLongPress(model)}
+              onOptions={
+                model.runtime === 'llama' ? () => handleOptions(model) : undefined
+              }
             />
           ))
         )}
@@ -513,6 +581,20 @@ const s = StyleSheet.create({
     marginTop: metric.header.metaTop,
   },
 
+  rowWrap: {
+    flexDirection: 'row',
+    borderBottomWidth: hairline,
+    borderBottomColor: color.border.divider,
+  },
+  // La línea de abajo la pone el envoltorio, que abarca también el «+».
+  rowMain: {flex: 1, borderBottomWidth: 0},
+  options: {
+    width: metric.models.optionsWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: hairline,
+    borderLeftColor: color.border.divider,
+  },
   row: {
     paddingHorizontal: space.screen,
     paddingTop: metric.models.rowTop,

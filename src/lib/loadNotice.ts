@@ -16,6 +16,8 @@ export function loadedText(llm: {
   gpuEnabled: boolean;
   gpuError: string | null;
   localRuntime: 'llama' | 'litert' | null;
+  acceptsImages?: boolean;
+  visionError?: string | null;
 }): string {
   const parts = [`modelo cargado · ${llm.modelName}`];
   if (llm.localRuntime === 'litert') {
@@ -27,6 +29,11 @@ export function loadedText(llm: {
     parts.push(`cpu (la GPU falló: ${shortReason(llm.gpuError)})`);
   } else {
     parts.push('cpu');
+  }
+  if (llm.acceptsImages) {
+    parts.push('lee imágenes');
+  } else if (llm.visionError) {
+    parts.push(`sin imágenes (el lector falló: ${shortReason(llm.visionError)})`);
   }
   return parts.join(' · ');
 }

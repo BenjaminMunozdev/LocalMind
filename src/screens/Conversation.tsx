@@ -633,6 +633,8 @@ export default function Conversation({
             gpuEnabled: llm.gpuEnabled,
             gpuError: llm.gpuError,
             localRuntime: llm.localRuntime,
+            acceptsImages: llm.acceptsImages,
+            visionError: llm.visionError,
           }),
           level: 'success',
         },
@@ -673,6 +675,8 @@ export default function Conversation({
     llm.gpuEnabled,
     llm.gpuError,
     llm.localRuntime,
+    llm.acceptsImages,
+    llm.visionError,
     llm.reducedLoad,
     llm.memoryWarning,
   ]);

@@ -373,6 +373,8 @@ export const metric = {
     barGap: 11,
     /** Alto del nombre del modelo en la fila. */
     nameLineHeight: 22,
+    /** Cuadro «+» a la derecha de un .gguf: opciones como el lector de imágenes. */
+    optionsWidth: 56,
     /** Pie del selector. */
     actionY: 15,
     noteTop: 13,

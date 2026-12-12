@@ -214,9 +214,22 @@ function naturalStopReason(
  * `content`, así que lo único que hay que tocar es un contenido nulo. Un
  * mensaje que ya encaja pasa tal cual, sin copiarlo.
  */
-function toLlamaMessage(message: ChatMessage): RNLlamaOAICompatibleMessage {
+/**
+ * Las imágenes primero y después el texto, en el formato de partes de
+ * OpenAI que entiende llama.rn. Sin lector de imágenes (mmproj) cargado no
+ * las lee: va solo el texto.
+ */
+function toLlamaMessage(message: ChatMessage, vision: boolean): RNLlamaOAICompatibleMessage {
   if (message.role === 'user' && message.images) {
-    // Sin proyector de visión (mmproj) llama.rn no las lee: va el texto.
+    if (vision && message.images.length > 0) {
+      return {
+        role: 'user',
+        content: [
+          ...message.images.map(url => ({type: 'image_url', image_url: {url}})),
+          {type: 'text', text: message.content},
+        ],
+      };
+    }
     const text = {...message};
     delete text.images;
     return text as RNLlamaOAICompatibleMessage;
@@ -251,6 +264,39 @@ export interface LocalEngine extends ChatEngine {
   /** n_ctx efectivo: el primario, o el de reserva si aquel no cupo en RAM. */
   readonly contextTokens: number;
   readonly memory: LocalMemory;
+  /** Con un mmproj cargado, lee imágenes. */
+  readonly acceptsImages: boolean;
+  /** Por qué no cargó el mmproj pedido, si falló. */
+  readonly visionError: string | null;
+  /**
+   * Carga (o con null, suelta) el mmproj sin recargar el modelo. Si falla,
+   * queda sin lector y lo dice `visionError`.
+   */
+  setVision(mmprojPath: string | null): Promise<boolean>;
+}
+
+/**
+ * Tope de tokens por imagen. Los modelos de resolución variable pueden
+ * gastar miles; 512 basta para leer una foto y no se come la ventana.
+ */
+const IMAGE_MAX_TOKENS = 512;
+
+async function initVision(
+  context: LlamaContext,
+  mmprojPath: string,
+): Promise<{ok: boolean; error: string | null}> {
+  try {
+    // En CPU, como el modelo: la GPU de estos teléfonos no siempre aguanta.
+    const ok = await context.initMultimodal({
+      path: mmprojPath,
+      use_gpu: false,
+      image_max_tokens: IMAGE_MAX_TOKENS,
+    });
+    const enabled = ok && (await context.isMultimodalEnabled());
+    return {ok: enabled, error: enabled ? null : 'no es el lector de este modelo'};
+  } catch (err: any) {
+    return {ok: false, error: err?.message ?? String(err)};
+  }
 }
 
 /** Cómo quedó cargado el modelo frente a la memoria libre. */
@@ -270,7 +316,10 @@ function createLocalEngine(
   usingJinja: boolean,
   contextTokens: number,
   memory: LocalMemory,
+  initialVision: {ok: boolean; error: string | null},
 ): LocalEngine {
+  let vision = initialVision.ok;
+  let visionError = initialVision.error;
   /**
    * Pendiente mientras hay una completion nativa en vuelo. Es lo único que hay
    * que esperar antes de soltar el contexto: liberarlo con la generación
@@ -286,7 +335,7 @@ function createLocalEngine(
    * queda en el mínimo. Sin jinja, la ruta heredada las necesita todas.
    */
   const paramsFor = (request: ChatRequest) => ({
-    messages: request.messages.map(toLlamaMessage),
+    messages: request.messages.map(m => toLlamaMessage(m, vision)),
     ...COMPLETION_PARAMS,
     ...(request.maxTokens ? {n_predict: request.maxTokens} : {}),
     ...(request.grammar ? {grammar: request.grammar} : {}),
@@ -320,6 +369,26 @@ function createLocalEngine(
     gpu: context.gpu,
     contextTokens,
     memory,
+    get acceptsImages() {
+      return vision;
+    },
+    get visionError() {
+      return visionError;
+    },
+
+    async setVision(mmprojPath) {
+      if (vision) {
+        await context.releaseMultimodal().catch(() => {});
+        vision = false;
+      }
+      visionError = null;
+      if (mmprojPath) {
+        const result = await initVision(context, mmprojPath);
+        vision = result.ok;
+        visionError = result.error;
+      }
+      return vision;
+    },
 
     async complete(request, onDelta: (delta: ChatDelta) => void) {
       /**
@@ -434,9 +503,12 @@ export async function loadLocalEngine(
     safe?: boolean;
     modelBytes?: number | null;
     availBytes?: number | null;
+    /** Lector de imágenes asociado, si hay. */
+    mmprojPath?: string | null;
   },
   onProgress: (percent: number) => void,
 ): Promise<LocalEngine> {
+  const mmprojPath = options.mmprojPath ?? null;
   const modelBytes = options.modelBytes ?? null;
   const availBytes = options.availBytes ?? null;
   const {plan, primary, fallback} = getInitParams(
@@ -462,7 +534,7 @@ export async function loadLocalEngine(
       onProgress(Math.round(progress)),
     );
     effectiveCtx = fallback.n_ctx;
-    return finishLoad(context, effectiveCtx, memoryOf(fallback.n_ctx, false));
+    return finishLoad(context, effectiveCtx, memoryOf(fallback.n_ctx, false), mmprojPath);
   }
   try {
     context = await initLlama({model: path, ...primary}, progress =>
@@ -494,13 +566,14 @@ export async function loadLocalEngine(
     }
   }
 
-  return finishLoad(context, effectiveCtx, memory);
+  return finishLoad(context, effectiveCtx, memory, mmprojPath);
 }
 
 async function finishLoad(
   context: LlamaContext,
   effectiveCtx: number,
   memory: LocalMemory,
+  mmprojPath: string | null,
 ): Promise<LocalEngine> {
   // Sonda de plantilla: se formatea un mensaje de prueba con jinja. Si el
   // .gguf no trae plantilla o no valida, este modelo usa la ruta heredada.
@@ -516,5 +589,9 @@ async function finishLoad(
     jinjaOk = false;
   }
 
-  return createLocalEngine(context, jinjaOk, effectiveCtx, memory);
+  // Después del modelo: si el lector falla, el modelo sigue para texto.
+  const vision = mmprojPath
+    ? await initVision(context, mmprojPath)
+    : {ok: false, error: null};
+  return createLocalEngine(context, jinjaOk, effectiveCtx, memory, vision);
 }

@@ -69,6 +69,8 @@ import {
   endModelLoad,
   loadPendingLoad,
   forgetGpuFailed,
+  loadMmprojMap,
+  saveMmproj,
   clearGpuFailed,
   hasGpuFailed,
   loadBackendChoice,
@@ -122,6 +124,8 @@ export interface InstalledModel {
   contextLength?: number;
   /** Cuantización del .gguf, si se pudo leer. */
   quantization?: string;
+  /** Lector de imágenes (mmproj) asociado a este .gguf. */
+  mmproj?: {fileName: string; name: string; sizeBytes: number};
 }
 
 /** Métricas de la última completion. Nunca son medias de sesión. */
@@ -315,6 +319,16 @@ export interface UseLlamaModel {
    * Nunca ocurre como efecto secundario de cargar otro modelo.
    */
   deleteModel: (fileName: string) => Promise<void>;
+  /**
+   * Elige un mmproj y lo asocia a este .gguf. Si el modelo está cargado, el
+   * lector entra sin recargarlo. Lanza si el archivo no es un mmproj.
+   * Devuelve false si se canceló.
+   */
+  attachMmproj: (model: InstalledModel) => Promise<boolean>;
+  /** Suelta el mmproj de este .gguf y lo borra si ningún otro lo usa. */
+  detachMmproj: (model: InstalledModel) => Promise<void>;
+  /** Por qué no cargó el lector de imágenes del modelo, si falló. */
+  visionError: string | null;
   loadModelByPath: (
     path: string,
     name: string,
@@ -666,6 +680,39 @@ async function fileSizeOf(path: string): Promise<number | null> {
  * dispositivos (ver res/xml/backup_rules.xml y data_extraction_rules.xml).
  */
 const MODELS_DIR = `${fs.dirs.DocumentDir}/models`;
+/** Lectores de imágenes (mmproj): aparte, para que no salgan como modelos. */
+const MMPROJ_DIR = `${fs.dirs.DocumentDir}/mmproj`;
+
+/** Un mmproj importado como si fuera un modelo: no se carga solo. */
+function looksLikeMmproj(fileName: string): boolean {
+  return /(^|[^a-z])mmproj/i.test(fileName);
+}
+
+/** Ruta del mmproj de un modelo, si tiene uno y sigue en disco. */
+async function mmprojPathFor(modelPath: string): Promise<string | null> {
+  const modelFile = modelPath.split('/').pop() ?? modelPath;
+  const mmproj = loadMmprojMap()[modelFile];
+  if (!mmproj) {
+    return null;
+  }
+  const path = `${MMPROJ_DIR}/${mmproj}`;
+  return (await fs.exists(path)) ? path : null;
+}
+
+/** El motor de llama.rn, si es el cargado: el único que usa mmproj. */
+function llamaEngineOf(engine: ChatEngine | null): LocalEngine | null {
+  return engine && 'runtime' in engine && engine.runtime === 'llama'
+    ? (engine as LocalEngine)
+    : null;
+}
+
+/** Borra el mmproj si ningún modelo lo usa ya. */
+async function deleteMmprojIfUnused(mmprojFile: string): Promise<void> {
+  if (Object.values(loadMmprojMap()).includes(mmprojFile)) {
+    return;
+  }
+  await fs.unlink(`${MMPROJ_DIR}/${mmprojFile}`).catch(() => {});
+}
 
 /** Directorio de la implementación anterior, que sí vivía en caché. */
 const LEGACY_MODEL_CACHE_DIR = `${fs.dirs.CacheDir}/llm_models`;
@@ -895,6 +942,7 @@ export function useLlamaModel(): UseLlamaModel {
     null,
   );
   const [acceptsImages, setAcceptsImages] = useState(false);
+  const [visionError, setVisionError] = useState<string | null>(null);
   const [reducedLoad, setReducedLoad] = useState(false);
   const [memoryExit, setMemoryExit] =
     useState<UseLlamaModel['memoryExit']>(null);
@@ -1124,10 +1172,14 @@ export function useLlamaModel(): UseLlamaModel {
       }
       // Lo libre se lee ahora, con el modelo anterior ya soltado: es lo que
       // decide si cabe la copia reordenada de los pesos.
-      const [availBytes, modelBytes] = await Promise.all([
+      const [availBytes, fileBytes, mmprojPath] = await Promise.all([
         readAvailableMemory(),
         fileSizeOf(path),
+        isLiteRtModel(path) ? Promise.resolve(null) : mmprojPathFor(path),
       ]);
+      // El lector se suma al modelo: la estimación de memoria cuenta los dos.
+      const mmprojBytes = mmprojPath ? (await fileSizeOf(mmprojPath)) ?? 0 : 0;
+      const modelBytes = fileBytes != null ? fileBytes + mmprojBytes : null;
       // CPU elegida por el usuario en el aviso de GPU (ahora o antes).
       const chosenCpu =
         isLiteRtModel(path) &&
@@ -1151,6 +1203,7 @@ export function useLlamaModel(): UseLlamaModel {
                 safe,
                 modelBytes,
                 availBytes,
+                mmprojPath,
               },
               setLoadProgress,
             );
@@ -1183,6 +1236,11 @@ export function useLlamaModel(): UseLlamaModel {
       setGpuEnabled(engine.gpu);
       setLocalRuntime(engine.runtime);
       setAcceptsImages(engine.acceptsImages === true);
+      const lostVision = engine.runtime === 'llama' ? engine.visionError : null;
+      setVisionError(lostVision);
+      if (lostVision) {
+        console.warn(`[modelo] el lector de imágenes no cargó: ${lostVision}`);
+      }
       if (engine.runtime === 'litert') {
         if (engine.gpuError) {
           // La próxima carga de este archivo va directo a CPU.
@@ -1213,7 +1271,8 @@ export function useLlamaModel(): UseLlamaModel {
         `[modelo] cargado ${name} · ${engine.runtime} · ${engine.gpu ? 'gpu' : 'cpu'} · ` +
           `ctx ${engine.contextTokens} · ${((Date.now() - loadStarted) / 1000).toFixed(1)} s` +
           (free != null ? ` · libre ${Math.round(free / 1024 ** 2)} MB` : '') +
-          (safe ? ' · modo reducido' : ''),
+          (safe ? ' · modo reducido' : '') +
+          (engine.acceptsImages ? ' · lee imágenes' : ''),
       );
       refreshProcessMemory();
       if (settingsRef.current.keepAlive) {
@@ -1599,6 +1658,14 @@ export function useLlamaModel(): UseLlamaModel {
 
       const fileName = result.name || 'model.gguf';
       const lower = fileName.toLowerCase();
+      if (looksLikeMmproj(fileName)) {
+        setError(
+          'ese archivo es un lector de imágenes (mmproj), no un modelo: se ' +
+            'agrega con el + junto al .gguf de su modelo',
+        );
+        setStatus('error');
+        return;
+      }
       if (!lower.endsWith('.gguf') && !isLiteRtModel(lower)) {
         setError('El archivo seleccionado no es un modelo .gguf ni .litertlm');
         setStatus('error');
@@ -1651,6 +1718,7 @@ export function useLlamaModel(): UseLlamaModel {
       }
       const files = await fs.ls(MODELS_DIR);
       const models: InstalledModel[] = [];
+      const mmprojs = loadMmprojMap();
       for (const fileName of files) {
         const litert = isLiteRtModel(fileName);
         if (!fileName.toLowerCase().endsWith('.gguf') && !litert) {
@@ -1667,6 +1735,9 @@ export function useLlamaModel(): UseLlamaModel {
         // del .gguf sin cargarlo en memoria. Un .litertlm no tiene esa
         // cabecera, y su ventana la decide la carga.
         const info = litert ? {} : await readGgufInfo(path);
+        const mmprojFile = litert ? undefined : mmprojs[fileName];
+        const mmprojPath = mmprojFile ? `${MMPROJ_DIR}/${mmprojFile}` : null;
+        const mmprojBytes = mmprojPath ? await fileSizeOf(mmprojPath) : null;
 
         models.push({
           name: displayNameFromFileName(fileName),
@@ -1678,6 +1749,16 @@ export function useLlamaModel(): UseLlamaModel {
           runtime: litert ? 'litert' : 'llama',
           contextLength: 'contextLength' in info ? info.contextLength : undefined,
           quantization: 'quantization' in info ? info.quantization : undefined,
+          // Si el archivo desapareció, no hay lector que mostrar.
+          ...(mmprojFile && mmprojBytes != null
+            ? {
+                mmproj: {
+                  fileName: mmprojFile,
+                  name: displayNameFromFileName(mmprojFile),
+                  sizeBytes: mmprojBytes,
+                },
+              }
+            : {}),
         });
       }
       return models;
@@ -1708,10 +1789,80 @@ export function useLlamaModel(): UseLlamaModel {
         // Ya no estaba.
       }
       forgetGpuFailed(path);
+      const mmproj = loadMmprojMap()[fileName];
+      if (mmproj) {
+        saveMmproj(fileName, null);
+        await deleteMmprojIfUnused(mmproj);
+      }
       setModelsVersion(v => v + 1);
     },
     [releaseModel],
   );
+
+  const attachMmproj = useCallback(async (model: InstalledModel) => {
+    let result;
+    try {
+      [result] = await pick({
+        type: Platform.OS === 'android' ? ['*/*'] : ['public.data'],
+      });
+    } catch {
+      return false; // Cancelado.
+    }
+    if (!result?.uri) {
+      return false;
+    }
+    const name = result.name || 'mmproj.gguf';
+    if (!name.toLowerCase().endsWith('.gguf')) {
+      throw new Error('el lector de imágenes es un archivo .gguf (mmproj)');
+    }
+    await fs.mkdir(MMPROJ_DIR).catch(() => {});
+    const mmprojFile = modelFileName(name, result.size ?? null, result.uri);
+    const dest = `${MMPROJ_DIR}/${mmprojFile}`;
+    // El mismo archivo elegido para otro modelo ya está: se comparte.
+    if ((await fileSizeOf(dest)) !== (result.size ?? -1)) {
+      await fs.cp(result.uri, dest);
+    }
+    // Un mmproj se declara con la arquitectura «clip».
+    const info = await readGgufInfo(dest);
+    if (info.architecture !== 'clip') {
+      await deleteMmprojIfUnused(mmprojFile);
+      throw new Error(
+        'ese archivo no es un lector de imágenes. busca uno que empiece por ' +
+          '«mmproj» en la página del modelo',
+      );
+    }
+    const previous = loadMmprojMap()[model.fileName];
+    saveMmproj(model.fileName, mmprojFile);
+    if (previous && previous !== mmprojFile) {
+      await deleteMmprojIfUnused(previous);
+    }
+    const engine = llamaEngineOf(engineRef.current);
+    if (engine && currentModelPathRef.current === model.path) {
+      const ok = await engine.setVision(dest);
+      setAcceptsImages(ok);
+      setVisionError(engine.visionError);
+      if (!ok) {
+        throw new Error(`el lector no cargó: ${engine.visionError ?? 'sin detalle'}`);
+      }
+    }
+    setModelsVersion(v => v + 1);
+    return true;
+  }, []);
+
+  const detachMmproj = useCallback(async (model: InstalledModel) => {
+    const mmproj = loadMmprojMap()[model.fileName];
+    saveMmproj(model.fileName, null);
+    const engine = llamaEngineOf(engineRef.current);
+    if (engine && currentModelPathRef.current === model.path) {
+      await engine.setVision(null);
+      setAcceptsImages(false);
+      setVisionError(null);
+    }
+    if (mmproj) {
+      await deleteMmprojIfUnused(mmproj);
+    }
+    setModelsVersion(v => v + 1);
+  }, []);
 
   // ── Ajustes ──
   const updateSettings = useCallback((patch: Partial<Settings>) => {
@@ -2235,6 +2386,9 @@ export function useLlamaModel(): UseLlamaModel {
     listModels,
     modelsVersion,
     deleteModel,
+    attachMmproj,
+    detachMmproj,
+    visionError,
     loadModelByPath,
     settings,
     updateSettings,

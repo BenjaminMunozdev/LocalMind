@@ -12,7 +12,7 @@
  * devuelven la página ya en markdown. Nunca lanza.
  */
 
-import {fetchText} from './http';
+import {fetchText} from '../http';
 import {callYou} from './youcom';
 
 export interface PageExcerpt {

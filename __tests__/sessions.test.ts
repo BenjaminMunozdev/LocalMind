@@ -9,14 +9,18 @@
  * @format
  */
 
-import type * as StorageModule from '../src/lib/storage';
-import type {StoredBlock, StoredMessage} from '../src/lib/storage';
+import type * as StorageOnly from '../src/lib/storage';
+import type * as ChatsModule from '../src/lib/chats';
+
+/** Ajustes, modelos y chats juntos: las pruebas los recorren a la vez. */
+type StorageModule = typeof StorageOnly & typeof ChatsModule;
+import type {StoredBlock, StoredMessage} from '../src/lib/chats';
 
 /** Carga storage.ts en un registro limpio, simulando un arranque de la app. */
-function bootApp(): typeof StorageModule {
-  let mod!: typeof StorageModule;
+function bootApp(): StorageModule {
+  let mod!: StorageModule;
   jest.isolateModules(() => {
-    mod = require('../src/lib/storage');
+    mod = {...require('../src/lib/storage'), ...require('../src/lib/chats')};
   });
   return mod;
 }

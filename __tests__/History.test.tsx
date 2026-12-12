@@ -9,7 +9,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Alert} from 'react-native';
 import History from '../src/screens/History';
 import {DEFAULT_SETTINGS, type UseLlamaModel} from '../src/hooks/useLlamaModel';
-import type {ChatIndex} from '../src/lib/storage';
+import type {ChatIndex} from '../src/lib/chats';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {

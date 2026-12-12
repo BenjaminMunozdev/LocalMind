@@ -15,7 +15,7 @@ import {
   type ChatIndex,
   type EngineTag,
   type SessionMeta,
-} from '../lib/storage';
+} from '../lib/chats';
 import {relativeTime} from '../lib/time';
 import {color, hairline, metric, space, type} from '../theme';
 

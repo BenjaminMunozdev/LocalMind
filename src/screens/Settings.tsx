@@ -10,6 +10,7 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native';
+import {MAX_PROMPT_CHARS} from '../lib/prompt';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   AUTO_CTX,
@@ -24,7 +25,7 @@ import {
   saveSecret,
   type SecretState,
 } from '../lib/secrets';
-import {SEARCH_API_SECRET} from '../lib/WebSearchService';
+import {SEARCH_API_SECRET} from '../lib/search';
 import {
   hostOf,
   keyNeedsAttention,
@@ -37,7 +38,6 @@ import {
   CONTEXT_STEPS,
   loadProviders,
   loadSearchApi,
-  MAX_PROMPT_CHARS,
   MAX_PROVIDERS,
   saveSearchApi,
   TEMPERATURE_MAX,

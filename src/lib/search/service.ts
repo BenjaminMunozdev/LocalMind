@@ -1,5 +1,5 @@
 /**
- * WebSearchService
+ * search/service
  *
  * Busca en la web para el comando [BUSCAR:…] y devuelve los tres primeros
  * resultados (título, sitio, fecha y resumen), más un trozo de la página del
@@ -20,9 +20,9 @@
  * 'failed' con un motivo legible.
  */
 
-import {fetchText} from './http';
-import {readSecret} from './secrets';
-import {loadSearchApi, type SearchApi} from './storage';
+import {fetchText} from '../http';
+import {readSecret} from '../secrets';
+import {loadSearchApi, type SearchApi} from '../storage';
 import {readPage, type PageExcerpt} from './webPage';
 import {callYou} from './youcom';
 

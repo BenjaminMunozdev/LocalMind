@@ -74,19 +74,19 @@ jest.mock('llama.rn', () => ({
   releaseAllLlama: jest.fn(async () => {}),
 }));
 
-jest.mock('../src/lib/WebSearchService', () => ({
+jest.mock('../src/lib/search/service', () => ({
   PAGE_CHARS_SLOW: 600,
   PAGE_CHARS_FAST: 2400,
   SNIPPET_CHARS_SLOW: 160,
   SNIPPET_CHARS_FAST: 280,
-  searchFailure: jest.requireActual('../src/lib/WebSearchService').searchFailure,
+  searchFailure: jest.requireActual('../src/lib/search/service').searchFailure,
   ejecutarBusqueda: jest.fn(
     async () => '[RESULTADO WEB] Título: Noticia | Resumen: pasó algo',
   ),
 }));
 
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
-import {ejecutarBusqueda} from '../src/lib/WebSearchService';
+import {ejecutarBusqueda} from '../src/lib/search/service';
 import {pick} from '@react-native-documents/picker';
 import {resetAll} from '../src/lib/storage';
 

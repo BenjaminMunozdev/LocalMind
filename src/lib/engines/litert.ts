@@ -23,8 +23,15 @@ import type {
   ChatRequest,
   ChatResult,
 } from '../chat/types';
-import type {LocalMemory} from './local';
-import {planLiteRtLoad} from './loadPlan';
+import type {LocalMemory} from './gguf';
+import {readMemoryInfo} from '../deviceMemory';
+import {
+  clearGpuFailed,
+  loadBackendChoice,
+  markGpuFailed,
+  saveBackendChoice,
+} from '../storage';
+import {estimateLiteRtGpuNeedBytes, planLiteRtLoad, strainsGpu} from './loadPlan';
 
 /* ─── Módulo nativo ─── */
 
@@ -377,4 +384,64 @@ export async function loadLiteRtEngine(
     // Los pesos están cargados, no mapeados: al soltarlo vuelven todos.
     releasableBytes: modelBytes ?? 0,
   });
+}
+
+/* ─── CPU o GPU, recordado por archivo ─── */
+
+export interface GpuStrain {
+  needBytes: number;
+  /** Archivo «-gpu»: no hay CPU que ofrecer. */
+  gpuOnly: boolean;
+}
+
+/**
+ * Si este .litertlm dejaría al teléfono sin reserva en GPU (ver
+ * strainsGpu), cuánto pide. null si no es un .litertlm o no aprieta.
+ */
+export async function liteRtGpuStrain(
+  sizeBytes: number,
+  path: string,
+  contextTokens: number | null,
+  lowMemory: boolean,
+): Promise<GpuStrain | null> {
+  if (!isLiteRtModel(path) || !(sizeBytes > 0)) {
+    return null;
+  }
+  const info = await readMemoryInfo();
+  if (!info?.totalBytes) {
+    return null;
+  }
+  // La misma ventana que usará la carga (ver loadLiteRtEngine).
+  const nCtx = contextTokens ?? (lowMemory ? LITERT_AUTO_CTX_LOW : LITERT_AUTO_CTX);
+  const needBytes = estimateLiteRtGpuNeedBytes(sizeBytes, nCtx, path);
+  if (!strainsGpu(needBytes, info.totalBytes)) {
+    return null;
+  }
+  return {needBytes, gpuOnly: isGpuOnlyModel(path)};
+}
+
+/**
+ * Si esta carga va a CPU porque lo eligió el usuario en el aviso de GPU,
+ * ahora (`cpu`) o antes. Lo de ahora se guarda: las cargas automáticas (el
+ * arranque, la vuelta de segundo plano) lo respetan.
+ */
+export function liteRtChoosesCpu(path: string, cpu: boolean | undefined): boolean {
+  if (cpu !== undefined) {
+    saveBackendChoice(path, cpu ? 'cpu' : 'gpu');
+    return cpu;
+  }
+  return loadBackendChoice(path) === 'cpu';
+}
+
+/**
+ * Apunta cómo le fue a la GPU. Si falló, la próxima carga de este archivo va
+ * directo a CPU; si ya se cargó en CPU una vez tras el fallo, la próxima
+ * prueba la GPU otra vez, por si lo que faltaba era memoria.
+ */
+export function rememberLiteRtGpu(path: string, engine: LiteRtEngine): void {
+  if (engine.gpuError) {
+    markGpuFailed(path);
+  } else if (!engine.gpu) {
+    clearGpuFailed(path);
+  }
 }

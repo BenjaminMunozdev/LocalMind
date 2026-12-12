@@ -85,13 +85,12 @@ import {pick} from '@react-native-documents/picker';
 import {saveProvider} from '../src/lib/providers';
 import {
   loadActiveModel,
-  loadIndex,
   resetAll,
   saveActiveModel,
-  saveChatState,
   upsertProvider,
   type StoredProvider,
 } from '../src/lib/storage';
+import {loadIndex, saveChatState} from '../src/lib/chats';
 
 const keepAlive = NativeModules.LocalMindKeepAlive;
 const secrets = NativeModules.LocalMindSecretStore;

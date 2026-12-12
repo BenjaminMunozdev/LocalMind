@@ -118,7 +118,7 @@ test('de ajustes a un proveedor nuevo, y atrás vuelve a ajustes', async () => {
 
 test('abrir otra conversación desde el historial la muestra al volver al chat', async () => {
   // Dos conversaciones guardadas; la abierta al arrancar es la segunda.
-  const storage = require('../src/lib/storage');
+  const storage = {...require('../src/lib/storage'), ...require('../src/lib/chats')};
   storage.resetAll();
   storage.saveChatState(
     [{id: 'u-1', kind: 'user', text: 'la primera conversación'}],
@@ -156,7 +156,7 @@ test('abrir otra conversación desde el historial la muestra al volver al chat',
 });
 
 test('empezar una conversación nueva fuera del chat la deja en blanco al volver', async () => {
-  const storage = require('../src/lib/storage');
+  const storage = {...require('../src/lib/storage'), ...require('../src/lib/chats')};
   const History = require('../src/screens/History').default;
   storage.resetAll();
   storage.saveChatState(

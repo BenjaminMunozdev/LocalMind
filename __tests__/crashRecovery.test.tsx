@@ -71,7 +71,8 @@ jest.mock('llama.rn', () => ({
 
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
-import {loadChatState, resetAll} from '../src/lib/storage';
+import {resetAll} from '../src/lib/storage';
+import {loadChatState} from '../src/lib/chats';
 import {pick} from '@react-native-documents/picker';
 import {createMMKV} from 'react-native-mmkv';
 

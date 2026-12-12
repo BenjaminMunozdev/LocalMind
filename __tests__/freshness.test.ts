@@ -1,4 +1,4 @@
-import {freshQuery, needsFreshData} from '../src/lib/freshness';
+import {freshQuery, needsFreshData} from '../src/lib/search';
 
 describe('needsFreshData', () => {
   it.each([

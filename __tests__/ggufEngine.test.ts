@@ -74,7 +74,7 @@ let mockOomOnPrimary = false;
 
 import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
-import {AUTO_CTX, loadLocalEngine} from '../src/lib/engines/local';
+import {AUTO_CTX, loadLocalEngine} from '../src/lib/engines/gguf';
 
 const GiB = 1024 ** 3;
 

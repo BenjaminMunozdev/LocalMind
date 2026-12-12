@@ -1,0 +1,430 @@
+/**
+ * turn/coordinator
+ *
+ * El coordinador del turno. Recibe el mensaje del usuario y lo apunta en el
+ * historial, decide si hay que buscar antes, arma la petición con el prompt,
+ * llama al motor, reparte lo que llega (la prosa a la pantalla, el
+ * razonamiento aparte, el [BUSCAR:…] al buscador), maneja la detención y el
+ * recorte cuando la conversación no cabe, y deja la respuesta en el
+ * historial para que la guarde el módulo de chats.
+ *
+ * No sabe nada de React: lo que necesita del resto de la app le llega en
+ * `TurnDeps`, y lo que la pantalla tiene que saber, por sus avisos.
+ */
+
+import type {
+  ChatDelta,
+  ChatEngine,
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+} from '../chat/types';
+import {
+  getMaxInteractions,
+  REMOTE_MAX_INTERACTIONS,
+  shrinkToFit,
+  trimHistory,
+} from '../chats';
+import {readAvailableMemory} from '../deviceMemory';
+import {ProviderError} from '../openai/errors';
+import {buildRequest} from '../prompt';
+import {
+  CommandInterceptor,
+  failedFeedback,
+  freshQuery,
+  RELEASED_FEEDBACK,
+  SEARCH_AGAIN_FEEDBACK,
+  SEARCH_FEEDBACK,
+  searchOptionsFor,
+  shouldSearchFirst,
+  withResultsInQuestion,
+  type SearchOptions,
+} from '../search';
+import {toStats, type GenerationStats} from './stats';
+
+/** Cada cuánto el registro anota la memoria libre mientras genera. */
+const TURN_MEMORY_LOG_MS = 10_000;
+
+/** Qué ocupa al motor: un turno de la conversación o una completion aparte. */
+export type TurnKind = 'turn' | 'aside';
+
+export interface TurnDeps {
+  /** El motor cargado ahora. Puede cambiar a mitad de turno (una búsqueda). */
+  engine(): ChatEngine | null;
+  /** El historial en memoria: el system prompt en la posición 0 y los turnos. */
+  history: {get(): ChatMessage[]; set(messages: ChatMessage[]): void};
+  /** Equipo con poca RAM: menos turnos en la ventana de un modelo local. */
+  lowMemory(): boolean;
+  requestOptions(): {temperature: number; enableThinking: boolean};
+  /** Busca y devuelve el texto para el modelo. Las fuentes las guarda quien busca. */
+  search(query: string, options: SearchOptions): Promise<string>;
+  /** Para el registro. */
+  modelName(): string | null;
+  /** Mensajes que salieron de la ventana. */
+  onDropped(count: number): void;
+  /** Métricas de la respuesta que el usuario tiene delante; null si no valen. */
+  onStats(stats: GenerationStats | null, contextTokens?: number): void;
+  /** Antes de la primera completion, y al terminar pase lo que pase. */
+  onStart(engine: ChatEngine, kind: TurnKind): void;
+  onEnd(engine: ChatEngine, kind: TurnKind): void;
+}
+
+export interface TurnInput {
+  text: string;
+  /** Cada trozo visible, avisos de búsqueda incluidos. */
+  onToken: (token: string) => void;
+  /** Si está, la búsqueda la hace quien llama y no el coordinador. */
+  onSearchCommand?: (query: string) => void;
+  /** El razonamiento acumulado, si el modelo lo emite. */
+  onReasoning?: (accumulated: string) => void;
+  images?: string[];
+}
+
+export interface TurnCoordinator {
+  /** Un turno de la conversación. Devuelve el texto que se mostró. */
+  run(input: TurnInput): Promise<string>;
+  /** Una completion fuera de la conversación (el ajedrez), sin historial. */
+  aside(request: ChatRequest): Promise<ChatResult>;
+  /** Pide parar la completion en curso; el turno termina con lo escrito. */
+  stop(): Promise<void>;
+  readonly busy: boolean;
+  /** Se soltó el motor: lo que hubiera en curso ya no cuenta. */
+  forceIdle(): void;
+}
+
+export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
+  let busy = false;
+
+  const run = async ({
+    text,
+    onToken,
+    onSearchCommand,
+    onReasoning,
+    images,
+  }: TurnInput): Promise<string> => {
+    const turnEngine = deps.engine();
+    if (!turnEngine) {
+      throw new Error('No hay modelo cargado');
+    }
+    if (images?.length && !turnEngine.acceptsImages) {
+      throw new Error('este modelo no lee imágenes');
+    }
+    if (busy) {
+      throw new Error('Ya hay una generación en curso');
+    }
+    const origin = turnEngine.kind;
+    const local = origin === 'local';
+
+    busy = true;
+    deps.onStart(turnEngine, 'turn');
+
+    /** Trozos que entregó el motor en el turno, para el registro. */
+    let turnDeltas = 0;
+    const maxInteractions = local
+      ? getMaxInteractions(deps.lowMemory())
+      : REMOTE_MAX_INTERACTIONS;
+    const pushMessage = (message: ChatMessage) => {
+      if (!message.content) {
+        return;
+      }
+      const trimmed = trimHistory(
+        [...deps.history.get(), message],
+        maxInteractions,
+      );
+      deps.history.set(trimmed.messages);
+      if (trimmed.dropped > 0) {
+        // La UI lo anuncia: perder turnos en silencio es lo que hacía que
+        // el modelo olvidara el código que acababa de escribir.
+        deps.onDropped(trimmed.dropped);
+      }
+    };
+
+    /**
+     * La petición se arma en el momento de pedirla: la de seguimiento de una
+     * búsqueda ya lleva los resultados, y un ajuste cambiado entretanto vale
+     * desde la siguiente completion.
+     */
+    const request = (): ChatRequest =>
+      buildRequest(deps.history.get(), deps.requestOptions());
+
+    /**
+     * Lo que escribe el modelo va al interceptor; el razonamiento, directo a
+     * la UI. El motor ya entrega el contenido como delta y el razonamiento
+     * acumulado, que es lo que consume cada uno.
+     */
+    const route = (target: CommandInterceptor) => (delta: ChatDelta) => {
+      turnDeltas++;
+      if (delta.reasoningSoFar) {
+        onReasoning?.(delta.reasoningSoFar);
+      }
+      if (delta.content) {
+        target.feed(delta.content);
+      }
+    };
+
+    /**
+     * Una completion que, si el proveedor dice que la conversación no cabe,
+     * recorta los mensajes más antiguos y lo intenta una vez más antes de
+     * rendirse. Solo si aún no se escribió nada: un turno a medias no se
+     * repite por debajo del usuario.
+     */
+    const completeFitting = async (
+      engine: ChatEngine,
+      target: CommandInterceptor,
+    ): Promise<ChatResult> => {
+      try {
+        return await engine.complete(request(), route(target));
+      } catch (err) {
+        if (
+          !(err instanceof ProviderError) ||
+          err.kind !== 'contextLength' ||
+          target.getEmittedText() !== ''
+        ) {
+          throw err;
+        }
+        const cut = shrinkToFit(deps.history.get(), err.contextLimit);
+        if (cut.dropped === 0) {
+          throw new Error(
+            `${err.message}. Ni sin historial cabe: acorta el mensaje o ` +
+              'usa un modelo con más ventana.',
+          );
+        }
+        deps.history.set(cut.messages);
+        // Se anuncia como cualquier otro recorte del historial.
+        deps.onDropped(cut.dropped);
+        try {
+          return await engine.complete(request(), route(target));
+        } catch (again) {
+          if (again instanceof ProviderError && again.kind === 'contextLength') {
+            throw new Error(
+              `${again.message}. Tampoco cabe recortando el historial: ` +
+                'empieza una conversación nueva o usa un modelo con más ventana.',
+            );
+          }
+          throw again;
+        }
+      }
+    };
+
+    // Una sola búsqueda por turno: en cuanto se captura una consulta,
+    // esta referencia queda puesta y la completion de seguimiento corre
+    // con la intercepción desactivada.
+    let pendingQuery: string | null = null;
+    const useBuiltInSearch = !onSearchCommand;
+
+    const interceptor = new CommandInterceptor(
+      onToken,
+      useBuiltInSearch
+        ? query => {
+            pendingQuery = query;
+            // Aborta la generación: la completion RESUELVE con
+            // `interrupted: true`, no rechaza.
+            deps.engine()?.stop().catch(() => {});
+          }
+        : onSearchCommand,
+    );
+
+    const searchOptions = searchOptionsFor(turnEngine);
+
+    /**
+     * La completion que responde con los resultados ya en el historial.
+     * Una búsqueda por turno: si el modelo vuelve a escribir [BUSCAR:…]
+     * no dispara nada, pero tampoco se muestra. Antes salía como texto
+     * literal, y Gemma 4 E2B reincide justo cuando la búsqueda no trajo
+     * nada, que es cuando menos se entiende.
+     */
+    const answerWithResults = async (
+      engine: ChatEngine,
+      uiPrefix: string,
+    ): Promise<string> => {
+      let uiText = uiPrefix;
+      let searchedAgain = false;
+      const followUp = new CommandInterceptor(onToken, () => {
+        searchedAgain = true;
+      });
+      const followResult = await completeFitting(engine, followUp);
+      followUp.flush();
+      if (searchedAgain && followUp.getEmittedText().trim() === '') {
+        // Sin nada más que el comando, la respuesta quedaría en blanco.
+        onToken(SEARCH_AGAIN_FEEDBACK);
+        uiText += SEARCH_AGAIN_FEEDBACK;
+      }
+
+      // Los timings son los de esta completion: es la respuesta que el
+      // usuario tiene delante.
+      deps.onStats(
+        toStats(followResult, origin, followResult.interrupted),
+        followResult.contextTokens,
+      );
+
+      pushMessage({role: 'assistant', content: followUp.getHistoryText()});
+      return uiText + followUp.getEmittedText();
+    };
+
+    pushMessage({
+      role: 'user',
+      content: text,
+      ...(images?.length ? {images} : {}),
+    });
+
+    // Para el registro (lib/logFile): cuándo empezó el turno y, con un
+    // modelo local, la memoria libre mientras genera. Un cuelgue a mitad
+    // de respuesta no deja la línea [turno] del final.
+    console.info(
+      `[turno] empieza · ${deps.modelName() ?? 'sin modelo'} · ` +
+        `${text.length} car. · historial ${deps.history.get().length} mensajes` +
+        (images?.length ? ` · ${images.length} imagen` : ''),
+    );
+    const turnStarted = Date.now();
+    const memoryLog = local
+      ? setInterval(() => {
+          readAvailableMemory().then(free =>
+            console.info(
+              `[memoria] generando ${Math.round((Date.now() - turnStarted) / 1000)} s · ` +
+                `libre ${free != null ? Math.round(free / 1024 ** 2) : '?'} MB · ` +
+                `${turnDeltas} trozos`,
+            ),
+          );
+        }, TURN_MEMORY_LOG_MS)
+      : null;
+
+    try {
+      /* ── Búsqueda antes de preguntar ── */
+
+      if (
+        shouldSearchFirst(text, {
+          local,
+          builtInSearch: useBuiltInSearch,
+          hasImages: (images?.length ?? 0) > 0,
+        })
+      ) {
+        onToken(SEARCH_FEEDBACK);
+        const searchResult = await deps.search(
+          freshQuery(text),
+          searchOptions,
+        );
+        const engine = deps.engine();
+        if (engine !== turnEngine) {
+          onToken(RELEASED_FEEDBACK);
+          return SEARCH_FEEDBACK + RELEASED_FEEDBACK;
+        }
+        // La pregunta ya está en el historial (se guarda antes de esperar
+        // nada): los resultados van con ella.
+        const merged = withResultsInQuestion(
+          deps.history.get(),
+          text,
+          searchResult,
+        );
+        if (merged) {
+          deps.history.set(merged);
+        } else {
+          pushMessage({role: 'user', content: searchResult});
+        }
+        const failed = failedFeedback(searchResult);
+        if (failed) {
+          onToken(failed);
+        }
+        return await answerWithResults(engine, SEARCH_FEEDBACK + failed);
+      }
+
+      const result = await completeFitting(turnEngine, interceptor);
+      interceptor.flush();
+
+      // `interrupted` sin consulta pendiente = el usuario pulsó detener.
+      const stoppedByUser = result.interrupted && pendingQuery === null;
+
+      // Solo prosa: [BUSCAR:…] nunca entra en el historial.
+      pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
+
+      if (pendingQuery === null || stoppedByUser) {
+        // Sin RAG la primera completion ES la respuesta que se está leyendo.
+        // Si el usuario paró, el dato se marca parcial en vez de ocultarse.
+        deps.onStats(
+          toStats(result, origin, result.interrupted, stoppedByUser),
+          result.contextTokens,
+        );
+        return interceptor.getEmittedText();
+      }
+
+      /* ── Rama RAG ── */
+
+      // El feedback visual lo emite quien llama, no el interceptor,
+      // para que no aparezca en la completion de seguimiento.
+      onToken(SEARCH_FEEDBACK);
+      const uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
+
+      const searchResult = await deps.search(
+        pendingQuery,
+        searchOptions,
+      );
+
+      // El modelo puede haberse liberado o cambiado durante la búsqueda:
+      // borrar el cargado o elegir otro lo suelta de inmediato. Se sale con
+      // lo ya escrito y sin meter los resultados en el historial, que se
+      // quedarían sin respuesta; otro modelo no termina la frase de este.
+      const engine = deps.engine();
+      if (engine !== turnEngine) {
+        onToken(RELEASED_FEEDBACK);
+        // La métrica que queda es la de la primera completion, y está
+        // incompleta: se marca parcial en vez de ocultarse.
+        deps.onStats(toStats(result, origin, true), result.contextTokens);
+        return uiText + RELEASED_FEEDBACK;
+      }
+
+      pushMessage({role: 'user', content: searchResult});
+      const failed = failedFeedback(searchResult);
+      if (failed) {
+        onToken(failed);
+      }
+      return await answerWithResults(engine, uiText + failed);
+    } catch (err: any) {
+      // Solo errores reales: la interrupción ya no pasa por aquí.
+      // Una generación fallida no deja métrica válida que mostrar.
+      deps.onStats(null);
+      interceptor.flush();
+      pushMessage({role: 'assistant', content: interceptor.getHistoryText()});
+      throw err;
+    } finally {
+      if (memoryLog) {
+        clearInterval(memoryLog);
+      }
+      busy = false;
+      deps.onEnd(turnEngine, 'turn');
+    }
+  };
+
+  const aside = async (request: ChatRequest): Promise<ChatResult> => {
+    const engine = deps.engine();
+    if (!engine) {
+      throw new Error('No hay modelo cargado');
+    }
+    if (busy) {
+      throw new Error('Ya hay una generación en curso');
+    }
+    busy = true;
+    deps.onStart(engine, 'aside');
+    try {
+      return await engine.complete(request, () => {});
+    } finally {
+      busy = false;
+      deps.onEnd(engine, 'aside');
+    }
+  };
+
+  return {
+    run,
+    aside,
+    async stop() {
+      const engine = deps.engine();
+      if (engine && busy) {
+        await engine.stop();
+      }
+    },
+    get busy() {
+      return busy;
+    },
+    forceIdle() {
+      busy = false;
+    },
+  };
+}

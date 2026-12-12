@@ -15,13 +15,9 @@ import {
 } from '../src/hooks/useLlamaModel';
 import {LITERT_AUTO_CTX} from '../src/lib/engines/litert';
 import {checkSecret, readSecret} from '../src/lib/secrets';
-import {
-  CONTEXT_STEPS,
-  loadSearchApi,
-  MAX_PROMPT_CHARS,
-  saveSearchApi,
-} from '../src/lib/storage';
-import {SEARCH_API_SECRET} from '../src/lib/WebSearchService';
+import {MAX_PROMPT_CHARS} from '../src/lib/prompt';
+import {CONTEXT_STEPS, loadSearchApi, saveSearchApi} from '../src/lib/storage';
+import {SEARCH_API_SECRET} from '../src/lib/search';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {

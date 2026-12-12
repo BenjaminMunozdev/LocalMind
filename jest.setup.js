@@ -43,7 +43,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
 }));
 
 // Módulo nativo propio: el servicio en primer plano y el wake lock. Se registra
-// en la tabla de módulos nativos en vez de mockear `src/lib/keepAlive`, para
+// en la tabla de módulos nativos en vez de mockear `src/lib/lifecycle/keepAlive`, para
 // que los tests recorran el envoltorio de verdad.
 const {NativeModules} = require('react-native');
 NativeModules.LocalMindKeepAlive = {

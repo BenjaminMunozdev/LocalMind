@@ -26,7 +26,8 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {hasGpuFailed, loadIndex, loadBackendChoice, resetAll} from '../src/lib/storage';
+import {hasGpuFailed, loadBackendChoice, resetAll} from '../src/lib/storage';
+import {loadIndex} from '../src/lib/chats';
 import {loadedText, reducedLoadText} from '../src/lib/loadNotice';
 import {LITERT_AUTO_CTX_LOW} from '../src/lib/engines/litert';
 

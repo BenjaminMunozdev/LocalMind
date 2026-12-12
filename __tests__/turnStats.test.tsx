@@ -67,12 +67,12 @@ jest.mock('llama.rn', () => ({
 }));
 
 let mockSearchDone: ((text: string) => void) | null = null;
-jest.mock('../src/lib/WebSearchService', () => ({
+jest.mock('../src/lib/search/service', () => ({
   PAGE_CHARS_SLOW: 600,
   PAGE_CHARS_FAST: 2400,
   SNIPPET_CHARS_SLOW: 160,
   SNIPPET_CHARS_FAST: 280,
-  searchFailure: jest.requireActual('../src/lib/WebSearchService').searchFailure,
+  searchFailure: jest.requireActual('../src/lib/search/service').searchFailure,
   ejecutarBusqueda: jest.fn(
     () =>
       new Promise<string>(resolve => {
@@ -84,12 +84,8 @@ jest.mock('../src/lib/WebSearchService', () => ({
 import App from '../App';
 import Conversation from '../src/screens/Conversation';
 import {pick} from '@react-native-documents/picker';
-import {
-  currentSessionId,
-  loadSession,
-  resetAll,
-  saveChatState,
-} from '../src/lib/storage';
+import {resetAll} from '../src/lib/storage';
+import {currentSessionId, loadSession, saveChatState} from '../src/lib/chats';
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {

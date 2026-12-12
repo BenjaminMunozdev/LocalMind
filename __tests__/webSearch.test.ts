@@ -6,8 +6,8 @@ import {
   parseYou,
   SEARCH_API_SECRET,
   searchFailure,
-} from '../src/lib/WebSearchService';
-import {pickPassages} from '../src/lib/webPage';
+} from '../src/lib/search/service';
+import {pickPassages} from '../src/lib/search/webPage';
 import {saveSecret} from '../src/lib/secrets';
 import {saveSearchApi} from '../src/lib/storage';
 

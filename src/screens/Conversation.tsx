@@ -22,17 +22,17 @@ import {
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
-  isSearchNotice,
   type GenerationStats,
   type ModelStatus,
   type UseLlamaModel,
 } from '../hooks/useLlamaModel';
 import {gpuStrainText, memoryWarningText} from '../lib/memoryWarning';
-import {memoryDeathText} from '../lib/exitReason';
+import {isSearchNotice} from '../lib/search';
+import {memoryDeathText} from '../lib/lifecycle';
 import {confirmLoad} from '../lib/confirmLoad';
 import {isLiteRtModel} from '../lib/engines/litert';
 import {loadedText, reducedLoadText} from '../lib/loadNotice';
-import type {StoredBlock} from '../lib/storage';
+import type {StoredBlock} from '../lib/chats';
 import {displayModelId} from '../lib/providers';
 import {splitSegments} from '../lib/segments';
 import {imageUri, pickImage} from '../lib/images';

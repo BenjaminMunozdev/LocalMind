@@ -7,7 +7,8 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Alert} from 'react-native';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
-import {loadIndex, resetAll, saveChatState} from '../src/lib/storage';
+import {resetAll} from '../src/lib/storage';
+import {loadIndex, saveChatState} from '../src/lib/chats';
 
 /** La pantalla recibe el hook desde el shell, que es donde vive. */
 /** El hook del último render, para lo que se pide desde otra pantalla. */

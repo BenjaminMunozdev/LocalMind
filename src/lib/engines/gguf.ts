@@ -595,3 +595,10 @@ async function finishLoad(
     : {ok: false, error: null};
   return createLocalEngine(context, jinjaOk, effectiveCtx, memory, vision);
 }
+
+/** El motor de llama.rn, si es el que está cargado: el único que usa mmproj. */
+export function ggufEngineOf(engine: ChatEngine | null): LocalEngine | null {
+  return engine && 'runtime' in engine && engine.runtime === 'llama'
+    ? (engine as LocalEngine)
+    : null;
+}

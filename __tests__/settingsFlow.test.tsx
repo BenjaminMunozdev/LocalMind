@@ -80,7 +80,7 @@ import {
   useLlamaModel,
   type UseLlamaModel,
 } from '../src/hooks/useLlamaModel';
-import {fillPromptVars} from '../src/lib/promptVars';
+import {fillPromptVars} from '../src/lib/prompt';
 import {pick} from '@react-native-documents/picker';
 import DeviceInfo from 'react-native-device-info';
 import {NativeModules} from 'react-native';

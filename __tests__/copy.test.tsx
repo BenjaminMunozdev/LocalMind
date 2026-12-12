@@ -12,7 +12,8 @@ import ReactTestRenderer from 'react-test-renderer';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
-import {resetAll, saveChatState} from '../src/lib/storage';
+import {resetAll} from '../src/lib/storage';
+import {saveChatState} from '../src/lib/chats';
 
 const setString = Clipboard.setString as jest.Mock;
 

@@ -2,7 +2,7 @@
  * @format
  */
 
-import {CommandInterceptor} from '../src/lib/CommandInterceptor';
+import {CommandInterceptor} from '../src/lib/search';
 
 /** Alimenta el texto carácter a carácter, como llegan los tokens reales. */
 function feedChars(interceptor: CommandInterceptor, text: string) {

@@ -49,7 +49,8 @@ import App from '../App';
 import Conversation from '../src/screens/Conversation';
 import Models from '../src/screens/Models';
 import {pick} from '@react-native-documents/picker';
-import {loadSession, currentSessionId, resetAll} from '../src/lib/storage';
+import {resetAll} from '../src/lib/storage';
+import {loadSession, currentSessionId} from '../src/lib/chats';
 
 /** Solo lo visible: lo oculto con display none no cuenta. */
 function visibleText(tree: ReactTestRenderer.ReactTestRenderer): string {

@@ -22,10 +22,16 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
 ## Arquitectura
 
 - **`App.tsx`** navega con un estado `screen`, sin librería de navegación. Las pantallas están en `src/screens/`.
-- **`src/hooks/useLlamaModel.ts`** es el centro: cargar y soltar modelos, generar, búsqueda web, servicio en primer plano, vigilancia de memoria y recuperación de turnos. Es muy grande: está pendiente separarlo.
+- **`src/hooks/useLlamaModel.ts`** es el adaptador entre las pantallas y la IA: les da un solo objeto (`UseLlamaModel`, en `useLlamaModel.types.ts`) y conecta los módulos de `src/lib/` con el estado de React. Le queda cargar y soltar el modelo con su estado visible, los avisos previos a cargar y guardar el turno en curso. Lo demás vive en módulos sin React:
+  - `turn/`: el coordinador del turno. Recibe el mensaje, decide si buscar, arma la petición, llama al motor, reparte los tokens, maneja la detención y deja la respuesta en el historial.
+  - `prompt/`: el system prompt (el de fábrica, cómo se guarda, `{fecha}`) y el armado de la petición.
+  - `chats/`: guardar, abrir y borrar conversaciones, y recortar el historial a la ventana.
+  - `search/`: la búsqueda web, el `[BUSCAR:…]` y los avisos al modelo.
+  - `models/`: dónde viven los modelos en disco, cuáles hay instalados y el mmproj de cada `.gguf`.
+  - `lifecycle/`: qué hacer al abrir la app, al salir y volver de segundo plano, el servicio en primer plano y por qué murió el proceso anterior.
 - **`src/lib/engines/`**: cada motor implementa `ChatEngine` (`src/lib/chat/types.ts`):
-  - `local.ts`: llama.rn.
-  - `litert.ts`: LiteRT-LM.
+  - `gguf.ts`: llama.rn.
+  - `litert.ts`: LiteRT-LM, con la elección de CPU o GPU de cada archivo.
   - `remote.ts`: OpenAI-compatible.
   - `loadPlan.ts`: decide la ventana de contexto según la RAM.
 
@@ -37,7 +43,7 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
   - LiteRT-LM (`LiteRt`).
 
   Cada módulo nuevo necesita su mock en `jest.setup.js`.
-- **Almacenamiento** con MMKV (`src/lib/storage.ts`). Las claves de API nunca se guardan en MMKV: van por `secrets.ts`, al Keystore.
+- **Almacenamiento** con MMKV (`src/lib/storage/`; las conversaciones, en `src/lib/chats/`). Las claves de API nunca se guardan en MMKV: van por `secrets.ts`, al Keystore.
 
 ## Reglas del código
 

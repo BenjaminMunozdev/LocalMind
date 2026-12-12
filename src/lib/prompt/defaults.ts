@@ -1,0 +1,100 @@
+/**
+ * El system prompt de fábrica, sus versiones anteriores y lo que se acepta
+ * como prompt guardado. El de fábrica no se guarda: así, si cambia en otra
+ * versión, le llega también a quien nunca lo editó.
+ */
+
+/** Tope del prompt del usuario, en caracteres. */
+export const MAX_PROMPT_CHARS = 2048;
+
+/**
+ * El de fábrica. Se escribió para modelos de 1 a 8B y se midió en el PC con
+ * los del teléfono (Gemma 4 E2B con LiteRT-LM, Qwen3.5-4B, Gemma 4 E4B), con
+ * el mismo flujo que la app: 15 casos, tres repeticiones cada uno.
+ *
+ * - Dice primero que SÍ puede buscar: sin eso, el modelo cae en el "no tengo
+ *   acceso a internet" de su entrenamiento.
+ * - Dice cuándo buscar con palabras gatillo ("último", "hoy"), y cuándo no:
+ *   el prompt anterior hacía que Gemma E2B buscara la capital de Australia.
+ * - En español: el mismo prompt en inglés hacía que Qwen buscara 8 veces de
+ *   18 en vez de 14, y que Gemma copiara la etiqueta de los resultados.
+ * - "No uses LaTeX" no bastaba; nombrar el `$` y el `\text` sí, en Qwen y
+ *   Gemma E2B. Gemma E4B escribe LaTeX igual con cualquier prompt.
+ *
+ * Es corto a propósito: 157 tokens. Con los .gguf todo corre en CPU, y en el
+ * POCO F6 el prompt se lee a unos 11 tok/s (Gemma E4B Q3_K_M): la versión
+ * anterior, de 301 tokens y con las mismas reglas en viñetas, sumaba unos 13
+ * s a la primera respuesta de cada conversación. Rindió igual en lo medido
+ * (Gemma E2B: 18/18 busca cuando debe, 18/18 no busca de más, 9/9 usa los
+ * resultados). "Lo que sabes puede estar desactualizado" y la regla del
+ * LaTeX no se pueden quitar: sin ellas Qwen dejó de buscar la última
+ * versión de Android y Gemma E4B volvió al LaTeX.
+ *
+ * `{fecha}` lo rellena la app en cada mensaje (ver vars.ts).
+ */
+export const DEFAULT_SYSTEM_PROMPT = [
+  'Eres LocalMind, un asistente en el teléfono del usuario. Hoy es {fecha}.',
+  '',
+  'Puedes buscar en internet; nunca digas que no puedes. Busca si el usuario lo pide o si la respuesta depende de datos actuales: noticias, precios, clima, resultados, o preguntas con "hoy", "último" o "actual". Lo que sabes puede estar desactualizado. No busques para conversar, escribir, calcular ni explicar temas generales.',
+  'Para buscar, escribe solo: [BUSCAR:consulta corta]',
+  'Los resultados llegan en un mensaje aparte; con ellos responde la pregunta original.',
+  '',
+  'Si no sabes algo o no estás seguro, dilo. No inventes datos, cifras, nombres, fechas ni citas. Con resultados de búsqueda, responde con lo que dicen.',
+  '',
+  'Responde en el idioma del usuario, claro y directo, con markdown simple. La pantalla no muestra LaTeX: nunca uses $ ni \\text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+].join('\n');
+
+/**
+ * System prompts de fábrica anteriores. Guardar cualquier ajuste guardaba
+ * también el prompt, así que quien tocó la temperatura se quedó con el de
+ * fábrica de ese momento aunque nunca lo editara. Uno de estos, tal cual, se
+ * lee como "el de fábrica" y recibe el actual. Uno editado no se toca.
+ */
+const LEGACY_DEFAULT_PROMPTS: readonly string[] = [
+  // Hasta diciembre de 2026: no decía que el modelo podía buscar, y con él
+  // Gemma 4 E2B contestaba "no tengo acceso a internet".
+  'Eres un asistente de IA. Si el usuario pregunta por eventos recientes, ' +
+  'noticias, o información que desconoces, DEBES buscar en internet usando ' +
+  'exactamente este formato: [BUSCAR:tu consulta]. El sistema pausará tu ' +
+  'respuesta, realizará la búsqueda y te devolverá los resultados con el ' +
+  'prefijo [RESULTADO WEB]. Usa esos resultados para continuar tu respuesta ' +
+  'de forma natural.',
+  // 8 de diciembre de 2026: lo mismo en 301 tokens, que con los .gguf en
+  // CPU sumaba unos 13 s a cada primera respuesta. Copiado tal cual,
+  // también su \t sin escapar (salía como tabulador).
+  [
+    'Eres LocalMind, un asistente que funciona en el teléfono del usuario. Hoy es {fecha}.',
+    '',
+    '# Búsqueda web',
+    'Puedes buscar en internet. Nunca digas que no tienes acceso a internet ni que no puedes buscar.',
+    '- Busca si el usuario te lo pide, o si la respuesta depende de datos actuales o que no sabes con certeza: noticias, precios, clima, resultados deportivos, lanzamientos recientes.',
+    '- Lo que sabes puede estar desactualizado: si la pregunta dice "último", "actual", "hoy" o "reciente", busca.',
+    '- No busques para saludar, conversar, escribir textos, hacer cálculos ni explicar conocimientos generales.',
+    '- Para buscar, escribe solo el comando, sin nada antes: [BUSCAR:consulta corta]',
+    '- Ejemplo: [BUSCAR:dólar hoy Chile]',
+    '- La app te enviará los resultados en un mensaje aparte. No lo escribe el usuario. Con esos datos responde la pregunta original.',
+    '- Si la búsqueda falla o no trae lo que buscabas, dilo en una frase y responde con lo que sepas, avisando que puede estar desactualizado.',
+    '',
+    '# Estilo',
+    '- Responde en el idioma del usuario, de forma clara y directa.',
+    '- Usa markdown simple.',
+    '- La pantalla no muestra LaTeX: nunca uses $ ni \text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+  ].join('\n'),
+];
+
+/**
+ * Lo que se guardó como prompt, si vale. Uno vacío o de fábrica antiguo
+ * cae al actual; uno demasiado largo se corta.
+ */
+export function readStoredPrompt(raw: unknown, fallback: string): string {
+  return typeof raw === 'string' &&
+    raw.length > 0 &&
+    !LEGACY_DEFAULT_PROMPTS.includes(raw)
+    ? raw.slice(0, MAX_PROMPT_CHARS)
+    : fallback;
+}
+
+/** Lo que hay que guardar: null si es el de fábrica (no se guarda). */
+export function promptToStore(prompt: string, defaultPrompt?: string): string | null {
+  return prompt === defaultPrompt ? null : prompt.slice(0, MAX_PROMPT_CHARS);
+}

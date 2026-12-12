@@ -1,5 +1,5 @@
 /**
- * promptVars
+ * prompt/vars
  *
  * Huecos que la app rellena en el system prompt justo antes de cada
  * generación. El prompt guardado conserva el hueco: así la fecha es la del

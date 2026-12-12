@@ -1,0 +1,13 @@
+/**
+ * El system prompt: el de fábrica, cómo se guarda y se lee el del usuario,
+ * sus huecos ({fecha}) y la petición que se arma con él.
+ */
+
+export {
+  DEFAULT_SYSTEM_PROMPT,
+  MAX_PROMPT_CHARS,
+  promptToStore,
+  readStoredPrompt,
+} from './defaults';
+export {fechaLarga, fillPromptVars} from './vars';
+export {buildRequest, replaceSystemPrompt, seedHistory, systemMessage} from './build';

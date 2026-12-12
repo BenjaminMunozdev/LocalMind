@@ -16,7 +16,7 @@
 import {AppState} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
-import {readLastExit, type LastExit} from './exitReason';
+import {readLastExit, type LastExit} from './lifecycle/exitReason';
 
 export const LOG_FILE_NAME = 'LocalMind-registro.md';
 const PREVIOUS_FILE_NAME = 'LocalMind-registro-anterior.md';

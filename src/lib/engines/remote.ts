@@ -9,6 +9,7 @@
 import type {ChatEngine, ChatRequest, ChatResult} from '../chat/types';
 import {streamChat, type ClientOptions, type ProviderConfig, type StreamCall} from '../openai/client';
 import {ProviderError} from '../openai/errors';
+import {resolveProviderConfig} from '../providers';
 
 export interface RemoteEngine extends ChatEngine {
   readonly kind: 'remote';
@@ -122,4 +123,13 @@ export function createRemoteEngine(options: RemoteEngineOptions): RemoteEngine {
       current?.abort();
     },
   };
+}
+
+/** El motor de un modelo remoto. La clave se pide en cada completion. */
+export function remoteEngineFor(providerId: string, model: string): ChatEngine {
+  return createRemoteEngine({
+    providerId,
+    model,
+    resolveConfig: () => resolveProviderConfig(providerId),
+  });
 }

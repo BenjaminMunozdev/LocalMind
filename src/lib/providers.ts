@@ -25,8 +25,10 @@ import {
   saveSecret,
   type SecretState,
 } from './secrets';
+import type {ProviderTag} from './chats';
 import {
   clearCatalog,
+  loadCatalog,
   loadProvider,
   loadProviders,
   MAX_PROVIDER_NAME,
@@ -34,6 +36,7 @@ import {
   newProviderId,
   removeProvider,
   upsertProvider,
+  type ActiveModel,
   type StoredProvider,
 } from './storage';
 
@@ -316,4 +319,21 @@ export function displayModelId(id: string): string {
 export function hostOf(baseUrl: string): string {
   const match = baseUrl.match(/^https?:\/\/([^/?#]+)/i);
   return match ? match[1] : baseUrl;
+}
+
+/** Ventana del modelo según la última lista del proveedor; 0 si no se sabe. */
+export function catalogContextOf(providerId: string, modelId: string): number {
+  return (
+    loadCatalog(providerId)?.models.find(m => m.id === modelId)
+      ?.contextLength ?? 0
+  );
+}
+
+/** Etiqueta de proveedor para el historial, con su nombre de ahora. */
+export function providerTagOf(active: ActiveModel | null): ProviderTag | null {
+  if (active?.kind !== 'remote') {
+    return null;
+  }
+  const provider = loadProvider(active.providerId);
+  return provider ? {id: provider.id, name: provider.name} : null;
 }

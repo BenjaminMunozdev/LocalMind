@@ -4,7 +4,7 @@
  * @format
  */
 
-import {isMemoryDeath, memoryDeathText} from '../src/lib/exitReason';
+import {isMemoryDeath, memoryDeathText} from '../src/lib/lifecycle/exitReason';
 
 const exit = (reason: number, status: number, importance: number) => ({
   reason,

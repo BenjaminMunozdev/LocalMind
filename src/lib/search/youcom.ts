@@ -11,7 +11,7 @@
  * limited"). Por eso es una fuente más de la cadena y nunca la única.
  */
 
-import {fetchText} from './http';
+import {fetchText} from '../http';
 
 const ENDPOINT = 'https://api.you.com/mcp/free';
 

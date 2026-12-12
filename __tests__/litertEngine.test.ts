@@ -339,3 +339,27 @@ describe('imágenes', () => {
     expect(native.send).toHaveBeenCalledWith('¿qué es?', {enableThinking: false});
   });
 });
+
+describe('CPU o GPU por archivo', () => {
+  const {
+    liteRtChoosesCpu,
+    rememberLiteRtGpu,
+  } = require('../src/lib/engines/litert');
+  const storage = require('../src/lib/storage');
+  const PATH = '/m/gemma.litertlm';
+
+  beforeEach(() => storage.resetAll());
+
+  it('la elección del aviso se guarda y vale para las cargas automáticas', () => {
+    expect(liteRtChoosesCpu(PATH, undefined)).toBe(false);
+    expect(liteRtChoosesCpu(PATH, true)).toBe(true);
+    expect(liteRtChoosesCpu(PATH, undefined)).toBe(true);
+  });
+
+  it('una GPU que falló manda la siguiente a CPU, y una carga en CPU lo olvida', () => {
+    rememberLiteRtGpu(PATH, {gpu: false, gpuError: 'sin OpenCL'});
+    expect(storage.hasGpuFailed(PATH)).toBe(true);
+    rememberLiteRtGpu(PATH, {gpu: false, gpuError: null});
+    expect(storage.hasGpuFailed(PATH)).toBe(false);
+  });
+});

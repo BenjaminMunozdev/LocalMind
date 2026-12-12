@@ -2,17 +2,21 @@
  * @format
  */
 
-import type * as StorageModule from '../src/lib/storage';
-import type {StoredBlock, StoredMessage} from '../src/lib/storage';
+import type * as StorageOnly from '../src/lib/storage';
+import type * as ChatsModule from '../src/lib/chats';
+
+/** Ajustes, modelos y chats juntos: las pruebas los recorren a la vez. */
+type StorageModule = typeof StorageOnly & typeof ChatsModule;
+import type {StoredBlock, StoredMessage} from '../src/lib/chats';
 
 /**
  * Carga storage.ts en un registro de módulos limpio, simulando un arranque
  * de la app. El almacén MMKV mockeado vive en globalThis, así que sobrevive.
  */
-function bootApp(): typeof StorageModule {
-  let mod!: typeof StorageModule;
+function bootApp(): StorageModule {
+  let mod!: StorageModule;
   jest.isolateModules(() => {
-    mod = require('../src/lib/storage');
+    mod = {...require('../src/lib/storage'), ...require('../src/lib/chats')};
   });
   return mod;
 }
@@ -215,7 +219,7 @@ describe('storage · migración desde la versión 1', () => {
     store.set('model.sizeBytes', 42);
 
     const s = bootApp();
-    const defaults: StorageModule.Settings = {
+    const defaults: StorageOnly.Settings = {
       temperature: 0.7,
       contextTokens: null,
       systemPrompt: 'por defecto',
@@ -235,7 +239,7 @@ describe('storage · migración desde la versión 1', () => {
 });
 
 describe('storage · ajustes', () => {
-  const defaults: StorageModule.Settings = {
+  const defaults: StorageOnly.Settings = {
     temperature: 0.7,
     contextTokens: null,
     systemPrompt: 'por defecto',

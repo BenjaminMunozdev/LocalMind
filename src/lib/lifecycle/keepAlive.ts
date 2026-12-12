@@ -25,6 +25,11 @@ interface KeepAliveNative {
 const native: KeepAliveNative | null =
   (NativeModules.LocalMindKeepAlive as KeepAliveNative | undefined) ?? null;
 
+/** Lo que dice la notificación permanente en cada estado. */
+export const aliveText = (name: string | null) => `${name ?? 'modelo'} en memoria`;
+export const loadingText = (name: string) => `cargando ${name}`;
+export const ALIVE_GENERATING = 'generando respuesta';
+
 /** A partir de Android 13 la notificación necesita permiso; el servicio no. */
 const NOTIFICATION_PERMISSION_SDK = 33;
 

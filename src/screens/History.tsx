@@ -174,6 +174,15 @@ export default function History({
         <Text style={s.headerMeta}>{headerMeta}</Text>
       </View>
 
+      {/* Arriba, como en las demás apps de chat. */}
+      <Pressable
+        testID="new-conversation"
+        onPress={startNew}
+        style={({pressed}) => [s.newChat, pressed && s.pressed]}>
+        <Text style={s.newChatText}>+ nueva conversación</Text>
+        <Text style={s.settingsHint}>la actual queda guardada aquí</Text>
+      </Pressable>
+
       <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
         {count === 0 ? (
           <View style={s.empty}>
@@ -196,13 +205,6 @@ export default function History({
       </ScrollView>
 
       <View style={s.footer}>
-        <Pressable
-          testID="new-conversation"
-          onPress={startNew}
-          style={({pressed}) => [s.settings, pressed && s.pressed]}>
-          <Text style={s.settingsText}>+ nueva conversación</Text>
-          <Text style={s.settingsHint}>la actual queda guardada aquí</Text>
-        </Pressable>
         <Text
           style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
           {index.dropped > 0
@@ -293,7 +295,7 @@ const s = StyleSheet.create({
   emptyText: {...type.secondary, color: color.text.tertiary},
 
   footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
-  settings: {
+  newChat: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -303,7 +305,7 @@ const s = StyleSheet.create({
     borderBottomWidth: hairline,
     borderBottomColor: color.border.divider,
   },
-  settingsText: {...type.label, color: color.text.secondary},
+  newChatText: {...type.label, color: color.text.primary},
   settingsHint: {...type.label, color: color.text.tertiary},
   note: {
     ...type.label,

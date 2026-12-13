@@ -37,6 +37,19 @@ Medido en un POCO F6 (8 GB de RAM), build release:
 | Gemma 4 E2B | LiteRT-LM, GPU | 25,0 tok/s |
 | Gemma 4 E4B | LiteRT-LM, GPU | 11,8 tok/s |
 
+### Frente a otras apps
+
+Mismo teléfono y mismos modelos, con la configuración de fábrica de cada app y las demás apps cerradas (13 de diciembre de 2026):
+
+| Modelo | App | Resultado |
+|---|---|---|
+| Nemotron 3.5 Bolt E4B (Q3_K_XL, 3,9 GB) | PocketPal | Android la cierra por falta de memoria a los ~20 s de empezar a cargar (2 de 2 intentos) |
+| | LocalMind | Carga en 5,1 s y escribe a 6,6 tok/s |
+| Gemma 4 E4B (`.litertlm`) | Galería de Google AI Edge | Lo carga en la GPU (13,8 s), pero ocupa 3,8 GB de memoria gráfica y el teléfono se queda sin memoria: se traba y Android termina cerrando la app |
+| | LocalMind | Carga en CPU en 1,1 s y escribe a 9,0 tok/s, con 3,5 GB libres |
+
+Las tres apps avisan antes de cargar que el modelo puede no caber. La diferencia es que LocalMind elige la configuración de carga según la memoria libre del teléfono.
+
 ## Stack
 
 React Native 0.86 · TypeScript · llama.rn · LiteRT-LM · MMKV · Kotlin (módulos nativos: LiteRT-LM, Keystore, servicio en primer plano) · Jest

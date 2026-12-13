@@ -109,6 +109,8 @@ export interface SessionMeta {
    * false: basta un turno remoto para que el historial entero se haya enviado.
    */
   leftDevice?: boolean;
+  /** Marcada como favorita: sale arriba y el tope del historial no la borra. */
+  favorite?: boolean;
 }
 
 /** Cómo se describe el modelo de una conversación al guardarla. */
@@ -319,7 +321,7 @@ function isSessionMeta(value: unknown): value is SessionMeta {
  * no se sabe no se puede afirmar.
  */
 function cleanMeta(meta: SessionMeta): SessionMeta {
-  const {provider, engine, leftDevice, ...rest} = meta;
+  const {provider, engine, leftDevice, favorite, ...rest} = meta;
   return {
     ...rest,
     ...(isProviderTag(provider)
@@ -329,6 +331,7 @@ function cleanMeta(meta: SessionMeta): SessionMeta {
       ? {engine: {runtime: engine.runtime, backend: engine.backend}}
       : {}),
     ...(leftDevice === true ? {leftDevice: true} : {}),
+    ...(favorite === true ? {favorite: true} : {}),
   };
 }
 
@@ -377,13 +380,15 @@ export function enforceBudget(s: Store, index: ChatIndex, keepId: string): ChatI
   while (sessions.length > MAX_SESSIONS || total() > MAX_TOTAL_BYTES) {
     let victim = -1;
     for (let i = sessions.length - 1; i >= 0; i--) {
-      if (sessions[i].id !== keepId) {
+      // Las favoritas no se descartan nunca, aunque el historial pase el tope.
+      if (sessions[i].id !== keepId && !sessions[i].favorite) {
         victim = i;
         break;
       }
     }
     if (victim === -1) {
-      // Solo queda la abierta: su propio tope por conversación ya la acota.
+      // Solo quedan la abierta y las favoritas: el tope por conversación las
+      // acota a cada una.
       break;
     }
     const [gone] = sessions.splice(victim, 1);

@@ -131,6 +131,7 @@ import {
   loadSession,
   openSession,
   saveChatState,
+  setSessionFavorite,
   startNewSession,
   type SessionOrigin,
   type StoredBlock,
@@ -1186,6 +1187,11 @@ export function useLlamaModel(): UseLlamaModel {
     [adopt],
   );
 
+  const setConversationFavorite = useCallback((id: string, favorite: boolean) => {
+    setSessionFavorite(id, favorite);
+    setConversationVersion(v => v + 1);
+  }, []);
+
   const listConversations = useCallback(() => loadIndex(), []);
   const currentBlocks = useCallback(() => blocksRef.current, []);
 
@@ -1266,6 +1272,7 @@ export function useLlamaModel(): UseLlamaModel {
     newConversation,
     openConversation,
     deleteConversation,
+    setConversationFavorite,
     listConversations,
     currentBlocks,
     conversationVersion,

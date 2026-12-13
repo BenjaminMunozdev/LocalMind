@@ -78,6 +78,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
     newConversation: jest.fn(),
     openConversation: jest.fn(),
     deleteConversation: jest.fn(),
+    setConversationFavorite: jest.fn(),
     listConversations: jest.fn(() => ({
       sessions: [],
       dropped: 0,

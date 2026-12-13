@@ -44,12 +44,12 @@ function SessionRow({
   session,
   open,
   onPick,
-  onDelete,
+  onOptions,
 }: {
   session: SessionMeta;
   open: boolean;
   onPick: () => void;
-  onDelete: () => void;
+  onOptions: () => void;
 }) {
   // Con qué se habló, y si la conversación llegó a salir del dispositivo:
   // basta un turno remoto para que el historial entero se haya enviado, así
@@ -67,7 +67,7 @@ function SessionRow({
     .filter(Boolean)
     .join(' · ');
 
-  // Como en el selector de modelos: el borrado por pulsación larga no se
+  // Como en el selector de modelos: lo que abre la pulsación larga no se
   // descubre solo, así que la fila lo anuncia al tocarla.
   const [touched, setTouched] = useState(false);
 
@@ -75,20 +75,20 @@ function SessionRow({
     <Pressable
       testID={`session-${session.id}`}
       onPress={onPick}
-      onLongPress={onDelete}
+      onLongPress={onOptions}
       onPressIn={() => setTouched(true)}
       onPressOut={() => setTouched(false)}
       style={[s.row, touched && s.pressed]}>
       <View style={s.rowHead}>
         <Text style={s.mark}>{open ? '›' : ''}</Text>
         <Text style={s.title} numberOfLines={1}>
-          {session.title}
+          {session.favorite ? `★ ${session.title}` : session.title}
         </Text>
         {open && <Text style={s.current}>ABIERTA</Text>}
       </View>
       <View style={s.metaRow}>
         <Text style={s.meta}>{meta}</Text>
-        {touched && <Text style={s.hint}>mantener para borrar</Text>}
+        {touched && <Text style={s.hint}>mantener para opciones</Text>}
       </View>
     </Pressable>
   );
@@ -124,7 +124,7 @@ export default function History({
     [llm, onClose],
   );
 
-  const handleDelete = useCallback(
+  const confirmDelete = useCallback(
     (session: SessionMeta) => {
       Alert.alert(
         'borrar conversación',
@@ -145,6 +145,24 @@ export default function History({
     [llm],
   );
 
+  // Mantener pulsada una fila: marcarla como favorita (o quitarla) o borrarla.
+  const handleOptions = useCallback(
+    (session: SessionMeta) => {
+      Alert.alert(session.title, undefined, [
+        {text: 'cancelar', style: 'cancel'},
+        {text: 'borrar', style: 'destructive', onPress: () => confirmDelete(session)},
+        {
+          text: session.favorite ? 'quitar de favoritos' : '★ favorito',
+          onPress: () => {
+            llm.setConversationFavorite(session.id, !session.favorite);
+            setIndex(llm.listConversations());
+          },
+        },
+      ]);
+    },
+    [llm, confirmDelete],
+  );
+
   // Con la conversación abierta vacía no hay nada que archivar: solo vuelve.
   const startNew = useCallback(() => {
     if (llm.hasConversation()) {
@@ -152,6 +170,19 @@ export default function History({
     }
     onClose();
   }, [llm, onClose]);
+
+  // Favoritos arriba; dentro de cada grupo, el orden del índice (reciente primero).
+  const favorites = index.sessions.filter(m => m.favorite);
+  const recent = index.sessions.filter(m => !m.favorite);
+  const rowOf = (session: SessionMeta) => (
+    <SessionRow
+      key={session.id}
+      session={session}
+      open={session.id === llm.currentConversationId}
+      onPick={() => handlePick(session)}
+      onOptions={() => handleOptions(session)}
+    />
+  );
 
   const totalBytes = index.sessions.reduce((sum, m) => sum + m.bytes, 0);
   const count = index.sessions.length;
@@ -191,16 +222,15 @@ export default function History({
               primer mensaje.
             </Text>
           </View>
+        ) : favorites.length === 0 ? (
+          recent.map(rowOf)
         ) : (
-          index.sessions.map(session => (
-            <SessionRow
-              key={session.id}
-              session={session}
-              open={session.id === llm.currentConversationId}
-              onPick={() => handlePick(session)}
-              onDelete={() => handleDelete(session)}
-            />
-          ))
+          <>
+            <Text style={[s.section, s.sectionFirst]}>FAVORITOS</Text>
+            {favorites.map(rowOf)}
+            {recent.length > 0 && <Text style={s.section}>RECIENTES</Text>}
+            {recent.map(rowOf)}
+          </>
         )}
       </ScrollView>
 
@@ -216,7 +246,7 @@ export default function History({
                 index.droppedAt ? ` · ${relativeTime(index.droppedAt)}` : ''
               }. `
             : ''}
-          mantén pulsada una fila para borrarla.
+          mantén pulsada una fila para marcarla como favorita o borrarla.
         </Text>
       </View>
     </View>
@@ -287,6 +317,16 @@ const s = StyleSheet.create({
   },
   meta: {...type.label, color: color.text.tertiary},
   hint: {...type.label, color: color.text.secondary},
+
+  // Como las secciones del selector de modelos.
+  section: {
+    ...type.label,
+    color: color.text.tertiary,
+    paddingHorizontal: space.screen,
+    paddingTop: metric.settings.sectionTopLoose,
+    paddingBottom: metric.settings.sectionGap,
+  },
+  sectionFirst: {paddingTop: metric.settings.sectionTop},
 
   empty: {
     paddingHorizontal: space.screen,

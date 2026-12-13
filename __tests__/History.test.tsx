@@ -96,6 +96,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     newConversation: jest.fn(),
     openConversation: jest.fn(),
     deleteConversation: jest.fn(),
+    setConversationFavorite: jest.fn(),
     listConversations: jest.fn(() => index),
     currentBlocks: jest.fn(() => []),
     conversationVersion: 0,
@@ -219,18 +220,23 @@ describe('Historial', () => {
     const tree = await mount(llm);
     const row = tree.root.findByProps({testID: 'session-c-1'});
 
-    expect(textOf(tree)).not.toContain('mantener para borrar');
+    expect(textOf(tree)).not.toContain('mantener para opciones');
     await ReactTestRenderer.act(async () => {
       row.props.onPressIn();
     });
-    expect(textOf(tree)).toContain('mantener para borrar');
+    expect(textOf(tree)).toContain('mantener para opciones');
 
     await ReactTestRenderer.act(async () => {
       row.props.onLongPress();
     });
+    const [, , options] = spy.mock.calls[0] as any;
+    expect(options.map((b: any) => b.text)).toEqual(['cancelar', 'borrar', '★ favorito']);
+    await ReactTestRenderer.act(async () => {
+      options[1].onPress();
+    });
     expect(llm.deleteConversation).not.toHaveBeenCalled();
 
-    const [, , buttons] = spy.mock.calls[0] as any;
+    const [, , buttons] = spy.mock.calls[1] as any;
     expect(buttons.map((b: any) => b.text)).toEqual(['cancelar', 'borrar']);
     await ReactTestRenderer.act(async () => {
       buttons[1].onPress();
@@ -238,6 +244,60 @@ describe('Historial', () => {
     expect(llm.deleteConversation).toHaveBeenCalledWith('c-1');
 
     spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('mantener pulsada una fila la marca como favorita', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const llm = makeLlm();
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'session-c-1'}).props.onLongPress();
+    });
+    const [, , options] = spy.mock.calls[0] as any;
+    await ReactTestRenderer.act(async () => {
+      options[2].onPress();
+    });
+    expect(llm.setConversationFavorite).toHaveBeenCalledWith('c-1', true);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('los favoritos van arriba, con su estrella, y se pueden quitar', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const index: ChatIndex = {
+      ...INDEX,
+      sessions: [INDEX.sessions[0], {...INDEX.sessions[1], favorite: true}],
+    };
+    const llm = makeLlm(index);
+    const tree = await mount(llm);
+    const text = textOf(tree);
+
+    // La favorita es la más antigua, pero sale primero.
+    expect(text.indexOf('FAVORITOS')).toBeLessThan(text.indexOf('★ resumen del contrato'));
+    expect(text.indexOf('★ resumen del contrato')).toBeLessThan(text.indexOf('RECIENTES'));
+    expect(text.indexOf('RECIENTES')).toBeLessThan(text.indexOf('por qué se come la memoria'));
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'session-c-1'}).props.onLongPress();
+    });
+    const [, , options] = spy.mock.calls[0] as any;
+    expect(options[2].text).toBe('quitar de favoritos');
+    await ReactTestRenderer.act(async () => {
+      options[2].onPress();
+    });
+    expect(llm.setConversationFavorite).toHaveBeenCalledWith('c-1', false);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('sin favoritos no hay secciones: la lista de siempre', async () => {
+    const tree = await mount(makeLlm());
+    expect(textOf(tree)).not.toContain('FAVORITOS');
+    expect(textOf(tree)).not.toContain('RECIENTES');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

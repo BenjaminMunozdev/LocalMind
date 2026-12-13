@@ -215,6 +215,8 @@ export interface UseLlamaModel {
   openConversation: (id: string) => void;
   /** Borra una del historial. Si es la abierta, deja una en blanco. */
   deleteConversation: (id: string) => void;
+  /** Marca o desmarca una conversación como favorita. */
+  setConversationFavorite: (id: string, favorite: boolean) => void;
   /** Índice del historial: metadatos y cuenta de descartes por tope. */
   listConversations: () => ChatIndex;
   /** Transcript de la conversación que se acaba de abrir o empezar. */

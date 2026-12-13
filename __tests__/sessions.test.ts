@@ -142,6 +142,41 @@ describe('historial · al abrir la app', () => {
   });
 });
 
+describe('historial · favoritos', () => {
+  it('marcar y desmarcar se guarda, y seguir escribiendo no lo pierde', () => {
+    const s = bootApp();
+    s.saveChatState([block('u-1', 'receta')], messages);
+    const id = s.currentSessionId();
+    const updatedAt = s.loadIndex().sessions[0].updatedAt;
+
+    s.setSessionFavorite(id, true);
+    expect(bootApp().loadIndex().sessions[0].favorite).toBe(true);
+    // Marcar no es usarla: no sube en el historial.
+    expect(s.loadIndex().sessions[0].updatedAt).toBe(updatedAt);
+
+    s.saveChatState([block('u-1', 'receta'), block('u-2', 'y otra')], messages);
+    expect(s.loadIndex().sessions[0].favorite).toBe(true);
+
+    s.setSessionFavorite(id, false);
+    expect('favorite' in bootApp().loadIndex().sessions[0]).toBe(false);
+  });
+
+  it('el tope del historial nunca descarta una favorita', () => {
+    const s = bootApp();
+    s.saveChatState([block('u-0', 'la primera, favorita')], messages);
+    s.setSessionFavorite(s.currentSessionId(), true);
+    for (let i = 1; i < s.MAX_SESSIONS + 5; i++) {
+      s.startNewSession();
+      s.saveChatState([block(`u-${i}`, `charla ${i}`)], messages);
+    }
+
+    const titles = s.loadIndex().sessions.map(m => m.title);
+    expect(titles).toContain('la primera, favorita');
+    expect(titles).not.toContain('charla 1');
+    expect(titles).toHaveLength(s.MAX_SESSIONS);
+  });
+});
+
 describe('historial · imágenes en uso', () => {
   it('junta las imágenes de todas las conversaciones guardadas', () => {
     const s = bootApp();

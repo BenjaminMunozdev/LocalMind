@@ -154,6 +154,7 @@ export function saveChatState(
       ...(origin.engine ? {engine: {...origin.engine}} : {}),
       // Salir del dispositivo no se deshace.
       ...(previous?.leftDevice || origin.leftDevice ? {leftDevice: true} : {}),
+      ...(previous?.favorite ? {favorite: true} : {}),
     };
     const merged = [...index.sessions.filter(m => m.id !== id), meta];
     writeIndex(s, enforceBudget(s, {...index, sessions: merged}, id));
@@ -208,6 +209,39 @@ export function openSession(id: string): ChatState | null {
     return null;
   }
   return loadSession(id);
+}
+
+/**
+ * Marca o desmarca una conversación como favorita. No cambia su fecha: marcar
+ * no es usarla. Devuelve el índice resultante. Nunca lanza.
+ */
+export function setSessionFavorite(id: string, favorite: boolean): ChatIndex {
+  const s = ready();
+  if (!s) {
+    return {...EMPTY_INDEX};
+  }
+  try {
+    const index = readIndex(s);
+    const next = {
+      ...index,
+      sessions: index.sessions.map(m => {
+        if (m.id !== id) {
+          return m;
+        }
+        const meta: SessionMeta = {...m};
+        if (favorite) {
+          meta.favorite = true;
+        } else {
+          delete meta.favorite;
+        }
+        return meta;
+      }),
+    };
+    writeIndex(s, next);
+    return next;
+  } catch {
+    return loadIndex();
+  }
 }
 
 /** Borra una conversación del historial. Devuelve el índice resultante. */

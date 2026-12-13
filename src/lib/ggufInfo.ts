@@ -58,6 +58,7 @@ const FTYPE: Record<number, string> = {
   38: 'MXFP4_MOE',
   39: 'NVFP4',
   40: 'Q1_0',
+  41: 'Q2_0',
 };
 
 function asNumber(value: unknown): number | undefined {

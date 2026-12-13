@@ -37,6 +37,13 @@ describe('readGgufInfo', () => {
     expect(info.contextLength).toBe(4096);
   });
 
+  it('reconoce Q2_0, el formato ternario de Ternary Bonsai', async () => {
+    mockInfo.mockResolvedValue({'general.file_type': 41});
+
+    const info = await readGgufInfo('/Ternary-Bonsai-2-9B.gguf');
+    expect(info.quantization).toBe('Q2_0');
+  });
+
   it('deja la cuantización sin etiqueta si el ftype no está en la tabla', async () => {
     // 5 y 6 son valores retirados de llama.cpp.
     mockInfo.mockResolvedValue({'general.file_type': 5});

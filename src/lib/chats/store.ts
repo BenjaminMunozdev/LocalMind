@@ -25,6 +25,7 @@ import {
   utf8Length,
   writeIndex,
   titleOf,
+  imagesOf,
   type ChatIndex,
   type ChatState,
   type SessionMeta,
@@ -236,4 +237,33 @@ export function leftDeviceOf(sessionId: string): boolean {
   return (
     loadIndex().sessions.find(m => m.id === sessionId)?.leftDevice === true
   );
+}
+
+/**
+ * Imágenes que todavía usa alguna conversación guardada (la abierta incluida).
+ * Lee todas las conversaciones: el historial completo cabe en 2 MB. Nunca
+ * lanza; si el almacén no abre, devuelve null, para que nadie lo tome como
+ * «ninguna imagen en uso» y borre de más.
+ */
+export function imagesInUse(): Set<string> | null {
+  const s = ready();
+  if (!s) {
+    return null;
+  }
+  try {
+    const ids = new Set(readIndex(s).sessions.map(m => m.id));
+    const current = s.getString(KEYS.chatCurrent);
+    if (current) {
+      ids.add(current);
+    }
+    const inUse = new Set<string>();
+    for (const id of ids) {
+      for (const path of imagesOf(loadSession(id)?.blocks ?? [])) {
+        inUse.add(path);
+      }
+    }
+    return inUse;
+  } catch {
+    return null;
+  }
 }

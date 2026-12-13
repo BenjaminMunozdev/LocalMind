@@ -126,6 +126,11 @@ export interface ChatIndex {
   droppedAt: number | null;
 }
 
+/** Rutas de las imágenes adjuntas en estos bloques. */
+export function imagesOf(blocks: readonly StoredBlock[]): string[] {
+  return blocks.flatMap(b => b.images ?? []);
+}
+
 /* ─── Validación ─── */
 
 export function isStoredBlock(value: unknown): value is StoredBlock {

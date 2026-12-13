@@ -40,3 +40,35 @@ export async function pickImage(): Promise<string | null> {
 export function imageUri(path: string): string {
   return path.startsWith('file://') ? path : `file://${path}`;
 }
+
+/** Solo se borran copias propias: nunca un archivo fuera de IMAGES_DIR. */
+function ownImage(path: string): boolean {
+  return path.startsWith(`${IMAGES_DIR}/`) && !path.includes('/../');
+}
+
+/** Borra las copias de estas imágenes. Nunca lanza. */
+export async function deleteImages(paths: readonly string[]): Promise<void> {
+  await Promise.all(
+    paths.filter(ownImage).map(path => fs.unlink(path).catch(() => {})),
+  );
+}
+
+/**
+ * Borra las copias que ya no usa ninguna conversación: las de conversaciones
+ * que el tope del historial descartó, o las de bloques recortados. Se llama
+ * al arrancar, cuando no puede haber una imagen elegida a medio enviar.
+ * Devuelve cuántas borró. Nunca lanza.
+ */
+export async function sweepImages(inUse: ReadonlySet<string>): Promise<number> {
+  try {
+    const names = await fs.ls(IMAGES_DIR);
+    const orphans = names
+      .map(name => `${IMAGES_DIR}/${name}`)
+      .filter(path => !inUse.has(path));
+    await deleteImages(orphans);
+    return orphans.length;
+  } catch {
+    // Sin carpeta de imágenes: nada que limpiar.
+    return 0;
+  }
+}

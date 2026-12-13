@@ -114,6 +114,25 @@ describe('historial · varias conversaciones', () => {
   });
 });
 
+describe('historial · imágenes en uso', () => {
+  it('junta las imágenes de todas las conversaciones guardadas', () => {
+    const s = bootApp();
+    s.saveChatState([{...block('u-1', 'mira'), images: ['/d/images/1.jpg']}], messages);
+    s.startNewSession();
+    s.saveChatState([{...block('u-2', 'y esta'), images: ['/d/images/2.png']}], messages);
+
+    expect([...s.imagesInUse()!].sort()).toEqual(['/d/images/1.jpg', '/d/images/2.png']);
+  });
+
+  it('una conversación borrada deja de usar sus imágenes', () => {
+    const s = bootApp();
+    s.saveChatState([{...block('u-1', 'mira'), images: ['/d/images/1.jpg']}], messages);
+    s.deleteSession(s.currentSessionId());
+
+    expect(s.imagesInUse()!.size).toBe(0);
+  });
+});
+
 describe('historial · topes', () => {
   it('descarta las más antiguas al pasarse de conversaciones', () => {
     const s = bootApp();

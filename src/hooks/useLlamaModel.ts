@@ -80,6 +80,7 @@ import {
   usableTotalBytes,
 } from '../lib/engines/loadPlan';
 import {remoteEngineFor} from '../lib/engines/remote';
+import {deleteImages, sweepImages} from '../lib/images';
 import {catalogContextOf, displayModelId, providerTagOf} from '../lib/providers';
 import {
   ejecutarBusqueda,
@@ -123,8 +124,11 @@ import {
 import {
   deleteSession,
   currentSessionId,
+  imagesInUse,
+  imagesOf,
   loadChatState,
   loadIndex,
+  loadSession,
   openSession,
   saveChatState,
   startNewSession,
@@ -1135,6 +1139,23 @@ export function useLlamaModel(): UseLlamaModel {
     setConversationVersion(v => v + 1);
   }, []);
 
+  // Al arrancar, las copias de imágenes que ya no usa ninguna conversación
+  // (descartadas por el tope del historial o recortadas) se borran. Un poco
+  // después, para no competir con la carga del modelo.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const inUse = imagesInUse();
+      if (inUse) {
+        sweepImages(inUse).then(n => {
+          if (n > 0) {
+            console.info(`[imagenes] ${n} sin conversación, borradas`);
+          }
+        });
+      }
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const newConversation = useCallback(() => {
     startNewSession();
     adopt([], []);
@@ -1151,7 +1172,10 @@ export function useLlamaModel(): UseLlamaModel {
   const deleteConversation = useCallback(
     (id: string) => {
       const wasOpen = id === currentSessionId();
+      // Las imágenes adjuntas son copias propias: se van con la conversación.
+      const images = imagesOf(loadSession(id)?.blocks ?? []);
       deleteSession(id);
+      deleteImages(images);
       if (wasOpen) {
         // deleteSession ya dejó una conversación en blanco como la abierta.
         adopt([], []);

@@ -6,5 +6,6 @@
  */
 
 export * from './files';
+export * from './footprint';
 export * from './installed';
 export * from './mmproj';

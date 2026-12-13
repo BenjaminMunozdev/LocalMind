@@ -52,7 +52,11 @@ export interface LoadPlan {
   fits: boolean;
 }
 
-/** Memoria estimada de un modelo cargado con o sin repack. */
+/**
+ * Memoria estimada de un modelo cargado con o sin repack. `modelBytes` es lo
+ * que ocupará, no lo que pesa el archivo: las tablas que se leen por filas ya
+ * vienen descontadas (models/footprint).
+ */
 export function estimateNeedBytes(
   modelBytes: number,
   nCtx: number,

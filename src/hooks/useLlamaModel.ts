@@ -52,6 +52,7 @@ import {
   mmprojPathFor,
   pickMmprojFor,
   purgeLegacyModelCache,
+  residentModelBytes,
   type InstalledModel,
 } from '../lib/models';
 
@@ -551,7 +552,11 @@ export function useLlamaModel(): UseLlamaModel {
       ]);
       // El lector se suma al modelo: la estimación de memoria cuenta los dos.
       const mmprojBytes = mmprojPath ? (await fileSizeOf(mmprojPath)) ?? 0 : 0;
-      const modelBytes = fileBytes != null ? fileBytes + mmprojBytes : null;
+      // Lo que ocupará en memoria, sin las tablas que se leen por filas (ver
+      // models/footprint).
+      const residentBytes =
+        fileBytes != null ? await residentModelBytes(path, fileBytes) : null;
+      const modelBytes = residentBytes != null ? residentBytes + mmprojBytes : null;
       // CPU elegida por el usuario en el aviso de GPU (ahora o antes).
       const chosenCpu = isLiteRtModel(path) && liteRtChoosesCpu(path, options.cpu);
       let engine: LocalEngine | LiteRtEngine;
@@ -837,7 +842,11 @@ export function useLlamaModel(): UseLlamaModel {
       const plan =
         path && isLiteRtModel(path)
           ? planLiteRtLoad({modelBytes: sizeBytes, availBytes, nCtx})
-          : planLoad({modelBytes: sizeBytes, availBytes, nCtx});
+          : planLoad({
+              modelBytes: path ? await residentModelBytes(path, sizeBytes) : sizeBytes,
+              availBytes,
+              nCtx,
+            });
       if (plan.fits) {
         return null;
       }

@@ -40,6 +40,7 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
   - Keystore para las claves (`SecretStore`).
   - Servicio en primer plano (`KeepAlive`).
   - Lecturas de memoria (`Memory`).
+  - Tamaño de los tensores de un `.gguf`, leído de la cabecera (`Gguf`).
   - LiteRT-LM (`LiteRt`).
 
   Cada módulo nuevo necesita su mock en `jest.setup.js`.

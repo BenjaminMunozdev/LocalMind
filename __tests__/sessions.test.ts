@@ -114,6 +114,34 @@ describe('historial · varias conversaciones', () => {
   });
 });
 
+describe('historial · al abrir la app', () => {
+  it('empieza una conversación nueva y la anterior queda en el historial', () => {
+    const s = bootApp();
+    s.saveChatState([block('u-1', 'ayer')], messages);
+    const before = s.currentSessionId();
+
+    const app = bootApp();
+    app.startLaunchSession();
+    expect(app.currentSessionId()).not.toBe(before);
+    expect(app.loadChatState()).toBeNull();
+    expect(app.loadIndex().sessions.map(m => m.id)).toEqual([before]);
+  });
+
+  it('si Android la cerró a mitad de una respuesta, reabre esa conversación', () => {
+    const s = bootApp();
+    s.saveChatState(
+      [block('u-1', 'cuéntame'), {id: 'partial-text', kind: 'text', text: 'Había una', partial: true}],
+      messages,
+    );
+    const before = s.currentSessionId();
+
+    const app = bootApp();
+    app.startLaunchSession();
+    expect(app.currentSessionId()).toBe(before);
+    expect(app.loadChatState()!.blocks).toHaveLength(2);
+  });
+});
+
 describe('historial · imágenes en uso', () => {
   it('junta las imágenes de todas las conversaciones guardadas', () => {
     const s = bootApp();

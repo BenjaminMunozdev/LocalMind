@@ -126,6 +126,14 @@ export interface ChatIndex {
   droppedAt: number | null;
 }
 
+/**
+ * La conversación terminó cortada: el sistema mató la app mientras el modelo
+ * escribía y lo último guardado es ese turno a medias.
+ */
+export function endsCut(blocks: readonly StoredBlock[]): boolean {
+  return blocks[blocks.length - 1]?.partial === true;
+}
+
 /** Rutas de las imágenes adjuntas en estos bloques. */
 export function imagesOf(blocks: readonly StoredBlock[]): string[] {
   return blocks.flatMap(b => b.images ?? []);

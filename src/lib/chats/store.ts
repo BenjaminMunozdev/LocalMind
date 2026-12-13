@@ -26,6 +26,7 @@ import {
   writeIndex,
   titleOf,
   imagesOf,
+  endsCut,
   type ChatIndex,
   type ChatState,
   type SessionMeta,
@@ -180,6 +181,19 @@ export function startNewSession(): string {
     // Sin almacén, la conversación nueva vive solo en memoria.
   }
   return id;
+}
+
+/**
+ * Al arrancar la app: empieza una conversación nueva y la anterior queda en
+ * el historial. Salvo que Android cerrara la app mientras el modelo escribía:
+ * entonces sigue abierta, para ver lo que alcanzó a escribir. Nunca lanza.
+ */
+export function startLaunchSession(): void {
+  const saved = loadChatState();
+  if (saved && endsCut(saved.blocks)) {
+    return;
+  }
+  startNewSession();
 }
 
 /** Abre una conversación del historial y devuelve su contenido. */

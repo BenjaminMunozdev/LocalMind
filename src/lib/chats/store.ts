@@ -106,8 +106,9 @@ export function loadChatState(): ChatState | null {
  * Escribe blocks y messages de la conversación abierta en una sola clave,
  * aplica el tope por conversación y actualiza el índice.
  *
- * Una conversación vacía no se indexa: «nueva» abre uno de estos huecos y
- * hasta el primer turno no hay nada que guardar.
+ * Una conversación sin mensajes no se indexa: «nueva» (y abrir la app) abre
+ * uno de estos huecos, y hasta el primer turno no hay nada que guardar. Los
+ * avisos del sistema solos («modelo cargado») no cuentan como conversación.
  */
 export function saveChatState(
   blocks: StoredBlock[],
@@ -126,7 +127,7 @@ export function saveChatState(
     // recién abierta trae ese único mensaje y sigue estando vacía.
     const persistable = messages.filter(m => m.role !== 'system');
 
-    if (blocks.length === 0 && persistable.length === 0) {
+    if (persistable.length === 0) {
       s.remove(KEYS.chatSession + id);
       writeIndex(s, {
         ...index,

@@ -77,6 +77,20 @@ describe('historial · varias conversaciones', () => {
     expect(s.loadIndex().sessions).toHaveLength(1);
   });
 
+  it('los avisos del sistema solos no son una conversación', () => {
+    const s = bootApp();
+    s.saveChatState([{id: 's-1', kind: 'system', level: 'info', text: 'modelo cargado · qwen.gguf'}], []);
+    expect(s.loadIndex().sessions).toHaveLength(0);
+
+    // En cuanto hay un turno, se guarda con sus avisos.
+    s.saveChatState(
+      [{id: 's-1', kind: 'system', level: 'info', text: 'modelo cargado · qwen.gguf'}, block('u-1', 'hola')],
+      messages,
+    );
+    expect(s.loadIndex().sessions).toHaveLength(1);
+    expect(s.loadChatState()!.blocks).toHaveLength(2);
+  });
+
   it('abrir una antigua la deja como la conversación en curso', () => {
     const s = bootApp();
     s.saveChatState([block('u-1', 'primera')], messages);

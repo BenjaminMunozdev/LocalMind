@@ -139,7 +139,7 @@ describe('lectura durante la generación', () => {
     (pick as jest.Mock).mockResolvedValue([
       {uri: 'content://modelo', name: 'modelo.gguf', size: 1024},
     ]);
-    saveChatState([{id: 'u-1', kind: 'user', text: 'hola'}], []);
+    saveChatState([{id: 'u-1', kind: 'user', text: 'hola'}], [{role: 'user', content: 'hola'}]);
   });
 
   it('pegado al fondo, la respuesta entra sin anunciarse', async () => {

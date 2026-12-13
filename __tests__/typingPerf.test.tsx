@@ -44,7 +44,7 @@ function seed() {
       text: `respuesta ${i}\n\`\`\`js\nconst x = ${i};\n\`\`\`\nfin`,
     });
   }
-  saveChatState(blocks as any, []);
+  saveChatState(blocks as any, [{role: 'user', content: 'pregunta'}]);
 }
 
 function Harness({onRender}: {onRender: React.ProfilerOnRenderCallback}) {

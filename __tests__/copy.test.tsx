@@ -62,7 +62,7 @@ describe('copiar', () => {
   });
 
   it('copia la respuesta entera del turno del modelo', async () => {
-    saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], []);
+    saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], [{role: 'user', content: 'pregunta'}]);
     const tree = await mount();
 
     await ReactTestRenderer.act(async () => {
@@ -80,7 +80,7 @@ describe('copiar', () => {
     jest.useFakeTimers({
       doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
     });
-    saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], []);
+    saveChatState([{id: 't-1', kind: 'text', text: 'La respuesta'}], [{role: 'user', content: 'pregunta'}]);
     const tree = await mount();
 
     expect(copyLabel(tree)).toBe('copiar');
@@ -100,7 +100,7 @@ describe('copiar', () => {
   });
 
   it('copia el bloque de código sin la prosa que lo rodea', async () => {
-    saveChatState([{id: 't-1', kind: 'text', text: CODE}], []);
+    saveChatState([{id: 't-1', kind: 'text', text: CODE}], [{role: 'user', content: 'pregunta'}]);
     const tree = await mount();
 
     await ReactTestRenderer.act(async () => {
@@ -117,7 +117,7 @@ describe('copiar', () => {
 
   it('el bloque de código ofrece copiar aunque no declare lenguaje', async () => {
     const plain = ['```', 'hola', '```', ''].join('\n');
-    saveChatState([{id: 't-1', kind: 'text', text: plain}], []);
+    saveChatState([{id: 't-1', kind: 'text', text: plain}], [{role: 'user', content: 'pregunta'}]);
     const tree = await mount();
 
     await ReactTestRenderer.act(async () => {

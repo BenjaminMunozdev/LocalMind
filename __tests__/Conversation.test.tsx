@@ -84,7 +84,7 @@ describe('Conversación', () => {
         {id: 'r-1', kind: 'reasoning', text: 'primero esto\ndespués lo otro'},
         {id: 't-1', kind: 'text', text: 'La respuesta'},
       ],
-      [],
+      [{role: 'user', content: 'pregunta'}],
     );
 
     let tree!: ReactTestRenderer.ReactTestRenderer;

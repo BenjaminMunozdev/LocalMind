@@ -54,6 +54,11 @@ npm test           # pruebas
 
 Para el motor local, descarga un modelo `.gguf` o `.litertlm` (por ejemplo desde Hugging Face) y elígelo en la pantalla **Modelos**. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
 
+## Créditos
+
+- Piezas del ajedrez: [Font Awesome Free](https://fontawesome.com) de Fonticons, Inc. Los íconos tienen licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) y la fuente, [SIL OFL 1.1](https://openfontlicense.org). El texto completo está en [`assets/fonts/OFL-FontAwesome.txt`](assets/fonts/OFL-FontAwesome.txt).
+- Tipografías: [Inter](https://rsms.me/inter/) y [JetBrains Mono](https://www.jetbrains.com/lp/mono/), las dos con licencia SIL OFL 1.1 ([`OFL-Inter.txt`](assets/fonts/OFL-Inter.txt), [`OFL-JetBrainsMono.txt`](assets/fonts/OFL-JetBrainsMono.txt)).
+
 ## Autor
 
 Benjamín Muñoz · [Portafolio](https://portafolio-orcin-eta-59.vercel.app/) · [GitHub](https://github.com/BenjaminMunozdev)

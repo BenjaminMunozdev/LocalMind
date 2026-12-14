@@ -2,7 +2,7 @@
  * @format
  */
 
-import {splitSegments} from '../src/lib/segments';
+import {splitInline, splitSegments} from '../src/lib/segments';
 
 describe('splitSegments', () => {
   it('devuelve un único segmento cuando no hay vallas', () => {
@@ -54,5 +54,26 @@ describe('splitSegments', () => {
   it('maneja varios bloques seguidos', () => {
     const out = splitSegments('```a\n1\n```\nmedio\n```b\n2\n```');
     expect(out.map(s => s.kind)).toEqual(['code', 'text', 'code']);
+  });
+});
+
+describe('avisos y markdown en línea', () => {
+  it('el aviso es su propio segmento, sin «> [» ni «]»', () => {
+    expect(splitSegments('\n> [Buscando información web...]\nGanó **X**.')).toEqual([
+      {kind: 'notice', text: 'Buscando información web...'},
+      {kind: 'text', text: 'Ganó **X**.'},
+    ]);
+  });
+
+  it('dentro de un bloque de código, «> [» es código', () => {
+    expect(splitSegments('```\n> [x]\n```')).toEqual([{kind: 'code', lang: '', code: '> [x]'}]);
+  });
+
+  it('una negrita a medio llegar se queda literal hasta cerrarse', () => {
+    expect(splitInline('ganó **Javokhir')).toEqual([{kind: 'plain', text: 'ganó **Javokhir'}]);
+    expect(splitInline('ganó **Javokhir**')).toEqual([
+      {kind: 'plain', text: 'ganó '},
+      {kind: 'strong', text: 'Javokhir'},
+    ]);
   });
 });

@@ -34,7 +34,7 @@ import {isLiteRtModel} from '../lib/engines/litert';
 import {loadedText, reducedLoadText} from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/chats';
 import {displayModelId} from '../lib/providers';
-import {splitSegments} from '../lib/segments';
+import {splitInline, splitSegments, type Span} from '../lib/segments';
 import {imageUri, pickImage} from '../lib/images';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
@@ -42,6 +42,7 @@ import CopyAction from '../components/CopyAction';
 import Icon from '../components/Icon';
 import {
   color,
+  fontFamily,
   hairline,
   icon,
   layout,
@@ -120,6 +121,15 @@ function UserBlock({text, images}: {text: string; images?: string[]}) {
   );
 }
 
+/** Un tramo de la prosa: texto suelto o anidado con su estilo. */
+function InlineSpan({span}: {span: Span}) {
+  return span.kind === 'plain' ? (
+    <>{span.text}</>
+  ) : (
+    <Text style={s[span.kind]}>{span.text}</Text>
+  );
+}
+
 /**
  * Respuesta del modelo: prosa a todo el ancho, sin burbuja, y debajo la fila
  * de acciones con copiar a la izquierda y las métricas a la derecha.
@@ -140,16 +150,30 @@ function ModelBlock({
   sources?: {title: string; url: string}[];
 }) {
   // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
-  const segments = useMemo(() => splitSegments(text), [text]);
+  const segments = useMemo(
+    () =>
+      splitSegments(text).map(segment =>
+        segment.kind === 'text'
+          ? {...segment, spans: splitInline(segment.text)}
+          : segment,
+      ),
+    [text],
+  );
 
   return (
     <View style={s.turn}>
       {segments.map((segment, i) =>
         segment.kind === 'code' ? (
           <CodeBlock key={i} lang={segment.lang} code={segment.code} />
+        ) : segment.kind === 'notice' ? (
+          <Text key={i} style={[s.note, s.gutter]} testID="answer-notice">
+            {segment.text}
+          </Text>
         ) : (
           <Text key={i} style={[s.body, s.gutter]}>
-            {segment.text}
+            {segment.spans.map((span, j) => (
+              <InlineSpan key={j} span={span} />
+            ))}
             {cursor && i === segments.length - 1 ? <Caret /> : null}
           </Text>
         ),
@@ -1294,6 +1318,10 @@ const s = StyleSheet.create({
     backgroundColor: color.bg.userBubble,
   },
   body: {...type.body, color: color.text.primary},
+  // Markdown en línea dentro de `body`: heredan tamaño y color.
+  strong: {fontFamily: fontFamily.semibold},
+  em: {fontStyle: 'italic'},
+  code: {fontFamily: fontFamily.mono, backgroundColor: color.bg.input},
   note: {...type.label, color: color.text.tertiary},
   source: {...type.label, color: color.text.secondary},
   sourcePressed: {color: color.text.primary},

@@ -39,6 +39,7 @@ import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
 import Icon from '../components/Icon';
+import Robot from '../components/Robot';
 import ThemeBand from '../components/ThemeBand';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
@@ -1092,9 +1093,9 @@ export default function Conversation({
             testID="open-history"
             onPress={onOpenHistory}
             accessibilityRole="button"
-            accessibilityLabel="Abrir menú"
-            style={s.headerButton}>
-            <Icon name="menu" size={icon.header} tint={theme.text.primary} />
+            accessibilityLabel="abrir menú"
+            style={s.robotButton}>
+            <Robot tint={theme.robot} />
           </Pressable>
           {/* El modelo se elige abajo, junto al cuadro de texto. */}
           <View style={s.headerCenter} />
@@ -1293,6 +1294,12 @@ const makeStyles = (t: Theme) =>
       paddingHorizontal: layout.header.padX,
     },
     band: {marginHorizontal: space.screen},
+    robotButton: {
+      width: layout.robot.touch,
+      height: layout.robot.touch,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     headerButton: {
       width: space.touch,
       height: space.touch,

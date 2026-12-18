@@ -522,6 +522,11 @@ export const layout = {
   },
   /** Imagen adjunta: miniatura en el cuadro de texto y en el mensaje. */
   attachment: {thumb: 56, image: 180},
+  /**
+   * El robot del menú: dibujado en una grilla de 16 (como los iconos pixel),
+   * de 44 en una zona táctil de 48.
+   */
+  robot: {size: 44, touch: 48, grid: 16},
   /** Franja del tema bajo la cabecera: tres tramos de igual ancho. */
   band: {height: 6},
   /**

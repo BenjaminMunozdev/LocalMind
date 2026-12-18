@@ -12,7 +12,6 @@ import {icon} from '../theme';
  * icono valga a 14 o a 22.
  */
 export type IconName =
-  | 'menu'
   | 'chevronDown'
   | 'chevronRight'
   | 'pencil'
@@ -93,17 +92,6 @@ function chevron(
 
 function draw(name: IconName, size: number, tint: string) {
   switch (name) {
-    case 'menu': {
-      // Dos líneas, la de abajo más corta.
-      const pad = size * 0.15;
-      const w = size - pad * 2;
-      return (
-        <>
-          {bar(tint, pad, size * 0.33 - ST / 2, w, ST)}
-          {bar(tint, pad, size * 0.67 - ST / 2, w * 0.6, ST)}
-        </>
-      );
-    }
     case 'chevronDown': {
       const side = size * 0.5;
       return chevron(tint, size, side, '45deg', s.bottomRight, {

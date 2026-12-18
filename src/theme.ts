@@ -529,6 +529,10 @@ export const layout = {
    * de 44 en una zona táctil de 48.
    */
   robot: {size: 44, touch: 48, grid: 16},
+  /** Píldoras de la conversación: el modelo cargado y la velocidad. */
+  pill: {height: 28, padX: 12, padY: 5, gap: 6, dot: 6},
+  /** Tarjeta de métricas que despliega la píldora de velocidad. */
+  statsCard: {padY: 10, padX: 12},
   /** Franja del tema bajo la cabecera: tres tramos de igual ancho. */
   band: {height: 6},
   /**

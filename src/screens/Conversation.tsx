@@ -30,7 +30,16 @@ import {isSearchNotice} from '../lib/search';
 import {memoryDeathText} from '../lib/lifecycle';
 import {confirmLoad} from '../lib/confirmLoad';
 import {isLiteRtModel} from '../lib/engines/litert';
-import {loadedText, reducedLoadText} from '../lib/loadNotice';
+import {
+  isLoadedModel,
+  loadedModel,
+  loadedPillText,
+  loadedText,
+  loadNotes,
+  parseLoadedText,
+  reducedLoadText,
+  type LoadedModel,
+} from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/chats';
 import {displayModelId} from '../lib/providers';
 import {splitInline, splitSegments, type Span} from '../lib/segments';
@@ -68,6 +77,9 @@ const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
  */
 const COPY_INSET = (layout.action.hit - icon.action) / 2;
 
+/** De la píldora de velocidad, de 28, a los 44 de zona táctil. */
+const PILL_SLOP = (space.touch - layout.pill.height) / 2;
+
 /* ─── Block types ─── */
 
 type Block =
@@ -82,9 +94,19 @@ type Block =
       partial?: boolean;
       stats?: GenerationStats;
       sources?: {title: string; url: string}[];
+      // `imagesModel`: el modelo que respondió leía imágenes; su archivo.
+      imagesModel?: string;
     }
   | {id: string; kind: 'reasoning'; text: string; partial?: boolean}
-  | {id: string; kind: 'system'; text: string; level: 'info' | 'error' | 'success'};
+  // `loaded` y `notes`: el aviso de carga, como píldora y lo que falló.
+  | {
+      id: string;
+      kind: 'system';
+      text: string;
+      level: 'info' | 'error' | 'success';
+      loaded?: LoadedModel;
+      notes?: string[];
+    };
 
 /** Arranques sugeridos del estado vacío. */
 const STARTERS = [
@@ -143,17 +165,24 @@ function ModelBlock({
   cursor,
   partial,
   metrics,
+  stats,
+  imagesModel,
   sources,
 }: {
   text: string;
   cursor?: boolean;
   partial?: boolean;
-  /** Línea de métricas, solo si hay datos reales para este turno. */
+  /** Mientras escribe: la velocidad en vivo, como texto. */
   metrics?: string | null;
+  /** Ya cerrada: las métricas del turno, solo si hay datos reales. */
+  stats?: GenerationStats | null;
+  /** El modelo leía imágenes: su archivo, para la tarjeta de métricas. */
+  imagesModel?: string;
   /** Resultados de búsqueda que el modelo tuvo delante. */
   sources?: {title: string; url: string}[];
 }) {
   const s = useStyles(makeStyles);
+  const [statsOpen, setStatsOpen] = useState(false);
   // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
   const segments = useMemo(
     () =>
@@ -202,7 +231,31 @@ function ModelBlock({
       {!cursor || metrics ? (
         <View style={s.actions}>
           {!cursor ? <CopyAction text={text} testID="copy-answer" /> : null}
-          {metrics ? <Text style={s.metrics}>{metrics}</Text> : null}
+          {cursor && metrics ? <Text style={s.metrics}>{metrics}</Text> : null}
+          {/*
+            La velocidad de escritura en una píldora; al tocarla se despliega
+            todo lo medido (lectura, escritura, si leía imágenes).
+          */}
+          {!cursor && stats ? (
+            <Pressable
+              testID="speed-pill"
+              onPress={() => setStatsOpen(v => !v)}
+              hitSlop={PILL_SLOP}
+              accessibilityRole="button"
+              accessibilityState={{expanded: statsOpen}}
+              accessibilityLabel={`${speedLabel(stats)}, métricas`}
+              style={s.speedPill}>
+              <Text style={s.speedText}>{speedLabel(stats)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {!cursor && stats && statsOpen ? (
+        <View style={s.statsCard} testID="stats-card">
+          <Text style={s.statsText}>
+            {statsLine(stats)}
+            {imagesModel ? `\nlee imágenes · ${imagesModel}` : ''}
+          </Text>
         </View>
       ) : null}
       {/*
@@ -325,13 +378,61 @@ function ReasoningBlock({
  * Aviso del sistema: modelo cargado, error de carga o de generación. Centrado
  * y sin etiqueta; los errores, un tono más claro.
  */
-function SystemBlock({text, level}: {text: string; level: string}) {
+function SystemBlock({
+  text,
+  level,
+  loaded,
+  notes,
+}: {
+  text: string;
+  level: string;
+  loaded?: unknown;
+  notes?: unknown;
+}) {
   const s = useStyles(makeStyles);
+  const pill = level === 'success' ? loadedPill(text, loaded, notes) : null;
+  if (pill) {
+    return (
+      <View style={[s.turn, s.gutter, s.loadedWrap]}>
+        <View style={s.loadedPill} testID="loaded-pill">
+          <View style={s.loadedDot} />
+          <Text style={s.loadedText} numberOfLines={1}>
+            {loadedPillText(pill.loaded)}
+          </Text>
+        </View>
+        {pill.notes.map((note, i) => (
+          <Text key={i} style={s.system}>
+            {note}
+          </Text>
+        ))}
+      </View>
+    );
+  }
   return (
     <View style={[s.turn, s.gutter]}>
       <Text style={level === 'error' ? s.systemError : s.system}>{text}</Text>
     </View>
   );
+}
+
+/**
+ * La píldora de un aviso de carga: de sus campos, o leída del texto si es de
+ * antes de la píldora. Lo guardado se valida: puede venir de otra versión.
+ */
+function loadedPill(
+  text: string,
+  loaded: unknown,
+  notes: unknown,
+): {loaded: LoadedModel; notes: string[]} | null {
+  if (isLoadedModel(loaded)) {
+    return {
+      loaded,
+      notes: Array.isArray(notes)
+        ? notes.filter((n): n is string => typeof n === 'string')
+        : [],
+    };
+  }
+  return parseLoadedText(text);
 }
 
 /**
@@ -347,14 +448,24 @@ const RenderBlock = memo(function RenderBlockInner({block}: {block: Block}) {
         <ModelBlock
           text={block.text}
           partial={block.partial}
-          metrics={hasStats(block.stats) ? statsLine(block.stats) : null}
+          stats={hasStats(block.stats) ? block.stats : null}
+          imagesModel={
+            typeof block.imagesModel === 'string' ? block.imagesModel : undefined
+          }
           sources={block.sources}
         />
       );
     case 'reasoning':
       return <ReasoningBlock text={block.text} partial={block.partial} />;
     case 'system':
-      return <SystemBlock text={block.text} level={block.level} />;
+      return (
+        <SystemBlock
+          text={block.text}
+          level={block.level}
+          loaded={block.loaded}
+          notes={block.notes}
+        />
+      );
     default:
       return null;
   }
@@ -368,6 +479,16 @@ function formatTokens(n: number): string {
 /** Por debajo de 10 tok/s el entero miente: 2,4 no es 2. */
 function formatRate(perSecond: number): string {
   return perSecond >= 10 ? String(Math.round(perSecond)) : perSecond.toFixed(1);
+}
+
+/**
+ * La píldora bajo una respuesta: la velocidad de escritura. Un proveedor que
+ * no cuenta tokens no la tiene: ahí va la espera, que sí se mide.
+ */
+function speedLabel(stats: GenerationStats): string {
+  return stats.tokensKnown
+    ? `${formatRate(stats.tokensPerSecond)} tok/s`
+    : `espera ${formatSeconds(stats.promptMs)}`;
 }
 
 function formatSeconds(ms: number): string {
@@ -672,6 +793,16 @@ export default function Conversation({
             visionError: llm.visionError,
           }),
           level: 'success',
+          loaded: loadedModel({
+            modelName: llm.modelName,
+            gpuEnabled: llm.gpuEnabled,
+            localRuntime: llm.localRuntime,
+          }),
+          notes: loadNotes({
+            gpuEnabled: llm.gpuEnabled,
+            gpuError: llm.gpuError,
+            visionError: llm.visionError,
+          }),
         },
         ...(llm.reducedLoad
           ? [
@@ -946,6 +1077,9 @@ export default function Conversation({
                     text: fullText,
                     ...(stats ? {stats} : {}),
                     ...(sources ? {sources} : {}),
+                    ...(llm.acceptsImages && llm.modelName
+                      ? {imagesModel: llm.modelName}
+                      : {}),
                   },
                 ]
               : []),
@@ -1353,6 +1487,47 @@ const makeStyles = (t: Theme) =>
       paddingLeft: space.screen - COPY_INSET,
       paddingRight: space.screen,
     },
+    speedPill: {
+      height: layout.pill.height,
+      justifyContent: 'center',
+      paddingHorizontal: layout.pill.padX,
+      borderWidth: hairline,
+      borderColor: t.border.subtle,
+      borderRadius: t.radii.pill,
+      marginLeft: 'auto',
+    },
+    speedText: {...type.mono, color: t.text.tertiary},
+    statsCard: {
+      alignSelf: 'flex-end',
+      marginRight: space.screen,
+      paddingVertical: layout.statsCard.padY,
+      paddingHorizontal: layout.statsCard.padX,
+      backgroundColor: t.bg.card,
+      borderWidth: hairline,
+      borderColor: t.border.subtle,
+      borderRadius: t.radii.chip,
+    },
+    statsText: {...type.mono, color: t.text.secondary},
+    loadedWrap: {alignItems: 'center', gap: layout.pill.gap},
+    loadedPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: layout.pill.gap,
+      maxWidth: '100%',
+      paddingVertical: layout.pill.padY,
+      paddingHorizontal: layout.pill.padX,
+      backgroundColor: t.bg.card,
+      borderWidth: hairline,
+      borderColor: t.border.subtle,
+      borderRadius: t.radii.pill,
+    },
+    loadedDot: {
+      width: layout.pill.dot,
+      height: layout.pill.dot,
+      borderRadius: t.radii.pill,
+      backgroundColor: t.success,
+    },
+    loadedText: {...type.label, color: t.text.secondary, flexShrink: 1},
     metrics: {
       ...type.mono,
       color: t.text.tertiary,

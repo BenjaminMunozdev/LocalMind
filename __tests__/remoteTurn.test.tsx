@@ -335,6 +335,11 @@ describe('turno remoto', () => {
 
     expect(mockServer.requests[0].body.max_tokens).toBe(8192);
     expect(llm.lastStats?.stopReason).toBe('limit');
+    await ReactTestRenderer.act(async () => {
+      tree.root
+        .find(n => n.props.testID === 'speed-pill' && n.props.onPress)
+        .props.onPress();
+    });
     expect(textOf(tree)).toContain('límite del proveedor');
     expect(textOf(tree)).not.toContain('tope de salida');
 

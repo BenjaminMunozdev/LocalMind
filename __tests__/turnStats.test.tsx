@@ -141,12 +141,25 @@ it('cada respuesta muestra y guarda su lectura y su escritura', async () => {
 
   await ask(tree, 'dime un dato curioso');
 
+  // Bajo cada respuesta, la velocidad de escritura en una píldora.
+  const pills = tree.root.findAll(
+    n => n.props.testID === 'speed-pill' && n.props.onPress,
+  );
+  expect(pills.map(p => p.props.accessibilityLabel)).toEqual([
+    '5.8 tok/s, métricas',
+    '12 tok/s, métricas',
+  ]);
+  // Al tocarlas se despliega lo medido; al tocar otra vez, se pliega.
+  await ReactTestRenderer.act(async () => pills.forEach(p => p.props.onPress()));
   const text = textOf(tree);
   expect(text).toContain('lectura 194 tok · 11 tok/s · 17.6 s');
   expect(text).toContain('escritura 22 tok · 5.8 tok/s · 3.8 s');
   // La segunda solo leyó lo nuevo, y la primera conserva sus cifras.
   expect(text).toContain('lectura 15 tok · 11 tok/s · 1.4 s');
   expect(text).toContain('escritura 22 tok · 12 tok/s · 1.8 s');
+  await ReactTestRenderer.act(async () => pills[0].props.onPress());
+  expect(textOf(tree)).not.toContain('lectura 194 tok');
+  expect(textOf(tree)).toContain('lectura 15 tok');
 
   const saved = loadSession(currentSessionId());
   const answers = saved!.blocks.filter(b => b.kind === 'text');
@@ -180,6 +193,66 @@ it('las respuestas guardadas sin métricas, o con unas rotas, se abren sin ellas
   expect(text).toContain('respuesta rara');
   expect(text).not.toContain('lectura');
   expect(text).not.toContain('escritura');
+  await ReactTestRenderer.act(() => tree.unmount());
+});
+
+it('el aviso de carga es una píldora, también en las conversaciones viejas', async () => {
+  saveChatState(
+    [
+      {
+        id: 's-1',
+        kind: 'system',
+        level: 'success',
+        text: 'modelo cargado · gemma.litertlm · LiteRT · cpu',
+        loaded: {model: 'gemma', engine: 'LiteRT', device: 'cpu'},
+        notes: ['la GPU falló: sin OpenCL'],
+      },
+      {id: 'u-1', kind: 'user', text: 'pregunta'},
+      {
+        id: 't-1',
+        kind: 'text',
+        text: 'respuesta',
+        imagesModel: 'gemma.litertlm',
+        stats: {
+          tokensPerSecond: 8.6,
+          msPerToken: 116,
+          promptMs: 4500,
+          tokensPredicted: 23,
+          promptTokens: 228,
+          promptPerSecond: 59,
+          partial: false,
+          stopReason: 'eos',
+          origin: 'local',
+          tokensKnown: true,
+        },
+      },
+      // De antes de la píldora: solo el texto.
+      {id: 's-2', kind: 'system', level: 'success', text: 'modelo cargado · q.gguf · gpu'},
+    ],
+    [
+      {role: 'user', content: 'pregunta'},
+      {role: 'assistant', content: 'respuesta'},
+    ],
+  );
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  const pills = tree.root.findAll(n => n.props.testID === 'loaded-pill' && !n.props.onPress);
+  expect(pills.length).toBeGreaterThanOrEqual(2);
+  const text = textOf(tree);
+  expect(text).toContain('gemma · LiteRT · cpu');
+  expect(text).toContain('la GPU falló: sin OpenCL');
+  expect(text).toContain('q · llama.cpp · gpu');
+  expect(text).not.toContain('modelo cargado');
+
+  // La tarjeta de métricas dice que leía imágenes, y con qué modelo.
+  await ReactTestRenderer.act(async () => {
+    tree.root
+      .find(n => n.props.testID === 'speed-pill' && n.props.onPress)
+      .props.onPress();
+  });
+  expect(textOf(tree)).toContain('lee imágenes · gemma.litertlm');
   await ReactTestRenderer.act(() => tree.unmount());
 });
 

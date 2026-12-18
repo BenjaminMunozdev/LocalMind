@@ -341,3 +341,32 @@ describe('avisos', () => {
     expect(reducedLoadText('llama')).toMatch(/menos contexto/);
   });
 });
+
+describe('píldora de modelo cargado', () => {
+  const {loadedModel, loadNotes, loadedPillText, parseLoadedText} = require('../src/lib/loadNotice');
+
+  it('siempre dice el motor: LiteRT o llama.cpp, y el dispositivo', () => {
+    expect(
+      loadedPillText(loadedModel({modelName: 'gemma-4-E4B-it.litertlm', gpuEnabled: false, localRuntime: 'litert'})),
+    ).toBe('gemma-4-E4B-it · LiteRT · cpu');
+    expect(
+      loadedPillText(loadedModel({modelName: 'qwen.gguf', gpuEnabled: true, localRuntime: 'llama'})),
+    ).toBe('qwen · llama.cpp · gpu');
+  });
+
+  it('lo que falló va aparte, una línea cada cosa', () => {
+    expect(loadNotes({gpuEnabled: false, gpuError: 'sin OpenCL\ntraza', visionError: 'mmproj roto'})).toEqual([
+      'la GPU falló: sin OpenCL',
+      'sin imágenes: el lector falló: mmproj roto',
+    ]);
+    expect(loadNotes({gpuEnabled: true, gpuError: null, visionError: null})).toEqual([]);
+  });
+
+  it('lee los avisos viejos, de antes de la píldora', () => {
+    expect(parseLoadedText('modelo cargado · g.litertlm · LiteRT · cpu (la GPU falló: x) · lee imágenes')).toEqual({
+      loaded: {model: 'g', engine: 'LiteRT', device: 'cpu'},
+      notes: ['la GPU falló: x'],
+    });
+    expect(parseLoadedText('modo reducido: algo')).toBeNull();
+  });
+});

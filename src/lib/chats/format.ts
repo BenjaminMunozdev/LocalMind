@@ -54,6 +54,15 @@ export interface StoredBlock {
    * sirven para comprobar de dónde sacó los datos.
    */
   sources?: {title: string; url: string}[];
+  /**
+   * El modelo que dio esta respuesta leía imágenes: su archivo. Las
+   * respuestas guardadas antes de esto no lo tienen.
+   */
+  imagesModel?: string;
+  /** Aviso de carga: la píldora con el modelo, el motor y el dispositivo. */
+  loaded?: {model: string; engine: 'LiteRT' | 'llama.cpp'; device: 'gpu' | 'cpu'};
+  /** Lo que falló al cargar, una línea cada cosa, bajo la píldora. */
+  notes?: string[];
 }
 
 /**

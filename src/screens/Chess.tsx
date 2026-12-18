@@ -47,8 +47,8 @@ const BOARD = chessBoard;
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-/** Algo de variedad sin que juegue al azar. */
-const AI_TEMPERATURE = 0.6;
+/** Baja: con las jugadas anotadas, conviene que elija la que cree mejor. */
+const AI_TEMPERATURE = 0.2;
 /** La jugada más larga en SAN ("exd8=Q+") cabe de sobra. */
 const AI_MAX_TOKENS = 12;
 
@@ -128,7 +128,8 @@ export default function ChessScreen({
       }
       console.info(
         `[ajedrez] ${turn.move.san}${turn.random ? ' al azar' : ''} · ` +
-          `respuestas: ${turn.answers.map(a => `«${a}»`).join(' ')}`,
+          `respuestas: ${turn.answers.map(a => `«${a}»`).join(' ')} · ` +
+          `notas ${turn.analysisMs} ms`,
       );
       play(turn.move);
       setNotice(

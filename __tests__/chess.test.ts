@@ -6,6 +6,7 @@
  */
 
 import {
+  analyzeMoves,
   Chess,
   chessMessages,
   chooseAiMove,
@@ -15,6 +16,20 @@ import {
   parseModelMove,
   parseUserMove,
 } from '../src/lib/chess';
+
+function playMoves(moves: string): Chess {
+  const g = new Chess();
+  moves.split(' ').forEach(m => g.move(m));
+  return g;
+}
+
+function note(game: Chess, move: string): string {
+  const found = analyzeMoves(game).moves.find(m => m.san === move);
+  if (!found) {
+    throw new Error(`${move} no es legal`);
+  }
+  return found.note;
+}
 
 function san(game: Chess, input: string): string {
   const r = parseUserMove(game, input);
@@ -87,6 +102,44 @@ describe('lo que ve el modelo', () => {
   it('si ya respondió algo inválido, se lo dice', () => {
     const [, user] = chessMessages(new Chess(), ['Ke9']);
     expect(user.content).toContain('Ya respondiste «Ke9», y no es una jugada legal.');
+  });
+
+  it('cada jugada lleva su nota: el mate en una', () => {
+    const g = playMoves('e4 e5 Bc4 Nc6 Qh5 Nf6');
+    expect(note(g, 'Qxf7#')).toBe('mate');
+    expect(chessMessages(g)[1].content).toContain('Qxf7# (mate)');
+  });
+
+  it('una captura que deja la pieza colgada lo dice', () => {
+    const g = playMoves('e4 e5 Nf3 Nc6');
+    expect(note(g, 'Nxe5')).toBe('captura el peón, pierde el caballo');
+    expect(note(g, 'd4')).toBe('');
+  });
+
+  it('con una pieza atacada, avisa y marca las jugadas que la salvan', () => {
+    const g = playMoves('e4 Nf6 e5');
+    const {warnings} = analyzeMoves(g);
+    expect(warnings.join(' ')).toContain('Te pueden capturar el caballo de f6.');
+    expect(note(g, 'Nd5')).toBe('salva el caballo');
+    expect(note(g, 'd6')).toBe('');
+  });
+
+  it('«salva» mira la pieza atacada, aunque quede otra cosa colgada', () => {
+    // El caballo de e5 está atacado por la dama, y el peón de g2 también.
+    const g = playMoves('e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5');
+    expect(note(g, 'Nxf7')).toBe('captura el peón, salva el caballo');
+    expect(note(g, 'Qe2')).toBe('pierde la dama');
+    expect(note(g, 'Nc6')).toBe('');
+  });
+
+  it('con un mate amenazado, marca las jugadas que lo evitan', () => {
+    const g = playMoves('e4 e5 Bc4 Nc6 Qh5');
+    const {warnings} = analyzeMoves(g);
+    expect(warnings.join(' ')).toContain('Te amenazan con mate: Qxf7#.');
+    expect(note(g, 'g6')).toContain('evita el mate');
+    expect(note(g, 'Qe7')).toContain('evita el mate');
+    expect(note(g, 'Nf6')).not.toContain('evita el mate');
+    expect(chessMessages(g)[1].content).toContain('Te amenazan con mate');
   });
 
   it('movesText numera de a pares', () => {

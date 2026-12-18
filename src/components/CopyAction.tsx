@@ -2,7 +2,12 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Pressable, StyleSheet} from 'react-native';
 import {copyText} from '../lib/clipboard';
 import Icon from './Icon';
-import {color, icon, layout, space} from '../theme';
+import {useTheme} from './ThemeProvider';
+import {
+  icon,
+  layout,
+  space,
+} from '../theme';
 
 /** Cuánto se queda «copiado» en pantalla antes de volver a «copiar». */
 const FEEDBACK_MS = 1500;
@@ -24,6 +29,7 @@ export default function CopyAction({
   text: string;
   testID?: string;
 }) {
+  const theme = useTheme();
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -58,12 +64,13 @@ export default function CopyAction({
       <Icon
         name={done ? 'check' : 'copy'}
         size={icon.action}
-        tint={done ? color.text.primary : color.text.tertiary}
+        tint={done ? theme.text.primary : theme.text.tertiary}
       />
     </Pressable>
   );
 }
 
+// Sin colores: no depende del tema.
 const s = StyleSheet.create({
   hit: {
     width: layout.action.hit,

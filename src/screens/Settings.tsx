@@ -2,7 +2,6 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -44,7 +43,15 @@ import {
   type SearchApi,
   type StoredProvider,
 } from '../lib/storage';
-import {color, fontFamily, hairline, metric, space, type} from '../theme';
+import {useStyles, useTheme} from '../components/ThemeProvider';
+import {
+  fontFamily,
+  hairline,
+  metric,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 /** Casillas de la barra de temperatura del artboard. */
 const TEMP_CELLS = 18;
@@ -63,6 +70,7 @@ function tokensLabel(tokens: number): string {
 /* ─── Piezas ─── */
 
 function SectionLabel({children, first}: {children: string; first?: boolean}) {
+  const s = useStyles(makeStyles);
   return (
     <Text style={[s.section, first ? s.sectionFirst : s.sectionNext]}>
       {children}
@@ -83,6 +91,7 @@ function ProviderRow({
   keyState: KeyState | undefined;
   onPress: () => void;
 }) {
+  const s = useStyles(makeStyles);
   const attention = keyState !== undefined && keyNeedsAttention(keyState);
   return (
     <Pressable
@@ -142,6 +151,8 @@ function secretLabel(state: SecretState): string {
  * guardada, va primero la API; si falla, se sigue sin clave.
  */
 function SearchSection() {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const [api, setApi] = useState<SearchApi | null>(() => loadSearchApi());
   const [keyState, setKeyState] = useState<SecretState | null>(null);
   // null = sin editar; una cadena = la clave que se está escribiendo.
@@ -267,8 +278,8 @@ function SearchSection() {
                 autoComplete="off"
                 importantForAutofill="no"
                 placeholder="pega la clave"
-                placeholderTextColor={color.text.disabled}
-                selectionColor={color.text.secondary}
+                placeholderTextColor={theme.text.disabled}
+                selectionColor={theme.text.secondary}
                 style={s.keyInput}
               />
               <Pressable
@@ -303,6 +314,8 @@ export default function Settings({
   /** null abre el formulario de uno nuevo. */
   onOpenProvider: (id: string | null) => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {settings, updateSettings} = llm;
 
@@ -406,7 +419,6 @@ export default function Settings({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
@@ -560,7 +572,7 @@ export default function Settings({
               maxLength={MAX_PROMPT_CHARS}
               multiline
               autoFocus
-              selectionColor={color.text.secondary}
+              selectionColor={theme.text.secondary}
               textAlignVertical="top"
             />
           ) : (
@@ -625,224 +637,225 @@ export default function Settings({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  section: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.settings.sectionGap,
-  },
-  sectionFirst: {paddingTop: metric.settings.sectionTop},
-  sectionNext: {paddingTop: metric.settings.sectionTopLoose},
+    section: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.settings.sectionGap,
+    },
+    sectionFirst: {paddingTop: metric.settings.sectionTop},
+    sectionNext: {paddingTop: metric.settings.sectionTopLoose},
 
-  controlRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  controlRowCenter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  controlLabel: {...type.body, color: color.text.primary},
-  meta: {...type.label, color: color.text.tertiary},
+    controlRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+    },
+    controlRowCenter: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    controlLabel: {...type.body, color: t.text.primary},
+    meta: {...type.label, color: t.text.tertiary},
 
-  tempBlock: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.tempTop,
-    paddingBottom: metric.settings.tempBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  // Valor editable: va en text.primary.
-  value: {
-    ...type.body,
-    fontFamily: fontFamily.semibold,
-    color: color.text.primary,
-  },
-  slider: {
-    marginTop: metric.settings.sliderTop,
-    paddingVertical: metric.settings.sliderPadY,
-  },
-  sliderText: {
-    ...type.body,
-    lineHeight: metric.settings.sliderLineHeight,
-    letterSpacing: metric.settings.sliderTracking,
-  },
-  sliderOn: {color: color.text.primary},
-  sliderOff: {color: color.border.subtle},
-  rangeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: metric.settings.rangeTop,
-  },
+    tempBlock: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.tempTop,
+      paddingBottom: metric.settings.tempBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    // Valor editable: va en text.primary.
+    value: {
+      ...type.body,
+      fontFamily: fontFamily.semibold,
+      color: t.text.primary,
+    },
+    slider: {
+      marginTop: metric.settings.sliderTop,
+      paddingVertical: metric.settings.sliderPadY,
+    },
+    sliderText: {
+      ...type.body,
+      lineHeight: metric.settings.sliderLineHeight,
+      letterSpacing: metric.settings.sliderTracking,
+    },
+    sliderOn: {color: t.text.primary},
+    sliderOff: {color: t.border.subtle},
+    rangeRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: metric.settings.rangeTop,
+    },
 
-  ctxBlock: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.ctxTop,
-    paddingBottom: metric.settings.ctxBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: metric.settings.stepGap,
-  },
-  step: {
-    // El artboard pide 17px con peso normal: la escala solo tiene 17 en
-    // `lead`, que es 600. Se toman sus métricas con la familia regular.
-    ...type.headerTitle,
-    fontFamily: fontFamily.regular,
-    color: color.text.secondary,
-    width: metric.settings.stepWidth,
-    textAlign: 'center',
-  },
-  stepValue: {
-    ...type.body,
-    fontFamily: fontFamily.semibold,
-    color: color.text.primary,
-    minWidth: metric.settings.valueWidth,
-    textAlign: 'right',
-  },
-  valueOff: {
-    ...type.body,
-    fontFamily: fontFamily.semibold,
-    color: color.text.tertiary,
-  },
-  ctxNote: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.settings.ctxNoteTop,
-  },
+    ctxBlock: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.ctxTop,
+      paddingBottom: metric.settings.ctxBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    stepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: metric.settings.stepGap,
+    },
+    step: {
+      // El artboard pide 17px con peso normal: la escala solo tiene 17 en
+      // `lead`, que es 600. Se toman sus métricas con la familia regular.
+      ...type.headerTitle,
+      fontFamily: fontFamily.regular,
+      color: t.text.secondary,
+      width: metric.settings.stepWidth,
+      textAlign: 'center',
+    },
+    stepValue: {
+      ...type.body,
+      fontFamily: fontFamily.semibold,
+      color: t.text.primary,
+      minWidth: metric.settings.valueWidth,
+      textAlign: 'right',
+    },
+    valueOff: {
+      ...type.body,
+      fontFamily: fontFamily.semibold,
+      color: t.text.tertiary,
+    },
+    ctxNote: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.settings.ctxNoteTop,
+    },
 
-  promptBlock: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.promptTop,
-    paddingBottom: metric.settings.promptBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  quote: {
-    ...type.secondary,
-    color: color.text.primary,
-    borderLeftWidth: hairline,
-    borderLeftColor: color.border.subtle,
-    paddingLeft: metric.quote,
-    // El TextInput trae relleno propio en Android; se anula para que la cita
-    // caiga sobre el mismo trazo esté o no en edición.
-    paddingVertical: 0,
-    paddingRight: 0,
-  },
-  quoteEditing: {borderLeftColor: color.text.primary},
-  promptMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    marginTop: metric.settings.promptMetaTop,
-  },
+    promptBlock: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.promptTop,
+      paddingBottom: metric.settings.promptBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    quote: {
+      ...type.secondary,
+      color: t.text.primary,
+      borderLeftWidth: hairline,
+      borderLeftColor: t.border.subtle,
+      paddingLeft: metric.quote,
+      // El TextInput trae relleno propio en Android; se anula para que la cita
+      // caiga sobre el mismo trazo esté o no en edición.
+      paddingVertical: 0,
+      paddingRight: 0,
+    },
+    quoteEditing: {borderLeftColor: t.text.primary},
+    promptMeta: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      marginTop: metric.settings.promptMetaTop,
+    },
 
-  keyRow: {marginTop: metric.settings.promptMetaTop},
-  keyState: {...type.label, color: color.text.tertiary, flexShrink: 1},
-  keyActions: {flexDirection: 'row', gap: metric.settings.stepGap},
-  keyInput: {
-    ...type.body,
-    flex: 1,
-    color: color.text.primary,
-    borderLeftWidth: hairline,
-    borderLeftColor: color.text.primary,
-    paddingLeft: metric.quote,
-    paddingVertical: 0,
-    paddingRight: 0,
-    minHeight: space.touch,
-    marginTop: metric.settings.promptMetaTop,
-  },
-  // Sin color de error en la paleta: el error se distingue por subir de tono.
-  keyError: {
-    ...type.label,
-    color: color.text.primary,
-    marginTop: metric.settings.ctxNoteTop,
-  },
+    keyRow: {marginTop: metric.settings.promptMetaTop},
+    keyState: {...type.label, color: t.text.tertiary, flexShrink: 1},
+    keyActions: {flexDirection: 'row', gap: metric.settings.stepGap},
+    keyInput: {
+      ...type.body,
+      flex: 1,
+      color: t.text.primary,
+      borderLeftWidth: hairline,
+      borderLeftColor: t.text.primary,
+      paddingLeft: metric.quote,
+      paddingVertical: 0,
+      paddingRight: 0,
+      minHeight: space.touch,
+      marginTop: metric.settings.promptMetaTop,
+    },
+    // Sin color de error en la paleta: el error se distingue por subir de tono.
+    keyError: {
+      ...type.label,
+      color: t.text.primary,
+      marginTop: metric.settings.ctxNoteTop,
+    },
 
-  localNote: {
-    ...type.label,
-    color: color.text.primary,
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.settings.sectionGap,
-  },
+    localNote: {
+      ...type.label,
+      color: t.text.primary,
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.settings.sectionGap,
+    },
 
-  /* Proveedores: filas como las del selector de modelos. */
-  providerRow: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.rowTop,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  pressed: {backgroundColor: color.bg.input},
-  providerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.models.metaTop,
-  },
-  // Sin color de error en la paleta y con el acento reservado al estado vivo,
-  // una clave que hay que volver a poner se distingue por subir de tono.
-  providerAttention: {
-    ...type.label,
-    color: color.text.primary,
-    marginTop: metric.models.metaTop,
-  },
-  providerEmpty: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.promptTop,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  addProvider: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.actionY,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
+    /* Proveedores: filas como las del selector de modelos. */
+    providerRow: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.rowTop,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    pressed: {backgroundColor: t.bg.input},
+    providerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.models.metaTop,
+    },
+    // Sin color de error en la paleta y con el acento reservado al estado vivo,
+    // una clave que hay que volver a poner se distingue por subir de tono.
+    providerAttention: {
+      ...type.label,
+      color: t.text.primary,
+      marginTop: metric.models.metaTop,
+    },
+    providerEmpty: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.promptTop,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    addProvider: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.actionY,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
 
-  note: {
-    ...type.label,
-    lineHeight: metric.settings.noteLineHeight,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.noteTop,
-  },
-});
+    note: {
+      ...type.label,
+      lineHeight: metric.settings.noteLineHeight,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.noteTop,
+    },
+  });

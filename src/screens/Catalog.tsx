@@ -3,7 +3,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Pressable,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -25,7 +24,14 @@ import {
   type CatalogModel,
 } from '../lib/storage';
 import {relativeTime} from '../lib/time';
-import {color, hairline, metric, space, type} from '../theme';
+import {useStyles, useTheme} from '../components/ThemeProvider';
+import {
+  hairline,
+  metric,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 /* ─── Fila ─── */
 
@@ -42,6 +48,7 @@ function CatalogRow({
   onPick: () => void;
   onToggleFavorite: () => void;
 }) {
+  const s = useStyles(makeStyles);
   const meta = [
     model.name ? displayModelId(model.id) : null,
     model.contextLength
@@ -111,6 +118,8 @@ export default function Catalog({
   /** Se eligió un modelo: vuelve a la conversación. */
   onPicked: () => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [provider] = useState(() => loadProvider(providerId));
   const [cache, setCache] = useState<CatalogCache | null>(() =>
@@ -251,7 +260,6 @@ export default function Catalog({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <View style={s.header}>
@@ -281,8 +289,8 @@ export default function Catalog({
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="buscar, o escribir un id"
-            placeholderTextColor={color.text.disabled}
-            selectionColor={color.text.secondary}
+            placeholderTextColor={theme.text.disabled}
+            selectionColor={theme.text.secondary}
             style={s.search}
           />
           <Pressable
@@ -344,112 +352,113 @@ export default function Catalog({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary, flexShrink: 1},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary, flexShrink: 1},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  /* Búsqueda: la misma fila de entrada que la conversación. */
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: metric.footer.inputGap,
-    paddingHorizontal: space.screen,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  caretMark: {...type.body, color: color.text.primary},
-  search: {
-    ...type.body,
-    color: color.text.primary,
-    flex: 1,
-    padding: 0,
-    margin: 0,
-  },
-  live: {...type.label, color: color.text.primary},
-  // Sin color de error en la paleta: el error se distingue por subir de tono.
-  error: {
-    ...type.label,
-    color: color.text.primary,
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.metaTop,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
+    /* Búsqueda: la misma fila de entrada que la conversación. */
+    searchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: metric.footer.inputGap,
+      paddingHorizontal: space.screen,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    caretMark: {...type.body, color: t.text.primary},
+    search: {
+      ...type.body,
+      color: t.text.primary,
+      flex: 1,
+      padding: 0,
+      margin: 0,
+    },
+    live: {...type.label, color: t.text.primary},
+    // Sin color de error en la paleta: el error se distingue por subir de tono.
+    error: {
+      ...type.label,
+      color: t.text.primary,
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.metaTop,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
 
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: metric.models.barGap,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.rowTop,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  pressed: {backgroundColor: color.bg.input},
-  rowText: {flex: 1},
-  rowHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: metric.models.markGap,
-  },
-  mark: {...type.body, color: color.text.primary, width: metric.models.markWidth},
-  name: {
-    ...type.item,
-    lineHeight: metric.models.nameLineHeight,
-    color: color.text.primary,
-    flex: 1,
-  },
-  meta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.models.metaTop,
-    paddingLeft: metric.models.metaIndent,
-  },
-  star: {justifyContent: 'center', minHeight: space.touch},
-  starOn: {...type.body, color: color.text.primary},
-  starOff: {...type.body, color: color.text.disabled},
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: metric.models.barGap,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.rowTop,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    pressed: {backgroundColor: t.bg.input},
+    rowText: {flex: 1},
+    rowHead: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: metric.models.markGap,
+    },
+    mark: {...type.body, color: t.text.primary, width: metric.models.markWidth},
+    name: {
+      ...type.item,
+      lineHeight: metric.models.nameLineHeight,
+      color: t.text.primary,
+      flex: 1,
+    },
+    meta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.models.metaTop,
+      paddingLeft: metric.models.metaIndent,
+    },
+    star: {justifyContent: 'center', minHeight: space.touch},
+    starOn: {...type.body, color: t.text.primary},
+    starOff: {...type.body, color: t.text.disabled},
 
-  manual: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: metric.models.barGap,
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.actionY,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  manualText: {flexShrink: 1},
-  manualHint: {...type.label, color: color.text.tertiary},
-  emptyText: {
-    ...type.secondary,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.turn.top,
-  },
-});
+    manual: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: metric.models.barGap,
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.actionY,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    manualText: {flexShrink: 1},
+    manualHint: {...type.label, color: t.text.tertiary},
+    emptyText: {
+      ...type.secondary,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.turn.top,
+    },
+  });

@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -30,7 +29,15 @@ import {
 } from '../lib/providers';
 import {SecretStoreError} from '../lib/secrets';
 import {loadProvider, MAX_PROVIDER_NAME} from '../lib/storage';
-import {color, fontFamily, hairline, metric, space, type} from '../theme';
+import {useStyles, useTheme} from '../components/ThemeProvider';
+import {
+  fontFamily,
+  hairline,
+  metric,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 /** Estado de la prueba de conexión. */
 type Probe =
@@ -40,6 +47,7 @@ type Probe =
   | {kind: 'failed'; message: string};
 
 function SectionLabel({children, first}: {children: string; first?: boolean}) {
+  const s = useStyles(makeStyles);
   return (
     <Text style={[s.section, first ? s.sectionFirst : s.sectionNext]}>
       {children}
@@ -76,6 +84,8 @@ export default function Provider({
   providerId: string | null;
   onClose: () => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [existing] = useState(() => (providerId ? loadProvider(providerId) : null));
 
@@ -225,7 +235,6 @@ export default function Provider({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <View style={s.header}>
@@ -281,8 +290,8 @@ export default function Provider({
               autoCapitalize="none"
               autoCorrect={false}
               placeholder="openrouter"
-              placeholderTextColor={color.text.disabled}
-              selectionColor={color.text.secondary}
+              placeholderTextColor={theme.text.disabled}
+              selectionColor={theme.text.secondary}
               style={s.input}
             />
             {errors.name ? <Text style={s.error}>{errors.name}</Text> : null}
@@ -302,8 +311,8 @@ export default function Provider({
               autoCorrect={false}
               keyboardType="url"
               placeholder="https://…/v1"
-              placeholderTextColor={color.text.disabled}
-              selectionColor={color.text.secondary}
+              placeholderTextColor={theme.text.disabled}
+              selectionColor={theme.text.secondary}
               style={s.input}
             />
             {/* El error no tapa la pista: es justo cuando más hace falta. */}
@@ -362,8 +371,8 @@ export default function Provider({
                   autoComplete="off"
                   importantForAutofill="no"
                   placeholder="pega la clave"
-                  placeholderTextColor={color.text.disabled}
-                  selectionColor={color.text.secondary}
+                  placeholderTextColor={theme.text.disabled}
+                  selectionColor={theme.text.secondary}
                   style={[s.input, s.keyInput]}
                 />
                 {errors.key ? (
@@ -442,123 +451,124 @@ export default function Provider({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  actionOff: {...type.label, color: color.text.disabled},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    actionOff: {...type.label, color: t.text.disabled},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  section: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.settings.sectionGap,
-  },
-  sectionFirst: {paddingTop: metric.settings.sectionTop},
-  sectionNext: {paddingTop: metric.settings.sectionTopLoose},
+    section: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.settings.sectionGap,
+    },
+    sectionFirst: {paddingTop: metric.settings.sectionTop},
+    sectionNext: {paddingTop: metric.settings.sectionTopLoose},
 
-  presets: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: metric.status.gap,
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.settings.ctxBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  preset: {justifyContent: 'center', minHeight: space.touch},
+    presets: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: metric.status.gap,
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.settings.ctxBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    preset: {justifyContent: 'center', minHeight: space.touch},
 
-  field: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.promptTop,
-    paddingBottom: metric.settings.ctxBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  // Entrada como la cita del system prompt: trazo a la izquierda, sin caja.
-  input: {
-    ...type.body,
-    color: color.text.primary,
-    borderLeftWidth: hairline,
-    borderLeftColor: color.border.subtle,
-    paddingLeft: metric.quote,
-    paddingVertical: 0,
-    paddingRight: 0,
-    minHeight: space.touch,
-  },
-  keyInput: {marginTop: metric.settings.promptMetaTop},
-  fieldNote: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.settings.ctxNoteTop,
-    flexShrink: 1,
-  },
-  // La misma nota, dentro de una fila: el margen lo pone la fila.
-  rowNote: {...type.label, color: color.text.tertiary, flexShrink: 1},
-  // Sin color de error en la paleta: el error se distingue por subir de tono.
-  error: {
-    ...type.label,
-    color: color.text.primary,
-    marginTop: metric.settings.ctxNoteTop,
-  },
-  generalError: {paddingHorizontal: space.screen},
+    field: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.promptTop,
+      paddingBottom: metric.settings.ctxBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    // Entrada como la cita del system prompt: trazo a la izquierda, sin caja.
+    input: {
+      ...type.body,
+      color: t.text.primary,
+      borderLeftWidth: hairline,
+      borderLeftColor: t.border.subtle,
+      paddingLeft: metric.quote,
+      paddingVertical: 0,
+      paddingRight: 0,
+      minHeight: space.touch,
+    },
+    keyInput: {marginTop: metric.settings.promptMetaTop},
+    fieldNote: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.settings.ctxNoteTop,
+      flexShrink: 1,
+    },
+    // La misma nota, dentro de una fila: el margen lo pone la fila.
+    rowNote: {...type.label, color: t.text.tertiary, flexShrink: 1},
+    // Sin color de error en la paleta: el error se distingue por subir de tono.
+    error: {
+      ...type.label,
+      color: t.text.primary,
+      marginTop: metric.settings.ctxNoteTop,
+    },
+    generalError: {paddingHorizontal: space.screen},
 
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    minHeight: space.touch,
-    gap: metric.models.barGap,
-  },
-  label: {...type.body, color: color.text.primary},
-  value: {...type.body, fontFamily: fontFamily.semibold, color: color.text.primary},
-  valueOff: {...type.body, fontFamily: fontFamily.semibold, color: color.text.tertiary},
+    toggleRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      minHeight: space.touch,
+      gap: metric.models.barGap,
+    },
+    label: {...type.body, color: t.text.primary},
+    value: {...type.body, fontFamily: fontFamily.semibold, color: t.text.primary},
+    valueOff: {...type.body, fontFamily: fontFamily.semibold, color: t.text.tertiary},
 
-  actionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: metric.models.barGap,
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.actionY,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  pressed: {backgroundColor: color.bg.input},
-  // La prueba en curso es estado vivo: va en text.primary.
-  live: {...type.label, color: color.text.primary},
-  probeResult: {...type.label, color: color.text.primary, flexShrink: 1, textAlign: 'right'},
-  saveText: {...type.label, color: color.text.primary},
+    actionRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: metric.models.barGap,
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.actionY,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    pressed: {backgroundColor: t.bg.input},
+    // La prueba en curso es estado vivo: va en text.primary.
+    live: {...type.label, color: t.text.primary},
+    probeResult: {...type.label, color: t.text.primary, flexShrink: 1, textAlign: 'right'},
+    saveText: {...type.label, color: t.text.primary},
 
-  note: {
-    ...type.label,
-    lineHeight: metric.settings.noteLineHeight,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.noteTop,
-    paddingBottom: metric.listBottom,
-  },
-  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
-});
+    note: {
+      ...type.label,
+      lineHeight: metric.settings.noteLineHeight,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.noteTop,
+      paddingBottom: metric.listBottom,
+    },
+    footer: {borderTopWidth: hairline, borderTopColor: t.border.subtle},
+  });

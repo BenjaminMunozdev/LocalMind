@@ -2,7 +2,16 @@ import React, {memo, useCallback, useImperativeHandle, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Icon from './Icon';
 import {imageUri} from '../lib/images';
-import {color, hairline, icon, layout, radius, space, type} from '../theme';
+import {useStyles, useTheme} from './ThemeProvider';
+import {
+  hairline,
+  icon,
+  layout,
+  radius,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 /** De un botón redondo de 36 a los 44 de zona táctil mínima. */
 const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
@@ -64,6 +73,8 @@ function Composer({
   modelLabel,
   onOpenModels,
 }: Props) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const [text, setText] = useState('');
 
   useImperativeHandle(ref, () => ({setText}), []);
@@ -106,8 +117,8 @@ function Composer({
           onChangeText={setText}
           onSubmitEditing={send}
           placeholder={placeholder}
-          placeholderTextColor={color.text.secondary}
-          selectionColor={color.text.secondary}
+          placeholderTextColor={theme.text.secondary}
+          selectionColor={theme.text.secondary}
           style={s.input}
           multiline
           submitBehavior="submit"
@@ -124,7 +135,7 @@ function Composer({
                 accessibilityRole="button"
                 accessibilityLabel="Adjuntar una imagen"
                 style={({pressed}) => [s.round, s.roundOutline, pressed && s.pressed]}>
-                <Icon name="plus" size={icon.send} tint={color.text.secondary} />
+                <Icon name="plus" size={icon.send} tint={theme.text.secondary} />
               </Pressable>
             )}
             {modelLabel !== undefined && (
@@ -138,7 +149,7 @@ function Composer({
                 <Text style={s.modelText} numberOfLines={1} ellipsizeMode="middle">
                   {modelLabel}
                 </Text>
-                <Icon name="chevronDown" size={icon.chevron} tint={color.text.secondary} />
+                <Icon name="chevronDown" size={icon.chevron} tint={theme.text.secondary} />
               </Pressable>
             )}
           </View>
@@ -156,7 +167,7 @@ function Composer({
               <Icon
                 name="stop"
                 size={icon.stopSquare}
-                tint={color.button.primaryText}
+                tint={theme.button.primaryText}
               />
             </Pressable>
           ) : (
@@ -172,7 +183,7 @@ function Composer({
               <Icon
                 name="arrowUp"
                 size={icon.send}
-                tint={canSend ? color.button.primaryText : color.text.disabled}
+                tint={canSend ? theme.button.primaryText : theme.text.disabled}
               />
             </Pressable>
           )}
@@ -184,66 +195,67 @@ function Composer({
 
 export default memo(Composer);
 
-const s = StyleSheet.create({
-  wrap: {paddingHorizontal: layout.composer.marginX},
-  composer: {
-    backgroundColor: color.bg.input,
-    borderRadius: radius.composer,
-    paddingTop: layout.composer.padTop,
-    paddingLeft: layout.composer.padLeft,
-    paddingRight: layout.composer.padRight,
-    paddingBottom: layout.composer.padBottom,
-    gap: layout.composer.rowGap,
-  },
-  input: {
-    ...type.input,
-    color: color.text.primary,
-    maxHeight: layout.composer.inputMaxHeight,
-    padding: 0,
-    margin: 0,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: layout.composer.controlGap,
-  },
-  context: {...type.label, color: color.text.tertiary},
-  attachmentRow: {flexDirection: 'row', alignItems: 'center', gap: layout.composer.controlGap},
-  thumb: {
-    width: layout.attachment.thumb,
-    height: layout.attachment.thumb,
-    borderRadius: radius.listItem,
-    backgroundColor: color.bg.app,
-  },
-  // Lo de la izquierda cede espacio: el nombre del modelo se recorta.
-  left: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: layout.composer.controlGap,
-  },
-  roundOutline: {borderWidth: hairline, borderColor: color.border.control},
-  pressed: {backgroundColor: color.bg.userBubble},
-  model: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.unit,
-    height: layout.composer.button,
-    paddingHorizontal: layout.composer.controlGap,
-    borderRadius: radius.pill,
-  },
-  modelText: {...type.label, color: color.text.secondary, flexShrink: 1},
-  attach: {...type.label, color: color.text.secondary},
-  attachPressed: {color: color.text.primary},
-  round: {
-    width: layout.composer.button,
-    height: layout.composer.button,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  roundOn: {backgroundColor: color.button.primaryBg},
-  roundOff: {backgroundColor: color.border.control},
-});
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    wrap: {paddingHorizontal: layout.composer.marginX},
+    composer: {
+      backgroundColor: t.bg.input,
+      borderRadius: t.radii.composer,
+      paddingTop: layout.composer.padTop,
+      paddingLeft: layout.composer.padLeft,
+      paddingRight: layout.composer.padRight,
+      paddingBottom: layout.composer.padBottom,
+      gap: layout.composer.rowGap,
+    },
+    input: {
+      ...type.input,
+      color: t.text.primary,
+      maxHeight: layout.composer.inputMaxHeight,
+      padding: 0,
+      margin: 0,
+    },
+    controls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: layout.composer.controlGap,
+    },
+    context: {...type.label, color: t.text.tertiary},
+    attachmentRow: {flexDirection: 'row', alignItems: 'center', gap: layout.composer.controlGap},
+    thumb: {
+      width: layout.attachment.thumb,
+      height: layout.attachment.thumb,
+      borderRadius: radius.listItem,
+      backgroundColor: t.bg.app,
+    },
+    // Lo de la izquierda cede espacio: el nombre del modelo se recorta.
+    left: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: layout.composer.controlGap,
+    },
+    roundOutline: {borderWidth: hairline, borderColor: t.border.control},
+    pressed: {backgroundColor: t.bg.userBubble},
+    model: {
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.unit,
+      height: layout.composer.button,
+      paddingHorizontal: layout.composer.controlGap,
+      borderRadius: t.radii.pill,
+    },
+    modelText: {...type.label, color: t.text.secondary, flexShrink: 1},
+    attach: {...type.label, color: t.text.secondary},
+    attachPressed: {color: t.text.primary},
+    round: {
+      width: layout.composer.button,
+      height: layout.composer.button,
+      borderRadius: t.radii.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    roundOn: {backgroundColor: t.button.primaryBg},
+    roundOff: {backgroundColor: t.border.control},
+  });

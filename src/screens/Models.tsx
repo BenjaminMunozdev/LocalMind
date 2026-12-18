@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -30,7 +29,15 @@ import {
   type StoredProvider,
 } from '../lib/storage';
 import Icon from '../components/Icon';
-import {color, hairline, icon, metric, space, type} from '../theme';
+import {useStyles, useTheme} from '../components/ThemeProvider';
+import {
+  hairline,
+  icon,
+  metric,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 const GB = 1024 ** 3;
 /** Casillas de la barra de memoria del artboard. */
@@ -62,6 +69,8 @@ function ModelRow({
   /** El cuadro «+» de la derecha; solo en los .gguf. */
   onOptions?: () => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const meta = [
     gb(model.sizeBytes + (model.mmproj?.sizeBytes ?? 0)),
     model.runtime === 'litert' ? 'LiteRT' : null,
@@ -123,7 +132,7 @@ function ModelRow({
             model.mmproj ? 'Lector de imágenes' : 'Agregar lector de imágenes'
           }
           style={({pressed}) => [s.options, pressed && s.pressed]}>
-          <Icon name="plus" size={icon.header} tint={color.text.secondary} />
+          <Icon name="plus" size={icon.header} tint={theme.text.secondary} />
         </Pressable>
       )}
     </View>
@@ -150,6 +159,7 @@ function RemoteRow({
   onPick: () => void;
   onUnfavorite: () => void;
 }) {
+  const s = useStyles(makeStyles);
   const [touched, setTouched] = useState(false);
   const meta = [
     info?.name ? displayModelId(modelId) : null,
@@ -232,6 +242,7 @@ export default function Models({
   /** Lista completa de modelos de un proveedor. */
   onOpenCatalog: (providerId: string) => void;
 }) {
+  const s = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [models, setModels] = useState<InstalledModel[]>([]);
 
@@ -444,7 +455,6 @@ export default function Models({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
@@ -555,135 +565,136 @@ export default function Models({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  rowWrap: {
-    flexDirection: 'row',
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  // La línea de abajo la pone el envoltorio, que abarca también el «+».
-  rowMain: {flex: 1, borderBottomWidth: 0},
-  options: {
-    width: metric.models.optionsWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderLeftWidth: hairline,
-    borderLeftColor: color.border.divider,
-  },
-  row: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.rowTop,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  pressed: {backgroundColor: color.bg.input},
-  rowHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: metric.models.markGap,
-  },
-  mark: {
-    ...type.body,
-    color: color.text.primary,
-    width: metric.models.markWidth,
-  },
-  name: {
-    ...type.item,
-    lineHeight: metric.models.nameLineHeight,
-    color: color.text.primary,
-    flex: 1,
-  },
-  resident: {...type.label, color: color.text.primary},
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    gap: metric.models.barGap,
-    marginTop: metric.models.metaTop,
-    paddingLeft: metric.models.metaIndent,
-  },
-  meta: {...type.label, color: color.text.tertiary},
-  // El acento queda para el estado vivo; una acción disponible no lo es.
-  hint: {...type.label, color: color.text.secondary},
-  barRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: metric.models.barGap,
-    marginTop: metric.models.barTop,
-    paddingLeft: metric.models.metaIndent,
-  },
-  barText: {...type.label},
-  barOn: {color: color.text.primary},
-  barOff: {color: color.border.subtle},
+    rowWrap: {
+      flexDirection: 'row',
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    // La línea de abajo la pone el envoltorio, que abarca también el «+».
+    rowMain: {flex: 1, borderBottomWidth: 0},
+    options: {
+      width: metric.models.optionsWidth,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderLeftWidth: hairline,
+      borderLeftColor: t.border.divider,
+    },
+    row: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.rowTop,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    pressed: {backgroundColor: t.bg.input},
+    rowHead: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: metric.models.markGap,
+    },
+    mark: {
+      ...type.body,
+      color: t.text.primary,
+      width: metric.models.markWidth,
+    },
+    name: {
+      ...type.item,
+      lineHeight: metric.models.nameLineHeight,
+      color: t.text.primary,
+      flex: 1,
+    },
+    resident: {...type.label, color: t.text.primary},
+    metaRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      gap: metric.models.barGap,
+      marginTop: metric.models.metaTop,
+      paddingLeft: metric.models.metaIndent,
+    },
+    meta: {...type.label, color: t.text.tertiary},
+    // El acento queda para el estado vivo; una acción disponible no lo es.
+    hint: {...type.label, color: t.text.secondary},
+    barRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: metric.models.barGap,
+      marginTop: metric.models.barTop,
+      paddingLeft: metric.models.metaIndent,
+    },
+    barText: {...type.label},
+    barOn: {color: t.text.primary},
+    barOff: {color: t.border.subtle},
 
-  empty: {
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
+    empty: {
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
 
-  /* Etiqueta de sección, como en ajustes. */
-  section: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.sectionTopLoose,
-    paddingBottom: metric.settings.sectionGap,
-  },
-  sectionFirst: {paddingTop: metric.settings.sectionTop},
-  // Sin color de error en la paleta: lo que pide atención sube de tono.
-  attention: {
-    ...type.label,
-    color: color.text.primary,
-    paddingHorizontal: space.screen,
-    paddingBottom: metric.settings.sectionGap,
-  },
-  emptyText: {...type.secondary, color: color.text.tertiary},
+    /* Etiqueta de sección, como en ajustes. */
+    section: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.sectionTopLoose,
+      paddingBottom: metric.settings.sectionGap,
+    },
+    sectionFirst: {paddingTop: metric.settings.sectionTop},
+    // Sin color de error en la paleta: lo que pide atención sube de tono.
+    attention: {
+      ...type.label,
+      color: t.text.primary,
+      paddingHorizontal: space.screen,
+      paddingBottom: metric.settings.sectionGap,
+    },
+    emptyText: {...type.secondary, color: t.text.tertiary},
 
-  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
-  import: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.actionY,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  importText: {...type.label, color: color.text.secondary},
-  importHint: {...type.label, color: color.text.tertiary},
-  note: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.noteTop,
-  },
-});
+    footer: {borderTopWidth: hairline, borderTopColor: t.border.subtle},
+    import: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.actionY,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    importText: {...type.label, color: t.text.secondary},
+    importHint: {...type.label, color: t.text.tertiary},
+    note: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.noteTop,
+    },
+  });

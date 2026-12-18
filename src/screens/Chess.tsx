@@ -10,7 +10,6 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -32,15 +31,15 @@ import {
   type Side,
   type Square,
 } from '../lib/chess';
+import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
   chessBoard,
-  color,
   fontFamily,
   hairline,
   metric,
-  radius,
   space,
   type,
+  type Theme,
 } from '../theme';
 
 const BOARD = chessBoard;
@@ -59,6 +58,8 @@ export default function ChessScreen({
   llm: UseLlamaModel;
   onClose: () => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {width} = useWindowDimensions();
   const gameRef = useRef(new Chess());
@@ -248,7 +249,6 @@ export default function ChessScreen({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
@@ -347,7 +347,7 @@ export default function ChessScreen({
             onSubmitEditing={submit}
             editable={canPlay}
             placeholder="e4, Cf3, g1f3…"
-            placeholderTextColor={color.text.disabled}
+            placeholderTextColor={theme.text.disabled}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="send"
@@ -408,6 +408,7 @@ function PieceGlyph({
   black: boolean;
   cell: number;
 }) {
+  const s = useStyles(makeStyles);
   const size = {fontSize: cell * BOARD.pieceScale, lineHeight: cell};
   return (
     <View style={s.fillCell} pointerEvents="none">
@@ -443,93 +444,94 @@ function PieceGlyph({
   );
 }
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
-  content: {
-    alignItems: 'center',
-    paddingHorizontal: space.screen,
-    paddingTop: space.screen,
-    paddingBottom: space.screen * 2,
-  },
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
+    content: {
+      alignItems: 'center',
+      paddingHorizontal: space.screen,
+      paddingTop: space.screen,
+      paddingBottom: space.screen * 2,
+    },
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  rank: {flexDirection: 'row'},
-  tile: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  lightTile: {backgroundColor: BOARD.tile},
-  lastMove: {backgroundColor: BOARD.lastMove},
-  selected: {backgroundColor: BOARD.selected},
-  piece: {
-    fontFamily: BOARD.font,
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
-  pieceCopy: {position: 'absolute', left: 0, right: 0, top: 0},
-  fillCell: {...StyleSheet.absoluteFill},
-  whitePiece: {color: BOARD.whitePiece},
-  blackPiece: {color: BOARD.blackPiece},
-  blackOutline: {color: BOARD.blackOutline},
-  dot: {position: 'absolute', backgroundColor: BOARD.dot},
+    rank: {flexDirection: 'row'},
+    tile: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+    lightTile: {backgroundColor: BOARD.tile},
+    lastMove: {backgroundColor: BOARD.lastMove},
+    selected: {backgroundColor: BOARD.selected},
+    piece: {
+      fontFamily: BOARD.font,
+      textAlign: 'center',
+      includeFontPadding: false,
+    },
+    pieceCopy: {position: 'absolute', left: 0, right: 0, top: 0},
+    fillCell: {...StyleSheet.absoluteFill},
+    whitePiece: {color: BOARD.whitePiece},
+    blackPiece: {color: BOARD.blackPiece},
+    blackOutline: {color: BOARD.blackOutline},
+    dot: {position: 'absolute', backgroundColor: BOARD.dot},
 
-  moves: {
-    ...type.mono,
-    color: color.text.secondary,
-    alignSelf: 'stretch',
-    marginTop: space.screen,
-  },
-  notice: {
-    ...type.label,
-    color: color.text.tertiary,
-    alignSelf: 'stretch',
-    marginTop: space.unit * 2,
-  },
-  link: {...type.button, color: color.text.primary},
-  linkOff: {color: color.text.disabled},
+    moves: {
+      ...type.mono,
+      color: t.text.secondary,
+      alignSelf: 'stretch',
+      marginTop: space.screen,
+    },
+    notice: {
+      ...type.label,
+      color: t.text.tertiary,
+      alignSelf: 'stretch',
+      marginTop: space.unit * 2,
+    },
+    link: {...type.button, color: t.text.primary},
+    linkOff: {color: t.text.disabled},
 
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    gap: space.unit * 3,
-    marginTop: space.screen,
-  },
-  input: {
-    ...type.input,
-    flex: 1,
-    color: color.text.primary,
-    backgroundColor: color.bg.input,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.screen,
-    paddingVertical: space.unit * 2,
-  },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      gap: space.unit * 3,
+      marginTop: space.screen,
+    },
+    input: {
+      ...type.input,
+      flex: 1,
+      color: t.text.primary,
+      backgroundColor: t.bg.input,
+      borderRadius: t.radii.pill,
+      paddingHorizontal: space.screen,
+      paddingVertical: space.unit * 2,
+    },
 
-  newRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    gap: space.unit * 3,
-    marginTop: space.unit * 2,
-  },
-  newLabel: {...type.label, color: color.text.tertiary, fontFamily: fontFamily.regular},
-});
+    newRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      gap: space.unit * 3,
+      marginTop: space.unit * 2,
+    },
+    newLabel: {...type.label, color: t.text.tertiary, fontFamily: fontFamily.regular},
+  });

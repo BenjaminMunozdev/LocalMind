@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -17,7 +16,14 @@ import {
   type SessionMeta,
 } from '../lib/chats';
 import {relativeTime} from '../lib/time';
-import {color, hairline, metric, space, type} from '../theme';
+import {useStyles} from '../components/ThemeProvider';
+import {
+  hairline,
+  metric,
+  space,
+  type,
+  type Theme,
+} from '../theme';
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -51,6 +57,7 @@ function SessionRow({
   onPick: () => void;
   onOptions: () => void;
 }) {
+  const s = useStyles(makeStyles);
   // Con qué se habló, y si la conversación llegó a salir del dispositivo:
   // basta un turno remoto para que el historial entero se haya enviado, así
   // que la marca se queda aunque luego se volviera a un .gguf.
@@ -103,6 +110,7 @@ export default function History({
   llm: UseLlamaModel;
   onClose: () => void;
 }) {
+  const s = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState<ChatIndex>({
     sessions: [],
@@ -193,7 +201,6 @@ export default function History({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       <View style={s.header}>
         <View style={s.headerRow}>
@@ -255,102 +262,103 @@ export default function History({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  header: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.header.top,
-    paddingBottom: metric.header.bottomLoose,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.subtle,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    minHeight: space.touch,
-  },
-  lead: {...type.headerTitle, color: color.text.primary},
-  action: {justifyContent: 'center', minHeight: space.touch},
-  actionText: {...type.label, color: color.text.secondary},
-  headerMeta: {
-    ...type.label,
-    color: color.text.tertiary,
-    marginTop: metric.header.metaTop,
-  },
+    header: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.header.top,
+      paddingBottom: metric.header.bottomLoose,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.subtle,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      minHeight: space.touch,
+    },
+    lead: {...type.headerTitle, color: t.text.primary},
+    action: {justifyContent: 'center', minHeight: space.touch},
+    actionText: {...type.label, color: t.text.secondary},
+    headerMeta: {
+      ...type.label,
+      color: t.text.tertiary,
+      marginTop: metric.header.metaTop,
+    },
 
-  // Misma fila que el selector de modelos: mismo contenido y misma medida.
-  row: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.rowTop,
-    paddingBottom: metric.models.rowBottom,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  pressed: {backgroundColor: color.bg.input},
-  rowHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: metric.models.markGap,
-  },
-  mark: {
-    ...type.body,
-    color: color.text.primary,
-    width: metric.models.markWidth,
-  },
-  title: {
-    ...type.item,
-    lineHeight: metric.models.nameLineHeight,
-    color: color.text.primary,
-    flex: 1,
-  },
-  current: {...type.label, color: color.text.primary},
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    gap: metric.models.barGap,
-    marginTop: metric.models.metaTop,
-    paddingLeft: metric.models.metaIndent,
-  },
-  meta: {...type.label, color: color.text.tertiary},
-  hint: {...type.label, color: color.text.secondary},
+    // Misma fila que el selector de modelos: mismo contenido y misma medida.
+    row: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.rowTop,
+      paddingBottom: metric.models.rowBottom,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    pressed: {backgroundColor: t.bg.input},
+    rowHead: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: metric.models.markGap,
+    },
+    mark: {
+      ...type.body,
+      color: t.text.primary,
+      width: metric.models.markWidth,
+    },
+    title: {
+      ...type.item,
+      lineHeight: metric.models.nameLineHeight,
+      color: t.text.primary,
+      flex: 1,
+    },
+    current: {...type.label, color: t.text.primary},
+    metaRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      gap: metric.models.barGap,
+      marginTop: metric.models.metaTop,
+      paddingLeft: metric.models.metaIndent,
+    },
+    meta: {...type.label, color: t.text.tertiary},
+    hint: {...type.label, color: t.text.secondary},
 
-  // Como las secciones del selector de modelos.
-  section: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.settings.sectionTopLoose,
-    paddingBottom: metric.settings.sectionGap,
-  },
-  sectionFirst: {paddingTop: metric.settings.sectionTop},
+    // Como las secciones del selector de modelos.
+    section: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.settings.sectionTopLoose,
+      paddingBottom: metric.settings.sectionGap,
+    },
+    sectionFirst: {paddingTop: metric.settings.sectionTop},
 
-  empty: {
-    paddingHorizontal: space.screen,
-    paddingTop: metric.turn.top,
-  },
-  emptyText: {...type.secondary, color: color.text.tertiary},
+    empty: {
+      paddingHorizontal: space.screen,
+      paddingTop: metric.turn.top,
+    },
+    emptyText: {...type.secondary, color: t.text.tertiary},
 
-  footer: {borderTopWidth: hairline, borderTopColor: color.border.subtle},
-  newChat: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: space.screen,
-    paddingVertical: metric.models.actionY,
-    minHeight: space.touch,
-    borderBottomWidth: hairline,
-    borderBottomColor: color.border.divider,
-  },
-  newChatText: {...type.label, color: color.text.primary},
-  settingsHint: {...type.label, color: color.text.tertiary},
-  note: {
-    ...type.label,
-    color: color.text.tertiary,
-    paddingHorizontal: space.screen,
-    paddingTop: metric.models.noteTop,
-  },
-});
+    footer: {borderTopWidth: hairline, borderTopColor: t.border.subtle},
+    newChat: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: space.screen,
+      paddingVertical: metric.models.actionY,
+      minHeight: space.touch,
+      borderBottomWidth: hairline,
+      borderBottomColor: t.border.divider,
+    },
+    newChatText: {...type.label, color: t.text.primary},
+    settingsHint: {...type.label, color: t.text.tertiary},
+    note: {
+      ...type.label,
+      color: t.text.tertiary,
+      paddingHorizontal: space.screen,
+      paddingTop: metric.models.noteTop,
+    },
+  });

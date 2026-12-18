@@ -12,7 +12,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  StatusBar,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -40,8 +39,8 @@ import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
 import Icon from '../components/Icon';
+import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
-  color,
   fontFamily,
   hairline,
   icon,
@@ -49,6 +48,7 @@ import {
   radius,
   space,
   type,
+  type Theme,
 } from '../theme';
 
 /** Margen para que el desplazamiento cierre antes de medir el fondo. */
@@ -103,6 +103,7 @@ const IMAGE_ONLY_PROMPT = 'describe esta imagen';
 
 /** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
 function UserBlock({text, images}: {text: string; images?: string[]}) {
+  const s = useStyles(makeStyles);
   return (
     <View style={[s.turn, s.userRow]}>
       {images?.map(path => (
@@ -123,6 +124,7 @@ function UserBlock({text, images}: {text: string; images?: string[]}) {
 
 /** Un tramo de la prosa: texto suelto o anidado con su estilo. */
 function InlineSpan({span}: {span: Span}) {
+  const s = useStyles(makeStyles);
   return span.kind === 'plain' ? (
     <>{span.text}</>
   ) : (
@@ -149,6 +151,7 @@ function ModelBlock({
   /** Resultados de búsqueda que el modelo tuvo delante. */
   sources?: {title: string; url: string}[];
 }) {
+  const s = useStyles(makeStyles);
   // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
   const segments = useMemo(
     () =>
@@ -263,6 +266,7 @@ function hostOf(url: string): string {
 
 /** Cursor de generación. */
 function Caret() {
+  const s = useStyles(makeStyles);
   const [on, setOn] = useState(true);
   useEffect(() => {
     const iv = setInterval(() => setOn(v => !v), 525);
@@ -286,6 +290,8 @@ function ReasoningBlock({
   live?: boolean;
   partial?: boolean;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const [open, setOpen] = useState(false);
   const label = live
     ? 'Razonando'
@@ -304,7 +310,7 @@ function ReasoningBlock({
         <Icon
           name={open ? 'chevronDown' : 'chevronRight'}
           size={icon.chevron}
-          tint={color.text.secondary}
+          tint={theme.text.secondary}
         />
         <Text style={s.reasoningLabel}>{label}</Text>
       </Pressable>
@@ -318,6 +324,7 @@ function ReasoningBlock({
  * y sin etiqueta; los errores, un tono más claro.
  */
 function SystemBlock({text, level}: {text: string; level: string}) {
+  const s = useStyles(makeStyles);
   return (
     <View style={[s.turn, s.gutter]}>
       <Text style={level === 'error' ? s.systemError : s.system}>{text}</Text>
@@ -460,6 +467,8 @@ export default function Conversation({
   /** /ajedrez o /chess: el juego escondido. Sin él, va al modelo. */
   onOpenChess?: () => void;
 }) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
 
   // El transcript de la conversación abierta AHORA, no el del arranque. La
@@ -1066,7 +1075,6 @@ export default function Conversation({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
-      <StatusBar barStyle="light-content" backgroundColor={color.bg.app} />
 
       {/*
         También en Android hace falta `padding`. Con targetSdk 36 el sistema
@@ -1085,7 +1093,7 @@ export default function Conversation({
             accessibilityRole="button"
             accessibilityLabel="Abrir menú"
             style={s.headerButton}>
-            <Icon name="menu" size={icon.header} tint={color.text.primary} />
+            <Icon name="menu" size={icon.header} tint={theme.text.primary} />
           </Pressable>
           {/* El modelo se elige abajo, junto al cuadro de texto. */}
           <View style={s.headerCenter} />
@@ -1095,7 +1103,7 @@ export default function Conversation({
             accessibilityRole="button"
             accessibilityLabel="Ajustes"
             style={s.headerButton}>
-            <Icon name="gear" size={icon.header} tint={color.text.primary} />
+            <Icon name="gear" size={icon.header} tint={theme.text.primary} />
           </Pressable>
         </View>
 
@@ -1113,7 +1121,7 @@ export default function Conversation({
                 <Icon
                   name="crosshair"
                   size={icon.logo}
-                  tint={color.accent.on}
+                  tint={theme.accent.on}
                 />
               </View>
               <Text style={s.greeting}>¿En qué te ayudo?</Text>
@@ -1171,7 +1179,7 @@ export default function Conversation({
                 <Icon
                   name="arrowDown"
                   size={icon.chevron}
-                  tint={color.text.secondary}
+                  tint={theme.text.secondary}
                 />
                 <Text style={s.jumpText}>Hay contenido nuevo abajo</Text>
               </Pressable>
@@ -1270,177 +1278,178 @@ export default function Conversation({
 
 /* ─── Estilos ─── */
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  fill: {flex: 1},
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    fill: {flex: 1},
 
-  /* Cabecera */
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: layout.header.padY,
-    paddingHorizontal: layout.header.padX,
-  },
-  headerButton: {
-    width: space.touch,
-    height: space.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerCenter: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: layout.header.titleGap,
-    minHeight: space.touch,
-  },
-  title: {...type.headerTitle, color: color.text.primary, flexShrink: 1},
+    /* Cabecera */
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: layout.header.padY,
+      paddingHorizontal: layout.header.padX,
+    },
+    headerButton: {
+      width: space.touch,
+      height: space.touch,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerCenter: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: layout.header.titleGap,
+      minHeight: space.touch,
+    },
+    title: {...type.headerTitle, color: t.text.primary, flexShrink: 1},
 
-  /* Mensajes */
-  stream: {paddingTop: space.message, paddingBottom: space.message},
-  turn: {marginBottom: space.message},
-  gutter: {paddingHorizontal: space.screen},
-  userRow: {paddingHorizontal: space.screen, alignItems: 'flex-end'},
-  bubble: {
-    maxWidth: layout.bubble.maxWidth,
-    backgroundColor: color.bg.userBubble,
-    borderRadius: radius.userBubble,
-    paddingVertical: layout.bubble.padY,
-    paddingHorizontal: layout.bubble.padX,
-  },
-  bubbleText: {...type.input, color: color.text.primary},
-  userImage: {
-    marginBottom: layout.composer.rowGap,
-    width: layout.attachment.image,
-    height: layout.attachment.image,
-    borderRadius: radius.userBubble,
-    backgroundColor: color.bg.userBubble,
-  },
-  body: {...type.body, color: color.text.primary},
-  // Markdown en línea dentro de `body`: heredan tamaño y color.
-  strong: {fontFamily: fontFamily.semibold},
-  em: {fontStyle: 'italic'},
-  code: {fontFamily: fontFamily.mono, backgroundColor: color.bg.input},
-  note: {...type.label, color: color.text.tertiary},
-  source: {...type.label, color: color.text.secondary},
-  sourcePressed: {color: color.text.primary},
-  caret: {color: color.text.primary},
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: layout.action.hit,
-    paddingLeft: space.screen - COPY_INSET,
-    paddingRight: space.screen,
-  },
-  metrics: {
-    ...type.mono,
-    color: color.text.tertiary,
-    marginLeft: 'auto',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
+    /* Mensajes */
+    stream: {paddingTop: space.message, paddingBottom: space.message},
+    turn: {marginBottom: space.message},
+    gutter: {paddingHorizontal: space.screen},
+    userRow: {paddingHorizontal: space.screen, alignItems: 'flex-end'},
+    bubble: {
+      maxWidth: layout.bubble.maxWidth,
+      backgroundColor: t.bg.userBubble,
+      borderRadius: t.radii.userBubble,
+      paddingVertical: layout.bubble.padY,
+      paddingHorizontal: layout.bubble.padX,
+    },
+    bubbleText: {...type.input, color: t.text.primary},
+    userImage: {
+      marginBottom: layout.composer.rowGap,
+      width: layout.attachment.image,
+      height: layout.attachment.image,
+      borderRadius: t.radii.userBubble,
+      backgroundColor: t.bg.userBubble,
+    },
+    body: {...type.body, color: t.text.primary},
+    // Markdown en línea dentro de `body`: heredan tamaño y t.
+    strong: {fontFamily: fontFamily.semibold},
+    em: {fontStyle: 'italic'},
+    code: {fontFamily: fontFamily.mono, backgroundColor: t.bg.input},
+    note: {...type.label, color: t.text.tertiary},
+    source: {...type.label, color: t.text.secondary},
+    sourcePressed: {color: t.text.primary},
+    caret: {color: t.text.primary},
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: layout.action.hit,
+      paddingLeft: space.screen - COPY_INSET,
+      paddingRight: space.screen,
+    },
+    metrics: {
+      ...type.mono,
+      color: t.text.tertiary,
+      marginLeft: 'auto',
+      flexShrink: 1,
+      textAlign: 'right',
+    },
 
-  /* Razonamiento */
-  reasoningHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: layout.reasoning.gap,
-    minHeight: space.touch,
-    paddingHorizontal: space.screen,
-  },
-  reasoningLabel: {...type.secondary, color: color.text.secondary},
-  reasoningText: {
-    ...type.secondary,
-    color: color.text.secondary,
-    marginTop: layout.reasoning.textTop,
-  },
+    /* Razonamiento */
+    reasoningHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: layout.reasoning.gap,
+      minHeight: space.touch,
+      paddingHorizontal: space.screen,
+    },
+    reasoningLabel: {...type.secondary, color: t.text.secondary},
+    reasoningText: {
+      ...type.secondary,
+      color: t.text.secondary,
+      marginTop: layout.reasoning.textTop,
+    },
 
-  /* Sistema */
-  system: {...type.label, color: color.text.tertiary, textAlign: 'center'},
-  systemError: {
-    ...type.label,
-    color: color.text.secondary,
-    textAlign: 'center',
-  },
+    /* Sistema */
+    system: {...type.label, color: t.text.tertiary, textAlign: 'center'},
+    systemError: {
+      ...type.label,
+      color: t.text.secondary,
+      textAlign: 'center',
+    },
 
-  /* Estado vacío */
-  empty: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.screen,
-  },
-  logo: {
-    width: layout.empty.logo,
-    height: layout.empty.logo,
-    borderRadius: radius.logo,
-    backgroundColor: color.accent.fill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  greeting: {
-    ...type.greeting,
-    color: color.text.primary,
-    textAlign: 'center',
-    marginTop: layout.empty.greetingGap,
-  },
-  emptyNote: {
-    ...type.secondary,
-    color: color.text.secondary,
-    textAlign: 'center',
-    marginTop: layout.empty.noteGap,
-  },
+    /* Estado vacío */
+    empty: {
+      flexGrow: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: space.screen,
+    },
+    logo: {
+      width: layout.empty.logo,
+      height: layout.empty.logo,
+      borderRadius: radius.logo,
+      backgroundColor: t.accent.fill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    greeting: {
+      ...type.greeting,
+      color: t.text.primary,
+      textAlign: 'center',
+      marginTop: layout.empty.greetingGap,
+    },
+    emptyNote: {
+      ...type.secondary,
+      color: t.text.secondary,
+      textAlign: 'center',
+      marginTop: layout.empty.noteGap,
+    },
 
-  /* Sugerencias */
-  suggestions: {flexGrow: 0},
-  suggestionsRow: {
-    gap: space.card,
-    paddingHorizontal: layout.composer.marginX,
-    paddingBottom: space.card,
-  },
-  suggestion: {
-    backgroundColor: color.bg.card,
-    borderWidth: hairline,
-    borderColor: color.border.subtle,
-    borderRadius: radius.chip,
-    paddingVertical: layout.suggestion.padY,
-    paddingHorizontal: layout.suggestion.padX,
-    justifyContent: 'center',
-    minHeight: space.touch,
-  },
-  suggestionPressed: {backgroundColor: color.bg.input},
-  suggestionTitle: {...type.suggestion, color: color.text.primary},
+    /* Sugerencias */
+    suggestions: {flexGrow: 0},
+    suggestionsRow: {
+      gap: space.card,
+      paddingHorizontal: layout.composer.marginX,
+      paddingBottom: space.card,
+    },
+    suggestion: {
+      backgroundColor: t.bg.card,
+      borderWidth: hairline,
+      borderColor: t.border.subtle,
+      borderRadius: t.radii.chip,
+      paddingVertical: layout.suggestion.padY,
+      paddingHorizontal: layout.suggestion.padX,
+      justifyContent: 'center',
+      minHeight: space.touch,
+    },
+    suggestionPressed: {backgroundColor: t.bg.input},
+    suggestionTitle: {...type.suggestion, color: t.text.primary},
 
-  /* Cierre por memoria */
-  memoryExit: {
-    alignItems: 'center',
-    gap: layout.jump.gap,
-    paddingHorizontal: space.screen,
-    paddingBottom: space.message,
-  },
+    /* Cierre por memoria */
+    memoryExit: {
+      alignItems: 'center',
+      gap: layout.jump.gap,
+      paddingHorizontal: space.screen,
+      paddingBottom: space.message,
+    },
 
-  /* Contenido nuevo abajo */
-  jumpWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: layout.jump.bottom,
-    alignItems: 'center',
-  },
-  jump: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: layout.jump.gap,
-    minHeight: layout.composer.button,
-    paddingHorizontal: layout.jump.padX,
-    borderRadius: radius.pill,
-    backgroundColor: color.bg.input,
-    borderWidth: hairline,
-    borderColor: color.border.subtle,
-  },
-  jumpPressed: {backgroundColor: color.bg.userBubble},
-  jumpText: {...type.label, color: color.text.secondary},
-});
+    /* Contenido nuevo abajo */
+    jumpWrap: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: layout.jump.bottom,
+      alignItems: 'center',
+    },
+    jump: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: layout.jump.gap,
+      minHeight: layout.composer.button,
+      paddingHorizontal: layout.jump.padX,
+      borderRadius: t.radii.pill,
+      backgroundColor: t.bg.input,
+      borderWidth: hairline,
+      borderColor: t.border.subtle,
+    },
+    jumpPressed: {backgroundColor: t.bg.userBubble},
+    jumpText: {...type.label, color: t.text.secondary},
+  });

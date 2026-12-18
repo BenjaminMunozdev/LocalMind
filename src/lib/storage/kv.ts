@@ -14,7 +14,7 @@ import {createMMKV} from 'react-native-mmkv';
 
 /* ─── Esquema ─── */
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const KEYS = {
   schemaVersion: 'schemaVersion',

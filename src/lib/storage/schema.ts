@@ -10,6 +10,7 @@ import type {ActiveModel} from './models';
 import {
   isStoredBlock,
   newSessionId,
+  readIndex,
   titleOf,
   utf8Length,
   writeIndex,
@@ -34,6 +35,9 @@ function markSchemaChecked(): void {
  * 5 → 6 junta las tres claves del modelo en `model.active`, que ahora puede
  * ser local o remoto. Proveedores, favoritos y catálogo nacen ausentes.
  *
+ * 6 → 7 rehace los títulos del historial: ahora saltan los saludos. Las
+ * conversaciones y su fecha no se tocan.
+ *
  * El descarte total queda para versiones desconocidas: datos de un esquema
  * que no sabemos leer, o de una versión posterior tras instalar una app más
  * vieja. Ahí arrancar limpio es lo único honesto.
@@ -54,11 +58,14 @@ function ensureSchema(s: Store): void {
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
-  if (version === 4 || version === 5) {
+  if (version === 4 || version === 5 || version === 6) {
     // La 5 solo añadió un ajuste con valor por defecto. La 6 junta el modelo
     // en una clave; el historial se queda tal cual, porque la etiqueta de
     // proveedor es opcional y una conversación sin ella es local.
-    adoptModelRef(s);
+    if (version !== 6) {
+      adoptModelRef(s);
+    }
+    retitleSessions(s);
     s.set(KEYS.schemaVersion, SCHEMA_VERSION);
     return;
   }
@@ -66,6 +73,33 @@ function ensureSchema(s: Store): void {
     s.clearAll();
   }
   s.set(KEYS.schemaVersion, SCHEMA_VERSION);
+}
+
+/**
+ * 6 → 7: cada título se vuelve a sacar de sus mensajes. Una conversación
+ * ilegible se queda con el que tenía.
+ */
+function retitleSessions(s: Store): void {
+  const index = readIndex(s);
+  if (index.sessions.length === 0) {
+    return;
+  }
+  const sessions = index.sessions.map(meta => {
+    try {
+      const raw = s.getString(KEYS.chatSession + meta.id);
+      if (!raw) {
+        return meta;
+      }
+      const parsed = JSON.parse(raw) as {blocks?: unknown};
+      const blocks = Array.isArray(parsed.blocks)
+        ? parsed.blocks.filter(isStoredBlock)
+        : [];
+      return blocks.length > 0 ? {...meta, title: titleOf(blocks)} : meta;
+    } catch {
+      return meta;
+    }
+  });
+  writeIndex(s, {...index, sessions});
 }
 
 /** La conversación única de los esquemas 1–3 se convierte en la primera. */

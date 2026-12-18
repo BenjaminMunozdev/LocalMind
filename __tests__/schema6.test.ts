@@ -64,7 +64,7 @@ describe('migración a 6', () => {
       sizeBytes: 4096,
     });
     const after = rawStore();
-    expect(after.getNumber('schemaVersion')).toBe(6);
+    expect(after.getNumber('schemaVersion')).toBe(s.SCHEMA_VERSION);
     expect(after.contains('model.path')).toBe(false);
     expect(after.contains('model.name')).toBe(false);
     expect(after.contains('model.sizeBytes')).toBe(false);

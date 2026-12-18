@@ -275,19 +275,118 @@ export function newSessionId(): string {
   return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-/** Título derivado del primer turno del usuario. No lo escribe nadie a mano. */
-export function titleOf(blocks: StoredBlock[]): string {
-  const first = blocks.find(b => b.kind === 'user') ?? blocks[0];
-  const flat = (first?.text ?? '').replace(/\s+/g, ' ').trim();
-  if (!flat) {
-    return 'sin título';
+/* ─── Título ─── */
+
+/** Minúsculas, sin tildes y sin lo que no sea letra o número: «¿Qué» → «que». */
+function bare(word: string): string {
+  return word
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-zñ0-9]/g, '');
+}
+
+/** Saludos que se quitan del principio de un título. */
+const GREETING = new Set([
+  'hola', 'holi', 'holis', 'holaa', 'ola', 'wenas', 'buenas', 'buenos', 'buen',
+  'dia', 'dias', 'tardes', 'noches', 'hey', 'ey', 'oye', 'hi', 'hello',
+  'saludos',
+]);
+
+/**
+ * Lo que puede llenar un mensaje sin decir de qué va la conversación: los
+ * saludos y las muletillas de cortesía. Un mensaje hecho solo de esto no da
+ * título («hola», «hola, ¿cómo estás?», «buenas tardes, gracias»).
+ */
+const FILLER = new Set([
+  ...GREETING,
+  'que', 'tal', 'como', 'estas', 'esta', 'va', 'todo', 'bien', 'y', 'tu',
+  'usted', 'gracias', 'ok', 'okay', 'oki', 'vale', 'genial', 'perfecto',
+  'muy', 'amigo', 'amiga',
+]);
+
+/** Un par de cortesía que se quita detrás del saludo: «hola, ¿qué tal?». */
+const COURTESY: ReadonlyArray<readonly [string, string]> = [
+  ['que', 'tal'],
+  ['como', 'estas'],
+  ['como', 'esta'],
+  ['como', 'va'],
+];
+
+/**
+ * El mensaje sin el saludo del principio (con mayúscula inicial, porque
+ * empieza a mitad de frase); null si no dice nada más que saludos y
+ * cortesías.
+ */
+function meaningful(text: string): string | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const tokens = [...flat.matchAll(/\S+/g)].map(m => ({
+    at: m.index ?? 0,
+    raw: m[0],
+    word: bare(m[0]),
+  }));
+  if (tokens.every(t => t.word === '' || FILLER.has(t.word))) {
+    return null;
   }
+  let i = 0;
+  while (i < tokens.length && (tokens[i].word === '' || GREETING.has(tokens[i].word))) {
+    i++;
+  }
+  // «¿qué tal?» solo se quita detrás de un saludo y si cierra con signo:
+  // «hola, ¿qué tal te fue?» no es una cortesía.
+  if (i > 0 && i + 1 < tokens.length) {
+    const [a, b] = [tokens[i], tokens[i + 1]];
+    if (
+      COURTESY.some(([x, y]) => a.word === x && b.word === y) &&
+      /[?!,.]$/.test(b.raw)
+    ) {
+      i += 2;
+    }
+  }
+  if (i === 0) {
+    // Sin saludo, el mensaje va tal cual, con las mayúsculas que traiga.
+    return flat;
+  }
+  const rest = i < tokens.length ? flat.slice(tokens[i].at) : '';
+  // Signos sueltos que quedaron del saludo («hola , ¿…»).
+  const clean = rest.replace(/^[,.;:!¡\-–—\s]+/, '');
+  if (!clean) {
+    return null;
+  }
+  // Lo que queda empezaba a mitad de frase: mayúscula en la primera letra,
+  // aunque vaya detrás de «¿» o «¡».
+  return clean.replace(/\p{L}/u, c => c.toUpperCase());
+}
+
+function clip(flat: string): string {
   if (flat.length <= MAX_TITLE_CHARS) {
     return flat;
   }
   const cut = flat.slice(0, MAX_TITLE_CHARS);
   const space = cut.lastIndexOf(' ');
   return `${space > MAX_TITLE_CHARS / 2 ? cut.slice(0, space) : cut}…`;
+}
+
+/**
+ * Título derivado de los mensajes del usuario. No lo escribe nadie a mano.
+ *
+ * Sale del primer mensaje que diga algo, sin el saludo del principio: casi
+ * todas las conversaciones empiezan con «hola», y así el historial no es una
+ * lista de «Hola». Como se recalcula en cada guardado, una que empieza con un
+ * saludo toma título en cuanto llega el segundo mensaje. Si ninguno dice más
+ * que saludos, queda el primero tal cual.
+ */
+export function titleOf(blocks: StoredBlock[]): string {
+  const users = blocks.filter(b => b.kind === 'user');
+  for (const b of users) {
+    const title = meaningful(b.text ?? '');
+    if (title) {
+      return clip(title);
+    }
+  }
+  const first = users[0] ?? blocks[0];
+  const flat = (first?.text ?? '').replace(/\s+/g, ' ').trim();
+  return flat ? clip(flat) : 'sin título';
 }
 
 function isProviderTag(value: unknown): value is ProviderTag {

@@ -96,6 +96,246 @@ export const color = {
   },
 } as const;
 
+/* ─── Temas ─── */
+
+/**
+ * `color` es el tema café, el de siempre, y lo fija theme.test.ts. Los temas
+ * tienen la misma forma más unos tokens propios; las pantallas los leen con
+ * useTheme() (src/components/ThemeProvider.tsx), no de `color`.
+ */
+export type ThemeId = 'cafe' | 'tsubaki' | 'sumi' | 'sakura' | 'nami' | 'matcha';
+
+/** En el orden del selector de Ajustes. */
+export const THEME_IDS: readonly ThemeId[] = [
+  'cafe',
+  'tsubaki',
+  'sumi',
+  'sakura',
+  'nami',
+  'matcha',
+];
+
+/** La forma de `color` con cadenas cualesquiera en vez de sus valores fijos. */
+type Palette<T> = {
+  readonly [K in keyof T]: T[K] extends string ? string : Palette<T[K]>;
+};
+
+export interface Theme extends Palette<typeof color> {
+  /** Nombre en el selector, en minúsculas. */
+  name: string;
+  /** Texto sobre la burbuja del usuario. */
+  bubbleText: string;
+  /** El robot del menú, y lo encendido de interruptores y deslizador. */
+  robot: string;
+  /** Botón de enviar y su icono. */
+  send: string;
+  onSend: string;
+  /** Texto de los bloques de código. */
+  code: string;
+  /** Franja bajo la cabecera de la conversación: tres tramos, o ninguna. */
+  band: readonly [string, string, string] | null;
+  radii: {
+    userBubble: number;
+    card: number;
+    composer: number;
+    chip: number;
+    pill: number;
+  };
+  /** Borde del cuadro de texto, en text.primary: solo tsubaki lo lleva. */
+  composerBorder: number;
+  /** Iconos de la barra de estado y de la de navegación. */
+  statusBar: 'light-content' | 'dark-content';
+}
+
+const cafe: Theme = {
+  ...color,
+  name: 'café',
+  bubbleText: '#ECECEC',
+  robot: '#E8D9C8',
+  send: '#ECECEC',
+  onSend: '#121212',
+  code: color.text.primary,
+  band: null,
+  radii: {userBubble: 20, card: 18, composer: 26, chip: 16, pill: 999},
+  composerBorder: 0,
+  statusBar: 'light-content',
+};
+
+export const themes: Readonly<Record<ThemeId, Theme>> = {
+  cafe,
+  tsubaki: {
+    name: 'tsubaki',
+    bg: {
+      app: '#EDE5CE',
+      card: '#E2D8BC',
+      input: '#F5EFDD',
+      userBubble: '#1D1D1F',
+      drawer: '#E6DDC4',
+      drawerSelected: '#D9CDAE',
+      sheet: '#F2EBD7',
+      sheetSelected: '#E2D8BC',
+    },
+    scrim: 'rgba(29,29,31,0.4)',
+    border: {subtle: '#CFC3A3', control: '#1D1D1F', divider: '#D9CDAE'},
+    text: {
+      primary: '#1D1D1F',
+      secondary: '#4A443A',
+      tertiary: '#625B4C',
+      disabled: '#9C927E',
+    },
+    accent: {fill: '#D9572B', on: '#F5EFDD'},
+    success: '#3F7D4E',
+    button: {primaryBg: '#1D1D1F', primaryText: '#EDE5CE'},
+    bubbleText: '#EDE5CE',
+    robot: '#1D1D1F',
+    send: '#D9572B',
+    onSend: '#F5EFDD',
+    code: '#6B2A16',
+    band: ['#6B2A16', '#D9572B', '#F2A67E'],
+    radii: {userBubble: 4, card: 4, composer: 6, chip: 2, pill: 999},
+    composerBorder: 2,
+    statusBar: 'dark-content',
+  },
+  sumi: {
+    name: 'sumi',
+    bg: {
+      app: '#161513',
+      card: '#211F1B',
+      input: '#1D1B18',
+      userBubble: '#2A2520',
+      drawer: '#1A1917',
+      drawerSelected: '#2A2520',
+      sheet: '#1F1D1A',
+      sheetSelected: '#2A2520',
+    },
+    scrim: 'rgba(0,0,0,0.6)',
+    border: {subtle: '#2F2B25', control: '#3A352D', divider: '#2A2520'},
+    text: {
+      primary: '#EDE5CE',
+      secondary: '#B5AC98',
+      tertiary: '#8E8573',
+      disabled: '#625B4C',
+    },
+    accent: {fill: '#E0643A', on: '#161513'},
+    success: '#8DB580',
+    button: {primaryBg: '#EDE5CE', primaryText: '#161513'},
+    bubbleText: '#EDE5CE',
+    robot: '#F2A67E',
+    send: '#E0643A',
+    onSend: '#161513',
+    code: '#F2A67E',
+    band: ['#6B2A16', '#E0643A', '#F2A67E'],
+    radii: {userBubble: 6, card: 8, composer: 10, chip: 4, pill: 999},
+    composerBorder: 0,
+    statusBar: 'light-content',
+  },
+  sakura: {
+    name: 'sakura',
+    bg: {
+      app: '#FAF4ED',
+      card: '#F2E9E1',
+      input: '#FFFAF3',
+      userBubble: '#EBCFCB',
+      drawer: '#F4EDE5',
+      drawerSelected: '#EBE1D8',
+      sheet: '#FFFAF3',
+      sheetSelected: '#F2E9E1',
+    },
+    scrim: 'rgba(87,82,121,0.35)',
+    border: {subtle: '#E5DDD5', control: '#CECACD', divider: '#EBE1D8'},
+    text: {
+      primary: '#575279',
+      secondary: '#625E80',
+      tertiary: '#6E6A86',
+      disabled: '#9893A5',
+    },
+    accent: {fill: '#CB7672', on: '#FFFAF3'},
+    success: '#56949F',
+    button: {primaryBg: '#575279', primaryText: '#FAF4ED'},
+    bubbleText: '#575279',
+    robot: '#907AA9',
+    send: '#CB7672',
+    onSend: '#FFFAF3',
+    code: '#907AA9',
+    band: ['#EBCFCB', '#C4A7E7', '#9CCFD8'],
+    radii: {userBubble: 20, card: 18, composer: 24, chip: 16, pill: 999},
+    composerBorder: 0,
+    statusBar: 'dark-content',
+  },
+  nami: {
+    name: 'nami',
+    bg: {
+      app: '#1F1F28',
+      card: '#2A2A37',
+      input: '#252530',
+      userBubble: '#2D4F67',
+      drawer: '#1A1A22',
+      drawerSelected: '#2D2D3A',
+      sheet: '#252530',
+      sheetSelected: '#2D2D3A',
+    },
+    scrim: 'rgba(0,0,0,0.6)',
+    border: {subtle: '#363646', control: '#54546D', divider: '#2A2A37'},
+    text: {
+      primary: '#DCD7BA',
+      secondary: '#C8C093',
+      tertiary: '#938F84',
+      disabled: '#625E5A',
+    },
+    accent: {fill: '#7E9CD8', on: '#1F1F28'},
+    success: '#98BB6C',
+    button: {primaryBg: '#DCD7BA', primaryText: '#1F1F28'},
+    bubbleText: '#DCD7BA',
+    robot: '#DCD7BA',
+    send: '#7E9CD8',
+    onSend: '#1F1F28',
+    code: '#C0A36E',
+    band: ['#223249', '#7E9CD8', '#C0A36E'],
+    radii: {userBubble: 12, card: 12, composer: 16, chip: 10, pill: 999},
+    composerBorder: 0,
+    statusBar: 'light-content',
+  },
+  matcha: {
+    name: 'matcha',
+    bg: {
+      app: '#EFEDE4',
+      card: '#E3E0D3',
+      input: '#F6F4EC',
+      userBubble: '#DCE0CC',
+      drawer: '#E8E5DA',
+      drawerSelected: '#DCD8CA',
+      sheet: '#F6F4EC',
+      sheetSelected: '#E3E0D3',
+    },
+    scrim: 'rgba(51,52,46,0.35)',
+    border: {subtle: '#D6D2C4', control: '#B9B5A6', divider: '#DCD8CA'},
+    text: {
+      primary: '#33342E',
+      secondary: '#55564D',
+      tertiary: '#6B6B61',
+      disabled: '#9A998D',
+    },
+    accent: {fill: '#6F7E4E', on: '#F6F4EC'},
+    success: '#6F7E4E',
+    button: {primaryBg: '#33342E', primaryText: '#EFEDE4'},
+    bubbleText: '#33342E',
+    robot: '#33342E',
+    send: '#6F7E4E',
+    onSend: '#F6F4EC',
+    code: '#5E6B3F',
+    band: ['#7C8B5A', '#7C8B5A', '#7C8B5A'],
+    radii: {userBubble: 14, card: 14, composer: 18, chip: 12, pill: 999},
+    composerBorder: 0,
+    statusBar: 'dark-content',
+  },
+};
+
+export const DEFAULT_THEME: ThemeId = 'cafe';
+
+export function isThemeId(value: unknown): value is ThemeId {
+  return typeof value === 'string' && (THEME_IDS as readonly string[]).includes(value);
+}
+
 /**
  * El tablero del ajedrez escondido (/ajedrez). Va aparte de `color` porque no
  * es parte de la especificación del rediseño: tonos propios, apagados y

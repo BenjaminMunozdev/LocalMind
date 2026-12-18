@@ -1,5 +1,6 @@
 /** storage/settings: los ajustes de generación y del proceso. */
 
+import {DEFAULT_THEME, isThemeId, type ThemeId} from '../../theme';
 import {promptToStore, readStoredPrompt} from '../prompt';
 import {KEYS} from './kv';
 import {ready} from './schema';
@@ -114,5 +115,38 @@ export function saveSettings(settings: Settings, defaultPrompt?: string): void {
     }
   } catch {
     // Nada que hacer.
+  }
+}
+
+/* ─── Tema ─── */
+
+/**
+ * El tema guardado. Va aparte de `Settings` porque no es del hook ni del
+ * modelo: lo lee el ThemeProvider al arrancar. Un valor desconocido (de otra
+ * versión, o basura) cae al café.
+ */
+export function loadThemeId(): ThemeId {
+  const s = ready();
+  if (!s) {
+    return DEFAULT_THEME;
+  }
+  try {
+    const stored = s.getString(KEYS.settingsTheme);
+    return isThemeId(stored) ? stored : DEFAULT_THEME;
+  } catch {
+    return DEFAULT_THEME;
+  }
+}
+
+/** Guarda el tema elegido. Nunca lanza. */
+export function saveThemeId(id: ThemeId): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.set(KEYS.settingsTheme, id);
+  } catch {
+    // Nada que hacer: el tema sigue aplicado hasta el próximo arranque.
   }
 }

@@ -20,6 +20,7 @@ class MainApplication : Application(), ReactApplication {
           add(GgufPackage())
           add(LiteRtPackage())
           add(SecretStorePackage())
+          add(SystemBarsPackage())
         },
     )
   }

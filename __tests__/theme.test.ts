@@ -6,7 +6,17 @@
  * @format
  */
 
-import {color, fontFamily, hairline, radius, space, type} from '../src/theme';
+import {
+  color,
+  fontFamily,
+  hairline,
+  isThemeId,
+  radius,
+  space,
+  THEME_IDS,
+  themes,
+  type,
+} from '../src/theme';
 
 describe('colores', () => {
   it('coinciden con la especificación, token a token', () => {
@@ -146,5 +156,57 @@ describe('espaciado', () => {
     for (const value of Object.values(space)) {
       expect(value % space.unit).toBe(0);
     }
+  });
+});
+
+describe('temas', () => {
+  /** Las rutas de todas las hojas: «bg.app», «radii.card», «band»… */
+  function paths(value: unknown, prefix = ''): string[] {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      return [prefix];
+    }
+    return Object.entries(value as Record<string, unknown>)
+      .flatMap(([k, v]) => paths(v, prefix ? `${prefix}.${k}` : k))
+      .sort();
+  }
+
+  it('están los seis, en el orden del selector', () => {
+    expect(THEME_IDS).toEqual(['cafe', 'tsubaki', 'sumi', 'sakura', 'nami', 'matcha']);
+    expect(Object.keys(themes).sort()).toEqual([...THEME_IDS].sort());
+  });
+
+  it.each(THEME_IDS)('%s tiene exactamente las mismas claves que café', id => {
+    expect(paths(themes[id])).toEqual(paths(themes.cafe));
+  });
+
+  it('café es `color` tal cual, con los radios de `radius`', () => {
+    const {cafe} = themes;
+    for (const group of Object.keys(color) as (keyof typeof color)[]) {
+      expect(cafe[group]).toEqual(color[group]);
+    }
+    expect(cafe.radii).toEqual({
+      userBubble: radius.userBubble,
+      card: radius.card,
+      composer: radius.composer,
+      chip: radius.chip,
+      pill: radius.pill,
+    });
+    expect(cafe.band).toBeNull();
+    expect(cafe.code).toBe(color.text.primary);
+    expect(cafe.statusBar).toBe('light-content');
+  });
+
+  it('la franja tiene tres tramos y la píldora es redonda en todos', () => {
+    for (const id of THEME_IDS) {
+      const {band, radii} = themes[id];
+      expect(band === null || band.length === 3).toBe(true);
+      expect(radii.pill).toBe(999);
+    }
+  });
+
+  it('isThemeId solo acepta los seis', () => {
+    expect(isThemeId('sakura')).toBe(true);
+    expect(isThemeId('otro')).toBe(false);
+    expect(isThemeId(undefined)).toBe(false);
   });
 });

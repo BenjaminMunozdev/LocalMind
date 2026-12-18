@@ -14,7 +14,8 @@ import History from './src/screens/History';
 import Models from './src/screens/Models';
 import Provider from './src/screens/Provider';
 import Settings from './src/screens/Settings';
-import {color} from './src/theme';
+import {ThemeProvider, useStyles} from './src/components/ThemeProvider';
+import type {Theme} from './src/theme';
 
 export type Screen =
   | 'conversation'
@@ -39,6 +40,7 @@ export type Screen =
  * modelos solo quedaba la pregunta.
  */
 function Shell() {
+  const s = useStyles(makeStyles);
   const llm = useLlamaModel();
   const [screen, setScreen] = useState<Screen>('conversation');
   /** Proveedor que se edita; null es uno nuevo. */
@@ -134,14 +136,17 @@ function Shell() {
 function App() {
   return (
     <SafeAreaProvider>
-      <Shell />
+      <ThemeProvider>
+        <Shell />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.bg.app},
-  hidden: {display: 'none'},
-});
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: t.bg.app},
+    hidden: {display: 'none'},
+  });
 
 export default App;

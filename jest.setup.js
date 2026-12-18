@@ -67,6 +67,11 @@ NativeModules.LocalMindMemory = {
   lastExit: jest.fn(async () => null),
 };
 
+// Barra de navegación del color del tema.
+NativeModules.LocalMindSystemBars = {
+  setNavigationBar: jest.fn(),
+};
+
 // Tamaños de tensores de un .gguf. Por defecto, un modelo sin tablas que se
 // lean por filas: la estimación de memoria cuenta el archivo entero.
 NativeModules.LocalMindGguf = {

@@ -39,6 +39,7 @@ import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
 import Icon from '../components/Icon';
+import ThemeBand from '../components/ThemeBand';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
   fontFamily,
@@ -1106,6 +1107,7 @@ export default function Conversation({
             <Icon name="gear" size={icon.header} tint={theme.text.primary} />
           </Pressable>
         </View>
+        <ThemeBand theme={theme} style={s.band} />
 
         {/* ── Cuerpo ── */}
         <View style={s.fill}>
@@ -1290,6 +1292,7 @@ const makeStyles = (t: Theme) =>
       paddingVertical: layout.header.padY,
       paddingHorizontal: layout.header.padX,
     },
+    band: {marginHorizontal: space.screen},
     headerButton: {
       width: space.touch,
       height: space.touch,
@@ -1318,7 +1321,7 @@ const makeStyles = (t: Theme) =>
       paddingVertical: layout.bubble.padY,
       paddingHorizontal: layout.bubble.padX,
     },
-    bubbleText: {...type.input, color: t.text.primary},
+    bubbleText: {...type.input, color: t.bubbleText},
     userImage: {
       marginBottom: layout.composer.rowGap,
       width: layout.attachment.image,

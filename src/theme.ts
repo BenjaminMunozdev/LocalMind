@@ -522,6 +522,23 @@ export const layout = {
   },
   /** Imagen adjunta: miniatura en el cuadro de texto y en el mensaje. */
   attachment: {thumb: 56, image: 180},
+  /** Franja del tema bajo la cabecera: tres tramos de igual ancho. */
+  band: {height: 6},
+  /**
+   * Tarjeta del selector de tema en Ajustes: una miniatura con el fondo, la
+   * franja y un punto del robot, y el nombre debajo.
+   */
+  themeCard: {
+    width: 88,
+    thumb: 64,
+    dot: 10,
+    /** Margen de la franja y el punto dentro de la miniatura. */
+    inset: 8,
+    gap: 12,
+    /** Borde de la elegida, en text.primary. */
+    selected: 2,
+    nameTop: 6,
+  },
   /** Píldora de «contenido nuevo abajo». No especificada. */
   jump: {padX: 14, bottom: 12, gap: 6},
   stream: {

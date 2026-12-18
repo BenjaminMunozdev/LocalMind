@@ -167,7 +167,7 @@ function Composer({
               <Icon
                 name="stop"
                 size={icon.stopSquare}
-                tint={theme.button.primaryText}
+                tint={theme.onSend}
               />
             </Pressable>
           ) : (
@@ -183,7 +183,7 @@ function Composer({
               <Icon
                 name="arrowUp"
                 size={icon.send}
-                tint={canSend ? theme.button.primaryText : theme.text.disabled}
+                tint={canSend ? theme.onSend : theme.text.disabled}
               />
             </Pressable>
           )}
@@ -201,6 +201,9 @@ const makeStyles = (t: Theme) =>
     composer: {
       backgroundColor: t.bg.input,
       borderRadius: t.radii.composer,
+      // Solo tsubaki: un borde de tinta, como impreso.
+      borderWidth: t.composerBorder,
+      borderColor: t.text.primary,
       paddingTop: layout.composer.padTop,
       paddingLeft: layout.composer.padLeft,
       paddingRight: layout.composer.padRight,
@@ -256,6 +259,6 @@ const makeStyles = (t: Theme) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    roundOn: {backgroundColor: t.button.primaryBg},
+    roundOn: {backgroundColor: t.send},
     roundOff: {backgroundColor: t.border.control},
   });

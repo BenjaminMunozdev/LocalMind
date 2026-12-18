@@ -43,6 +43,7 @@ import {
   type SearchApi,
   type StoredProvider,
 } from '../lib/storage';
+import ThemePicker from '../components/ThemePicker';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
   fontFamily,
@@ -433,7 +434,9 @@ export default function Settings({
       </View>
 
       <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
-        <SectionLabel first>GENERACIÓN</SectionLabel>
+        <SectionLabel first>APARIENCIA</SectionLabel>
+        <ThemePicker />
+        <SectionLabel>GENERACIÓN</SectionLabel>
 
         {/* ── Temperatura ── */}
         <View style={s.tempBlock}>

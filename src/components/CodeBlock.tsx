@@ -65,7 +65,7 @@ const makeStyles = (t: Theme) =>
     lang: {...type.label, color: t.text.tertiary, flexShrink: 1},
     code: {
       ...type.mono,
-      color: t.text.primary,
+      color: t.code,
       paddingHorizontal: layout.code.pad,
     },
   });

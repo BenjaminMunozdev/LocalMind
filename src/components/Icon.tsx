@@ -23,7 +23,8 @@ export type IconName =
   | 'crosshair'
   | 'plus'
   | 'sliders'
-  | 'search';
+  | 'search'
+  | 'lock';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -243,6 +244,46 @@ function draw(name: IconName, size: number, tint: string) {
         </>
       );
     }
+    case 'lock': {
+      // Candado: cuerpo de 10×7 abajo y arco de 6 de ancho encima.
+      const u = size / 16;
+      return (
+        <>
+          <View
+            style={[
+              s.abs,
+              s.openBottom,
+              {
+                left: 5 * u,
+                top: 2 * u,
+                width: 6 * u,
+                height: 5 * u + ST,
+                borderTopWidth: ST,
+                borderLeftWidth: ST,
+                borderRightWidth: ST,
+                borderColor: tint,
+                borderTopLeftRadius: 3 * u,
+                borderTopRightRadius: 3 * u,
+              },
+            ]}
+          />
+          <View
+            style={[
+              s.abs,
+              {
+                left: 3 * u,
+                top: 7 * u,
+                width: 10 * u,
+                height: 7 * u,
+                borderWidth: ST,
+                borderColor: tint,
+                borderRadius: 1.5 * u,
+              },
+            ]}
+          />
+        </>
+      );
+    }
     case 'search': {
       // Lupa: un aro arriba a la izquierda y el mango en diagonal.
       const ring = size * 0.62;
@@ -351,6 +392,7 @@ function draw(name: IconName, size: number, tint: string) {
 }
 
 const s = StyleSheet.create({
+  openBottom: {borderBottomWidth: 0},
   abs: {position: 'absolute'},
   origin: {left: 0, top: 0},
   /** Triángulo de borde: caja vacía con los laterales transparentes. */

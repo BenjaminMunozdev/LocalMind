@@ -115,11 +115,23 @@ async function layoutSlider(
   tree: ReactTestRenderer.ReactTestRenderer,
   width: number,
 ) {
-  const slider = tree.root.findByProps({testID: 'temp-slider'});
+  const slider = tree.root.find(
+    n => n.props.testID === 'temp-slider' && typeof n.props.onLayout === 'function' && n.props.onResponderGrant,
+  );
   await ReactTestRenderer.act(async () => {
-    slider.props.onLayout({nativeEvent: {layout: {width, height: 26}}});
+    slider.props.onLayout({nativeEvent: {layout: {width, height: 24}}});
   });
   return slider;
+}
+
+/** Un toque en x: la pista empieza en pageX 40 de la pantalla. */
+async function tap(slider: ReactTestRenderer.ReactTestInstance, x: number) {
+  await ReactTestRenderer.act(async () => {
+    slider.props.onResponderGrant({nativeEvent: {locationX: x, pageX: 40 + x}});
+  });
+  await ReactTestRenderer.act(async () => {
+    slider.props.onResponderRelease({nativeEvent: {locationX: x, pageX: 40 + x}});
+  });
 }
 
 it('la nota de privacidad dice lo local, lo remoto y dónde van las claves', async () => {
@@ -163,14 +175,10 @@ describe('Ajustes', () => {
     const tree = await mount(llm);
     const slider = await layoutSlider(tree, 200);
 
-    await ReactTestRenderer.act(async () => {
-      slider.props.onPress({nativeEvent: {locationX: 100}});
-    });
+    await tap(slider, 100);
     expect(llm.updateSettings).toHaveBeenCalledWith({temperature: 1});
 
-    await ReactTestRenderer.act(async () => {
-      slider.props.onPress({nativeEvent: {locationX: 37}});
-    });
+    await tap(slider, 37);
     // 37/200 · 2 = 0.37 → 0.4
     expect(llm.updateSettings).toHaveBeenLastCalledWith({temperature: 0.4});
 
@@ -183,16 +191,60 @@ describe('Ajustes', () => {
     const slider = await layoutSlider(tree, 200);
 
     // El hitSlop deja tocar fuera del ancho: el valor se recorta, no se sale.
-    await ReactTestRenderer.act(async () => {
-      slider.props.onPress({nativeEvent: {locationX: -20}});
-    });
+    await tap(slider, -20);
     expect(llm.updateSettings).toHaveBeenCalledWith({temperature: 0});
 
-    await ReactTestRenderer.act(async () => {
-      slider.props.onPress({nativeEvent: {locationX: 260}});
-    });
+    await tap(slider, 260);
     expect(llm.updateSettings).toHaveBeenLastCalledWith({temperature: 2});
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('al arrastrar, el valor sigue al dedo y solo se guarda al soltar', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+    const slider = await layoutSlider(tree, 200);
+    const value = () => tree.root.findByProps({testID: 'temp-value'}).props.children;
+
+    await ReactTestRenderer.act(async () => {
+      slider.props.onResponderGrant({nativeEvent: {locationX: 20, pageX: 60}});
+    });
+    // Aunque el dedo salga de la pista, la posición se mide desde su borde.
+    await ReactTestRenderer.act(async () => {
+      slider.props.onResponderMove({nativeEvent: {locationX: 0, pageX: 190}});
+    });
+    expect(value()).toBe('1.50');
+    expect(llm.updateSettings).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(async () => {
+      slider.props.onResponderRelease({nativeEvent: {locationX: 0, pageX: 190}});
+    });
+    expect(llm.updateSettings).toHaveBeenCalledTimes(1);
+    expect(llm.updateSettings).toHaveBeenCalledWith({temperature: 1.5});
+
+    // Si el sistema corta el gesto, vuelve al valor guardado sin tocarlo.
+    await ReactTestRenderer.act(async () => {
+      slider.props.onResponderGrant({nativeEvent: {locationX: 180, pageX: 220}});
+    });
+    expect(value()).toBe('1.80');
+    await ReactTestRenderer.act(async () => {
+      slider.props.onResponderTerminate();
+    });
+    expect(llm.updateSettings).toHaveBeenCalledTimes(1);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el lector de pantalla sube y baja la temperatura de a 0.1', async () => {
+    const llm = makeLlm();
+    const tree = await mount(llm);
+    const slider = await layoutSlider(tree, 200);
+    expect(slider.props.accessibilityRole).toBe('adjustable');
+    await ReactTestRenderer.act(async () => {
+      slider.props.onAccessibilityAction({nativeEvent: {actionName: 'increment'}});
+    });
+    expect(llm.updateSettings).toHaveBeenLastCalledWith({
+      temperature: Math.round((DEFAULT_SETTINGS.temperature + 0.1) * 10) / 10,
+    });
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
@@ -218,7 +270,7 @@ describe('Ajustes', () => {
     expect(text).toContain(String(LITERT_AUTO_CTX));
     expect(text).not.toContain('baja si falta memoria libre');
     expect(text).toContain('LiteRT la reserva entera al cargar');
-    expect(text).toContain('cambiarla la rehace');
+    expect(text).toContain('cambiarla rehace la conversación del motor');
     expect(text).toContain('si no sabe razonar, no cambia nada');
     await ReactTestRenderer.act(() => tree.unmount());
   });
@@ -328,10 +380,13 @@ describe('Ajustes', () => {
     const tree = await mount(llm);
 
     // Por defecto viene apagado: en un teléfono se come la ventana.
-    expect(textOf(tree)).toContain('desactivado');
+    const row = tree.root.find(
+      n => n.props.testID === 'thinking-toggle' && n.props.accessibilityRole === 'switch',
+    );
+    expect(row.props.accessibilityState).toEqual({checked: false});
 
     await ReactTestRenderer.act(async () => {
-      tree.root.findByProps({testID: 'thinking-toggle'}).props.onPress();
+      row.props.onPress();
     });
     expect(llm.updateSettings).toHaveBeenCalledWith({enableThinking: true});
 

@@ -554,6 +554,45 @@ export const layout = {
     footerTop: 14,
     footerBottom: 20,
   },
+  /** Ajustes: secciones en tarjetas, con la etiqueta encima. */
+  settingsUi: {
+    padTop: 12,
+    headerGap: 10,
+    sectionsGap: 28,
+    labelGap: 8,
+    labelIndent: 4,
+    cardPad: 16,
+    rowGap: 12,
+    ctxGap: 10,
+    helpGap: 4,
+    switchGap: 16,
+    helpLineHeight: 17.4,
+    pillPadY: 6,
+    pillPadX: 12,
+    pillGap: 8,
+    stepButtonWidth: 44,
+    stepButtonHeight: 36,
+    stepSize: 18,
+    stepValueMin: 28,
+    promptLineHeight: 21,
+    promptInputPad: 12,
+    editPadX: 16,
+    editHeight: 36,
+    primaryPadX: 18,
+    primaryHeight: 40,
+    emptyLineHeight: 18.9,
+    noteGap: 10,
+    noteLineHeight: 18,
+    noteIconTop: 2,
+    bottom: 32,
+  },
+  /** Interruptor: pista de 48×28 y perilla de 22. */
+  toggle: {width: 48, height: 28, knob: 22, pad: 3},
+  /**
+   * Deslizador de temperatura. La maqueta usa el de la plataforma y no fija
+   * pista ni perilla: la perilla es la del interruptor.
+   */
+  slider: {height: 24, track: 4, knob: 22, hitSlop: 10},
   /** Etiquetas de sección en mayúsculas: un poco de aire entre letras. */
   sectionTracking: 0.72,
   /** Franja del tema bajo la cabecera: tres tramos de igual ancho. */

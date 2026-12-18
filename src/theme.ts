@@ -449,6 +449,8 @@ export const hairline = 1;
 export const icon = {
   /** Trazo de todos los iconos. */
   stroke: 2,
+  /** Lupa del buscador y «+» de nueva conversación en el historial. */
+  inline: 16,
   /** Iconos de cabecera (lápiz, más). La especificación no fija su tamaño. */
   header: 22,
   /** Ajustes de la cabecera: los controles pixel, en la grilla del robot. */
@@ -533,6 +535,27 @@ export const layout = {
   pill: {height: 28, padX: 12, padY: 5, gap: 6, dot: 6},
   /** Tarjeta de métricas que despliega la píldora de velocidad. */
   statsCard: {padY: 10, padX: 12},
+  /** Historial: buscador, nueva conversación, grupos por fecha y filas. */
+  history: {
+    padTop: 12,
+    searchHeight: 44,
+    searchPadX: 14,
+    searchGap: 10,
+    newChatHeight: 48,
+    newChatTop: 10,
+    groupTop: 20,
+    groupLabelBottom: 6,
+    groupLabelIndent: 4,
+    rowGap: 2,
+    rowPadY: 10,
+    rowPadX: 12,
+    rowLineGap: 3,
+    rowSideGap: 8,
+    footerTop: 14,
+    footerBottom: 20,
+  },
+  /** Etiquetas de sección en mayúsculas: un poco de aire entre letras. */
+  sectionTracking: 0.72,
   /** Franja del tema bajo la cabecera: tres tramos de igual ancho. */
   band: {height: 6},
   /**

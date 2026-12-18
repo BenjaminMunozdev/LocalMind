@@ -28,3 +28,25 @@ describe('tiempo relativo', () => {
     expect(relativeTime(now + HOUR, now)).toBe('ahora');
   });
 });
+
+describe('grupos del historial', () => {
+  const {historyGroup, historyWhen} = require('../src/lib/time');
+  // Jueves 17 de diciembre de 2026, 16:00 hora local.
+  const now = new Date(2026, 11, 17, 16, 0).getTime();
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+
+  it('hoy, esta semana o antes, por días del calendario', () => {
+    expect(historyGroup(at(17, 0, 5), now)).toBe('hoy');
+    expect(historyGroup(at(16, 23, 50), now)).toBe('semana');
+    expect(historyGroup(at(11, 0, 0), now)).toBe('semana');
+    expect(historyGroup(at(10, 23, 59), now)).toBe('antes');
+  });
+
+  it('«ahora», la hora, el día abreviado o la fecha', () => {
+    expect(historyWhen(at(17, 15, 30), now)).toBe('ahora');
+    expect(historyWhen(at(17, 9, 5), now)).toBe('9:05');
+    expect(historyWhen(at(14, 12), now)).toBe('lun');
+    expect(historyWhen(at(16, 23), now)).toBe('mié');
+    expect(historyWhen(at(3, 12), now)).toBe('3 dic');
+  });
+});

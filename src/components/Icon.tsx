@@ -22,7 +22,8 @@ export type IconName =
   | 'check'
   | 'crosshair'
   | 'plus'
-  | 'sliders';
+  | 'sliders'
+  | 'search';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -239,6 +240,44 @@ function draw(name: IconName, size: number, tint: string) {
         <>
           {bar(tint, start, mid, len, ST)}
           {bar(tint, mid, start, ST, len)}
+        </>
+      );
+    }
+    case 'search': {
+      // Lupa: un aro arriba a la izquierda y el mango en diagonal.
+      const ring = size * 0.62;
+      const handle = size * 0.34;
+      return (
+        <>
+          <View
+            style={[
+              s.abs,
+              {
+                left: size * 0.06,
+                top: size * 0.06,
+                width: ring,
+                height: ring,
+                borderRadius: ring / 2,
+                borderWidth: ST,
+                borderColor: tint,
+              },
+            ]}
+          />
+          <View
+            style={[
+              s.abs,
+              {
+                // Centro del mango sobre la diagonal, fuera del aro.
+                left: size * 0.78 - handle / 2,
+                top: size * 0.78 - ST / 2,
+                width: handle,
+                height: ST,
+                borderRadius: ST / 2,
+                backgroundColor: tint,
+                transform: [{rotate: '45deg'}],
+              },
+            ]}
+          />
         </>
       );
     }

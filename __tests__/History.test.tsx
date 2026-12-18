@@ -28,7 +28,14 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
 }
 
 const HOUR = 3_600_000;
-const now = Date.now();
+// Jueves 17 de diciembre de 2026, 16:00: los grupos por fecha no dependen de
+// la hora a la que corran las pruebas.
+const now = new Date(2026, 11, 17, 16, 0).getTime();
+
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(now);
+});
+afterEach(() => jest.restoreAllMocks());
 
 const INDEX: ChatIndex = {
   sessions: [
@@ -135,20 +142,24 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('anota mensajes, modelo y cuándo fue, y marca la abierta', async () => {
+  it('anota mensajes, modelo sin extensión y cuándo fue, y marca la abierta', async () => {
     const tree = await mount(makeLlm());
     const text = textOf(tree);
 
-    expect(text).toContain('8 mensajes');
-    expect(text).toContain('qwen.gguf');
-    expect(text).toContain('hace 1 h');
-    expect(text).toContain('ayer');
-    expect(text.match(/ABIERTA/g)).toHaveLength(1);
+    expect(text).toContain('8 mensajes · qwen');
+    expect(text).not.toContain('qwen.gguf');
+    // Hoy hace una hora: la hora. Ayer: el día abreviado.
+    expect(text).toContain('15:00');
+    expect(text).toContain('mié');
+    const open = tree.root.findAll(
+      n => n.props.accessibilityState?.selected === true && n.props.onLongPress,
+    );
+    expect(open.map(n => n.props.testID)).toEqual(['session-c-2']);
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('una conversación remota dice su proveedor y que salió del dispositivo', async () => {
+  it('una conversación remota dice que salió del dispositivo', async () => {
     const tree = await mount(
       makeLlm({
         ...INDEX,
@@ -166,14 +177,14 @@ describe('Historial', () => {
     );
     const text = textOf(tree);
     expect(text).toContain(
-      '8 mensajes · anthropic/claude-sonnet-4.5 · openrouter · salió del dispositivo',
+      '8 mensajes · anthropic/claude-sonnet-4.5 · salió del dispositivo',
     );
-    expect(text).toContain('4 mensajes · phi.gguf · salió del dispositivo');
+    expect(text).toContain('4 mensajes · phi · salió del dispositivo');
 
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('una conversación local dice con qué motor y acelerador corrió', async () => {
+  it('el modelo va sin extensión, motor ni dispositivo', async () => {
     const tree = await mount(
       makeLlm({
         ...INDEX,
@@ -188,8 +199,10 @@ describe('Historial', () => {
       }),
     );
     const text = textOf(tree);
-    expect(text).toContain('8 mensajes · gemma-4-E2B-it.litertlm · LiteRT · gpu');
-    expect(text).toContain('4 mensajes · phi.gguf · llama.cpp · cpu');
+    expect(text).toContain('8 mensajes · gemma-4-E2B-it');
+    expect(text).toContain('4 mensajes · phi');
+    expect(text).not.toContain('LiteRT');
+    expect(text).not.toContain('llama.cpp');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
@@ -214,17 +227,15 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('borrar pide confirmación y anuncia la acción al tocar la fila', async () => {
+  it('borrar pide confirmación, y el pie dice cómo llegar a las opciones', async () => {
     const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const llm = makeLlm();
     const tree = await mount(llm);
     const row = tree.root.findByProps({testID: 'session-c-1'});
 
-    expect(textOf(tree)).not.toContain('mantener para opciones');
-    await ReactTestRenderer.act(async () => {
-      row.props.onPressIn();
-    });
-    expect(textOf(tree)).toContain('mantener para opciones');
+    expect(textOf(tree)).toContain(
+      'mantén pulsada una fila para marcarla como favorita o borrarla',
+    );
 
     await ReactTestRenderer.act(async () => {
       row.props.onLongPress();
@@ -276,9 +287,10 @@ describe('Historial', () => {
     const text = textOf(tree);
 
     // La favorita es la más antigua, pero sale primero.
-    expect(text.indexOf('FAVORITOS')).toBeLessThan(text.indexOf('★ resumen del contrato'));
-    expect(text.indexOf('★ resumen del contrato')).toBeLessThan(text.indexOf('RECIENTES'));
-    expect(text.indexOf('RECIENTES')).toBeLessThan(text.indexOf('por qué se come la memoria'));
+    expect(text.indexOf('FAVORITAS')).toBeLessThan(text.indexOf('★ resumen del contrato'));
+    expect(text.indexOf('★ resumen del contrato')).toBeLessThan(text.indexOf('HOY'));
+    expect(text.indexOf('HOY')).toBeLessThan(text.indexOf('por qué se come la memoria'));
+    expect(text).not.toContain('ESTA SEMANA');
 
     await ReactTestRenderer.act(async () => {
       tree.root.findByProps({testID: 'session-c-1'}).props.onLongPress();
@@ -294,10 +306,22 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('sin favoritos no hay secciones: la lista de siempre', async () => {
-    const tree = await mount(makeLlm());
-    expect(textOf(tree)).not.toContain('FAVORITOS');
-    expect(textOf(tree)).not.toContain('RECIENTES');
+  it('sin favoritas, solo los grupos por fecha: hoy, esta semana y antes', async () => {
+    const tree = await mount(
+      makeLlm({
+        ...INDEX,
+        sessions: [
+          ...INDEX.sessions,
+          {...INDEX.sessions[1], id: 'c-0', title: 'de hace un mes', updatedAt: now - 30 * 24 * HOUR},
+        ],
+      }),
+    );
+    const text = textOf(tree);
+    expect(text).not.toContain('FAVORITAS');
+    expect(text.indexOf('HOY')).toBeLessThan(text.indexOf('por qué se come'));
+    expect(text.indexOf('ESTA SEMANA')).toBeLessThan(text.indexOf('resumen del contrato'));
+    expect(text.indexOf('ANTES')).toBeLessThan(text.indexOf('de hace un mes'));
+    expect(text).toContain('17 nov');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
@@ -322,8 +346,27 @@ describe('Historial', () => {
     expect(text).toContain('0 conversaciones');
     expect(text).toContain('0 KB de 2.0 MB');
     expect(text).toContain('Ninguna conversación guardada');
-    expect(text).not.toContain('ABIERTA');
 
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('el buscador filtra por título, sin mirar mayúsculas ni tildes', async () => {
+    const tree = await mount(makeLlm());
+    const search = tree.root.findByProps({testID: 'history-search'});
+    await ReactTestRenderer.act(async () => {
+      search.props.onChangeText('POR QUE');
+    });
+    let text = textOf(tree);
+    expect(text).toContain('por qué se come la memoria');
+    expect(text).not.toContain('resumen del contrato');
+
+    await ReactTestRenderer.act(async () => {
+      search.props.onChangeText('nada parecido');
+    });
+    text = textOf(tree);
+    expect(text).toContain('ninguna conversación con «nada parecido»');
+    // El pie sigue contando todas.
+    expect(text).toContain('2 conversaciones');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

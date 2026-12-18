@@ -903,11 +903,14 @@ const makeStyles = (t: Theme) =>
       height: U.primaryHeight,
       paddingHorizontal: U.primaryPadX,
       justifyContent: 'center',
-      backgroundColor: t.send,
+      // Como en la maqueta: text.primary con letra en bg.app, el par de más
+      // contraste de cada tema. Los colores de enviar no llegan a 4.5:1 como
+      // texto en tsubaki, sakura y matcha.
+      backgroundColor: t.text.primary,
       borderRadius: t.radii.pill,
     },
     primaryPressed: {opacity: 0.8},
-    primaryText: {...type.suggestion, color: t.onSend},
+    primaryText: {...type.suggestion, color: t.bg.app},
 
     noteRow: {
       flexDirection: 'row',

@@ -22,7 +22,7 @@ export type IconName =
   | 'check'
   | 'crosshair'
   | 'plus'
-  | 'gear';
+  | 'sliders';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -242,50 +242,29 @@ function draw(name: IconName, size: number, tint: string) {
         </>
       );
     }
-    case 'gear': {
-      // Aro con ocho dientes alrededor y un agujero en el centro.
-      const ring = size * 0.68;
-      const hole = size * 0.24;
-      const toothW = size * 0.16;
-      const toothH = size * 0.18;
-      const reach = size / 2 - toothH / 2;
-      const circle = (d: number) => (
+    case 'sliders': {
+      // Controles en estilo pixel, en la grilla de 16 del robot: tres barras
+      // de 12×1 (y = 3, 8, 13) y una perilla de 3×3 centrada en cada una.
+      const u = size / 16;
+      const pixel = (x: number, y: number, w: number, h: number, key: string) => (
         <View
+          key={key}
           style={[
             s.abs,
-            {
-              left: (size - d) / 2,
-              top: (size - d) / 2,
-              width: d,
-              height: d,
-              borderRadius: d / 2,
-              borderWidth: ST,
-              borderColor: tint,
-            },
+            {left: x * u, top: y * u, width: w * u, height: h * u, backgroundColor: tint},
           ]}
         />
       );
       return (
         <>
-          {[0, 45, 90, 135, 180, 225, 270, 315].map(angle => (
-            <View
-              key={angle}
-              style={[
-                s.abs,
-                {
-                  left: (size - toothW) / 2,
-                  top: (size - toothH) / 2,
-                  width: toothW,
-                  height: toothH,
-                  backgroundColor: tint,
-                  borderRadius: ST / 2,
-                  transform: [{rotate: `${angle}deg`}, {translateY: -reach}],
-                },
-              ]}
-            />
-          ))}
-          {circle(ring)}
-          {circle(hole)}
+          {[
+            {y: 3, knob: 9},
+            {y: 8, knob: 4},
+            {y: 13, knob: 10},
+          ].flatMap(({y, knob}) => [
+            pixel(2, y, 12, 1, `bar${y}`),
+            pixel(knob, y - 1, 3, 3, `knob${y}`),
+          ])}
         </>
       );
     }

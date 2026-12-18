@@ -1105,7 +1105,7 @@ export default function Conversation({
             accessibilityRole="button"
             accessibilityLabel="Ajustes"
             style={s.headerButton}>
-            <Icon name="gear" size={icon.header} tint={theme.text.primary} />
+            <Icon name="sliders" size={icon.settings} tint={theme.text.primary} />
           </Pressable>
         </View>
         <ThemeBand theme={theme} style={s.band} />

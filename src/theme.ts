@@ -449,8 +449,10 @@ export const hairline = 1;
 export const icon = {
   /** Trazo de todos los iconos. */
   stroke: 2,
-  /** Menú y lápiz de la cabecera. La especificación no fija su tamaño. */
+  /** Iconos de cabecera (lápiz, más). La especificación no fija su tamaño. */
   header: 22,
+  /** Ajustes de la cabecera: los controles pixel, en la grilla del robot. */
+  settings: 24,
   /** Flecha del selector de modelo y del razonamiento. */
   chevron: 14,
   /** Copiar, bajo cada respuesta y en los bloques de código. */

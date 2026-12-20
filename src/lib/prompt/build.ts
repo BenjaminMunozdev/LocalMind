@@ -27,9 +27,20 @@ export function replaceSystemPrompt(history: ChatMessage[] | null, prompt: strin
   }
 }
 
+/** El mensaje como viaja: sin la marca de turno, que es de la app. */
+function forEngine(message: ChatMessage): ChatMessage {
+  if (!('turn' in message)) {
+    return message;
+  }
+  const copy = {...message};
+  delete copy.turn;
+  return copy;
+}
+
 /**
  * La petición al motor. Los huecos del prompt ({fecha}) se rellenan solo en
- * lo que viaja: el historial guarda el texto con el hueco.
+ * lo que viaja: el historial guarda el texto con el hueco. La marca de turno
+ * no viaja: un proveedor estricto rechazaría el campo.
  */
 export function buildRequest(
   history: ChatMessage[],
@@ -40,7 +51,7 @@ export function buildRequest(
     messages: history.map((m, i) =>
       i === 0 && m.role === 'system' && typeof m.content === 'string'
         ? {...m, content: fillPromptVars(m.content, now)}
-        : m,
+        : forEngine(m),
     ),
     temperature: options.temperature,
     enableThinking: options.enableThinking,

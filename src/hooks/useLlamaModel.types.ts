@@ -5,7 +5,7 @@
  */
 
 import type {ChatRequest, ChatResult} from '../lib/chat/types';
-import type {ChatIndex, ProviderTag, StoredBlock} from '../lib/chats';
+import type {ChatIndex, ProviderTag, StoredBlock, TurnRef} from '../lib/chats';
 import type {GpuStrain} from '../lib/engines/litert';
 import type {InstalledModel} from '../lib/models';
 import type {SearchSource} from '../lib/search';
@@ -127,7 +127,16 @@ export interface UseLlamaModel {
     onReasoning?: (accumulated: string) => void,
     /** Imágenes adjuntas (rutas); solo con `acceptsImages`. */
     images?: string[],
+    /** El id del bloque del usuario: marca los mensajes del turno. */
+    turnId?: string,
   ) => Promise<string>;
+  /**
+   * Quita del historial del modelo un turno y todo lo que vino después, para
+   * editarlo o regenerarlo. `turns` va del turno que se quita al último;
+   * `previous` es el de justo antes, si hay. No toca la pantalla ni el disco:
+   * lo guarda el turno que sigue.
+   */
+  rewindTo: (turns: TurnRef[], previous?: TurnRef) => void;
   stopGeneration: () => Promise<void>;
   /**
    * Una consulta suelta al modelo cargado, fuera de la conversación: no lee

@@ -45,9 +45,17 @@ export interface ToolCall {
 
 /* ─── Mensajes ─── */
 
+/**
+ * El turno de la conversación al que pertenece un mensaje: el id del bloque
+ * del usuario que lo abrió. Sirve para editar y regenerar, que recortan el
+ * historial justo antes de un turno aunque haya habido búsquedas en medio.
+ * Es de la app: `buildRequest` lo quita y no llega a ningún motor.
+ */
+type InTurn = {turn?: string};
+
 export type ChatMessage =
   | {role: 'system'; content: string}
-  | {
+  | (InTurn & {
       role: 'user';
       content: string;
       /**
@@ -55,8 +63,8 @@ export type ChatMessage =
        * `acceptsImages`; los demás las ignoran.
        */
       images?: string[];
-    }
-  | {
+    })
+  | (InTurn & {
       role: 'assistant';
       /** null cuando el turno fue solo llamadas a herramientas. */
       content: string | null;
@@ -66,8 +74,8 @@ export type ChatMessage =
        * siguiente. Opaco a propósito: se reenvía sin interpretarlo.
        */
       extra?: Record<string, unknown>;
-    }
-  | {role: 'tool'; content: string; tool_call_id: string};
+    })
+  | (InTurn & {role: 'tool'; content: string; tool_call_id: string});
 
 /* ─── Petición y respuesta ─── */
 

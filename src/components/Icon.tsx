@@ -24,7 +24,8 @@ export type IconName =
   | 'plus'
   | 'sliders'
   | 'search'
-  | 'lock';
+  | 'lock'
+  | 'regenerate';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -244,6 +245,37 @@ function draw(name: IconName, size: number, tint: string) {
         </>
       );
     }
+    case 'regenerate': {
+      // Flecha circular: un aro abierto entre las 12 y las 3, con la punta
+      // en las 12 apuntando hacia el hueco.
+      const d = size * 0.72;
+      const o = (size - d) / 2;
+      const side = size * 0.3;
+      return (
+        <>
+          <View
+            style={[
+              s.abs,
+              s.openTop,
+              {
+                left: o,
+                top: o,
+                width: d,
+                height: d,
+                borderRadius: d / 2,
+                borderWidth: ST,
+                borderColor: tint,
+                transform: [{rotate: '45deg'}],
+              },
+            ]}
+          />
+          {chevron(tint, size, side, '-45deg', s.bottomRight, {
+            x: -side * HALF_DIAGONAL,
+            y: o - size / 2,
+          })}
+        </>
+      );
+    }
     case 'lock': {
       // Candado: cuerpo de 10×7 abajo y arco de 6 de ancho encima.
       const u = size / 16;
@@ -393,6 +425,7 @@ function draw(name: IconName, size: number, tint: string) {
 
 const s = StyleSheet.create({
   openBottom: {borderBottomWidth: 0},
+  openTop: {borderTopColor: 'transparent'},
   abs: {position: 'absolute'},
   origin: {left: 0, top: 0},
   /** Triángulo de borde: caja vacía con los laterales transparentes. */

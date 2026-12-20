@@ -517,6 +517,9 @@ export const layout = {
     padBottom: 10,
     /** Campo de texto → fila de controles. No especificado. */
     rowGap: 8,
+    /** Franja «editando mensaje · cancelar» encima del cuadro. */
+    editPadX: 16,
+    editGap: 6,
     /** Entre controles de la misma fila. No especificado. */
     controlGap: 8,
     /** Botones redondos: adjuntar, enviar, detener. */

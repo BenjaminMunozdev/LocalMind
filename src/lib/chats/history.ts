@@ -92,3 +92,71 @@ export function shrinkToFit(
   }
   return {messages: [system, ...kept], dropped: rest.length - kept.length};
 }
+
+/* ─── Editar y regenerar ─── */
+
+/** Un turno del usuario en la pantalla: el id de su bloque y lo que escribió. */
+export interface TurnRef {
+  id: string;
+  text: string;
+}
+
+/** Lo que el turno apuntó como pregunta: el texto, o el texto con resultados detrás. */
+function asksFor(message: ChatMessage, text: string): boolean {
+  return (
+    message.role === 'user' &&
+    message.turn === undefined &&
+    (message.content === text || message.content.startsWith(`${text}\n\n`))
+  );
+}
+
+/**
+ * Dónde empieza un turno en `messages`, buscando antes de `before`: su primer
+ * mensaje marcado con su id o, en mensajes sin marcas (conversaciones
+ * guardadas por versiones anteriores), el último que pregunta su texto.
+ * -1 si no está.
+ */
+function startOf(messages: ChatMessage[], turn: TurnRef, before: number, head: number): number {
+  const tagged = messages.findIndex(m => m.role !== 'system' && m.turn === turn.id);
+  if (tagged !== -1 && tagged < before) {
+    return tagged;
+  }
+  for (let i = before - 1; i >= head; i--) {
+    if (asksFor(messages[i], turn.text)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * El historial sin el primer turno de `turns` ni nada de lo que vino
+ * después. `turns` va en orden, del turno que se edita (o regenera) al
+ * último de la conversación; `previous` es el turno de justo antes, si hay.
+ *
+ * Si el turno editado no aparece puede ser por dos cosas. O salió de la
+ * ventana por el principio, y entonces tampoco queda nada anterior a él: vuelve
+ * solo el system prompt. O nunca entró, porque falló antes de apuntarse, y
+ * entonces el turno anterior sigue ahí y lo que hay hasta el corte es suyo.
+ */
+export function rewindHistory(
+  messages: ChatMessage[],
+  turns: TurnRef[],
+  previous?: TurnRef,
+): ChatMessage[] {
+  const head = messages[0]?.role === 'system' ? 1 : 0;
+  let cut = messages.length;
+  for (let k = turns.length - 1; k >= 1; k--) {
+    const at = startOf(messages, turns[k], cut, head);
+    if (at !== -1) {
+      cut = at;
+    }
+  }
+  const target = turns[0] ? startOf(messages, turns[0], cut, head) : -1;
+  if (target !== -1) {
+    cut = target;
+  } else if (!previous || startOf(messages, previous, cut, head) === -1) {
+    cut = head;
+  }
+  return messages.slice(0, cut);
+}

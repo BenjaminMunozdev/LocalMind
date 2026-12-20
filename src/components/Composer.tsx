@@ -1,4 +1,4 @@
-import React, {memo, useCallback, useImperativeHandle, useState} from 'react';
+import React, {memo, useCallback, useImperativeHandle, useRef, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Icon from './Icon';
 import {imageUri} from '../lib/images';
@@ -19,6 +19,8 @@ const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
 export interface ComposerHandle {
   /** Sustituye el texto del cuadro, p. ej. al tocar una sugerencia. */
   setText: (text: string) => void;
+  /** Abre el teclado en el cuadro. */
+  focus: () => void;
 }
 
 interface Props {
@@ -47,6 +49,9 @@ interface Props {
   /** Nombre del modelo, en el selector junto a «+». */
   modelLabel?: string;
   onOpenModels?: () => void;
+  /** Se está editando un mensaje: lo dice encima, con «cancelar». */
+  editing?: boolean;
+  onCancelEdit?: () => void;
 }
 
 /**
@@ -72,12 +77,24 @@ function Composer({
   onClearAttachment,
   modelLabel,
   onOpenModels,
+  editing = false,
+  onCancelEdit,
 }: Props) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
   const [text, setText] = useState('');
+  const inputRef = useRef<TextInput>(null);
 
-  useImperativeHandle(ref, () => ({setText}), []);
+  useImperativeHandle(
+    ref,
+    () => ({setText, focus: () => inputRef.current?.focus()}),
+    [],
+  );
+
+  const cancelEdit = useCallback(() => {
+    setText('');
+    onCancelEdit?.();
+  }, [onCancelEdit]);
 
   // Una imagen sola también se puede mandar: la pantalla pone la pregunta.
   const canSend = ready && (text.trim().length > 0 || attachment !== null);
@@ -90,6 +107,21 @@ function Composer({
 
   return (
     <View style={[s.wrap, {paddingBottom: bottomPad}]}>
+      {editing && (
+        <View style={s.editRow} testID="editing-bar">
+          <Text style={s.editLabel}>editando mensaje</Text>
+          <Pressable
+            testID="cancel-edit"
+            onPress={cancelEdit}
+            hitSlop={BUTTON_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="cancelar la edición">
+            {({pressed}) => (
+              <Text style={[s.attach, pressed && s.attachPressed]}>cancelar</Text>
+            )}
+          </Pressable>
+        </View>
+      )}
       <View style={s.composer}>
         {attachment !== null && (
           <View style={s.attachmentRow} testID="attachment">
@@ -113,6 +145,7 @@ function Composer({
           salto de línea entra pegando texto.
         */}
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={setText}
           onSubmitEditing={send}
@@ -250,6 +283,15 @@ const makeStyles = (t: Theme) =>
       borderRadius: t.radii.pill,
     },
     modelText: {...type.label, color: t.text.secondary, flexShrink: 1},
+    // Encima del cuadro mientras se edita un mensaje.
+    editRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: layout.composer.editPadX,
+      paddingBottom: layout.composer.editGap,
+    },
+    editLabel: {...type.label, color: t.text.secondary},
     attach: {...type.label, color: t.text.secondary},
     attachPressed: {color: t.text.primary},
     round: {

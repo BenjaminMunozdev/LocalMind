@@ -63,6 +63,12 @@ export interface StoredBlock {
   loaded?: {model: string; engine: 'LiteRT' | 'llama.cpp'; device: 'gpu' | 'cpu'};
   /** Lo que falló al cargar, una línea cada cosa, bajo la píldora. */
   notes?: string[];
+  /**
+   * Aviso de un cambio de modelo (carga reducida, poca memoria, modelo
+   * remoto). Al editar o regenerar, lo que venía después se borra, salvo
+   * estos avisos y la píldora de carga: siguen diciendo qué modelo hay.
+   */
+  model?: boolean;
 }
 
 /**
@@ -196,6 +202,9 @@ export function isStoredMessage(value: unknown): value is StoredMessage {
     return false;
   }
   const m = value as Record<string, unknown>;
+  if (m.turn !== undefined && typeof m.turn !== 'string') {
+    return false;
+  }
   switch (m.role) {
     case 'system':
     case 'user':

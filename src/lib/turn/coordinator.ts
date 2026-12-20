@@ -78,6 +78,8 @@ export interface TurnInput {
   /** El razonamiento acumulado, si el modelo lo emite. */
   onReasoning?: (accumulated: string) => void;
   images?: string[];
+  /** El id del bloque del usuario: marca los mensajes del turno. */
+  turnId?: string;
 }
 
 export interface TurnCoordinator {
@@ -101,6 +103,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     onSearchCommand,
     onReasoning,
     images,
+    turnId,
   }: TurnInput): Promise<string> => {
     const turnEngine = deps.engine();
     if (!turnEngine) {
@@ -127,8 +130,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       if (!message.content) {
         return;
       }
+      const tagged: ChatMessage =
+        turnId && message.role !== 'system' ? {...message, turn: turnId} : message;
       const trimmed = trimHistory(
-        [...deps.history.get(), message],
+        [...deps.history.get(), tagged],
         maxInteractions,
       );
       deps.history.set(trimmed.messages);

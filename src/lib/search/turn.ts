@@ -65,5 +65,7 @@ export function withResultsInQuestion(
   if (last?.role !== 'user' || last.content !== question) {
     return null;
   }
-  return [...history.slice(0, -1), {role: 'user', content: `${question}\n\n${results}`}];
+  // Es el mismo mensaje con los resultados detrás: conserva sus imágenes y
+  // su turno.
+  return [...history.slice(0, -1), {...last, content: `${question}\n\n${results}`}];
 }

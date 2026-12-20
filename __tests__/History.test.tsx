@@ -82,6 +82,7 @@ function makeLlm(index: ChatIndex = INDEX): UseLlamaModel {
     checkGpuStrain: jest.fn(async () => null),
     pickAndLoadModel: jest.fn(async () => {}),
     sendMessage: jest.fn(async () => ''),
+    rewindTo: jest.fn(),
     stopGeneration: jest.fn(async () => {}),
     completeAside: jest.fn(),
     releaseModel: jest.fn(async () => {}),

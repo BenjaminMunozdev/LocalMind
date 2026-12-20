@@ -1,5 +1,7 @@
 import React, {
+  createContext,
   memo,
+  useContext,
   useState,
   useRef,
   useEffect,
@@ -7,6 +9,7 @@ import React, {
   useMemo,
 } from 'react';
 import {
+  Alert,
   AppState,
   View,
   Text,
@@ -47,6 +50,7 @@ import {imageUri, pickImage} from '../lib/images';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
+import {copyText} from '../lib/clipboard';
 import Icon from '../components/Icon';
 import Robot from '../components/Robot';
 import ThemeBand from '../components/ThemeBand';
@@ -106,7 +110,41 @@ type Block =
       level: 'info' | 'error' | 'success';
       loaded?: LoadedModel;
       notes?: string[];
+      // `model`: aviso de un cambio de modelo; sobrevive a editar y regenerar.
+      model?: boolean;
     };
+
+/** Lo que sobrevive, de lo que viene detrás, al editar o regenerar. */
+function isModelNotice(b: Block): boolean {
+  return b.kind === 'system' && (b.level === 'success' || b.model === true);
+}
+
+/** El número más alto entre los ids («u-12» → 12), para no repetirlos. */
+function highestId(blocks: Block[]): number {
+  return blocks.reduce((max, b) => {
+    const n = Number(b.id.slice(b.id.lastIndexOf('-') + 1));
+    return Number.isFinite(n) ? Math.max(max, n) : max;
+  }, blocks.length);
+}
+
+/**
+ * Lo que se puede hacer con un mensaje ya cerrado. Los bloques van
+ * memoizados y solo reciben el bloque: las acciones les llegan por contexto,
+ * con funciones estables, y `canAct` cambia solo al empezar y terminar un
+ * turno.
+ */
+interface TurnActions {
+  /** Hay modelo listo y nada generándose: se puede editar o regenerar. */
+  canAct: boolean;
+  onUserOptions: (id: string) => void;
+  onRegenerate: () => void;
+}
+
+const TurnActionsContext = createContext<TurnActions>({
+  canAct: false,
+  onUserOptions: () => {},
+  onRegenerate: () => {},
+});
 
 /** Arranques sugeridos del estado vacío. */
 const STARTERS = [
@@ -126,8 +164,17 @@ function modelLabel(name: string | null): string {
 const IMAGE_ONLY_PROMPT = 'describe esta imagen';
 
 /** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
-function UserBlock({text, images}: {text: string; images?: string[]}) {
+function UserBlock({
+  id,
+  text,
+  images,
+}: {
+  id: string;
+  text: string;
+  images?: string[];
+}) {
   const s = useStyles(makeStyles);
+  const {onUserOptions} = useContext(TurnActionsContext);
   return (
     <View style={[s.turn, s.userRow]}>
       {images?.map(path => (
@@ -139,10 +186,33 @@ function UserBlock({text, images}: {text: string; images?: string[]}) {
           accessibilityLabel="imagen adjunta"
         />
       ))}
-      <View style={s.bubble}>
+      {/* Mantener pulsado: editar o copiar, como en las apps de chat. */}
+      <Pressable
+        testID={`user-${id}`}
+        onLongPress={() => onUserOptions(id)}
+        accessibilityHint="mantén pulsado para editar o copiar"
+        style={s.bubble}>
         <Text style={s.bubbleText}>{text}</Text>
-      </View>
+      </Pressable>
     </View>
+  );
+}
+
+/** Regenerar la última respuesta: mismo dibujo y zona que copiar. */
+function RegenerateAction() {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const {onRegenerate} = useContext(TurnActionsContext);
+  return (
+    <Pressable
+      testID="regenerate"
+      onPress={onRegenerate}
+      hitSlop={(space.touch - layout.action.hit) / 2}
+      accessibilityRole="button"
+      accessibilityLabel="regenerar"
+      style={s.actionHit}>
+      <Icon name="regenerate" size={icon.action} tint={theme.text.tertiary} />
+    </Pressable>
   );
 }
 
@@ -168,6 +238,7 @@ function ModelBlock({
   stats,
   imagesModel,
   sources,
+  last,
 }: {
   text: string;
   cursor?: boolean;
@@ -180,8 +251,11 @@ function ModelBlock({
   imagesModel?: string;
   /** Resultados de búsqueda que el modelo tuvo delante. */
   sources?: {title: string; url: string}[];
+  /** La última respuesta de la conversación: se puede regenerar. */
+  last?: boolean;
 }) {
   const s = useStyles(makeStyles);
+  const {canAct} = useContext(TurnActionsContext);
   const [statsOpen, setStatsOpen] = useState(false);
   // Partir el markdown es lo caro del mensaje: solo cuando cambia el texto.
   const segments = useMemo(
@@ -230,7 +304,12 @@ function ModelBlock({
       {/* Mientras genera no hay nada cerrado que copiar. */}
       {!cursor || metrics ? (
         <View style={s.actions}>
-          {!cursor ? <CopyAction text={text} testID="copy-answer" /> : null}
+          {!cursor ? (
+            <View style={s.actionGroup}>
+              <CopyAction text={text} testID="copy-answer" />
+              {last && canAct ? <RegenerateAction /> : null}
+            </View>
+          ) : null}
           {cursor && metrics ? <Text style={s.metrics}>{metrics}</Text> : null}
           {/*
             La velocidad de escritura en una píldora; al tocarla se despliega
@@ -439,13 +518,21 @@ function loadedPill(
  * Memoizado: un bloque cerrado no cambia, así que ni los tokens del turno en
  * curso ni nada de la pantalla tienen por qué volver a dibujarlo.
  */
-const RenderBlock = memo(function RenderBlockInner({block}: {block: Block}) {
+const RenderBlock = memo(function RenderBlockInner({
+  block,
+  last,
+}: {
+  block: Block;
+  /** La última respuesta: lleva «regenerar». */
+  last?: boolean;
+}) {
   switch (block.kind) {
     case 'user':
-      return <UserBlock text={block.text} images={block.images} />;
+      return <UserBlock id={block.id} text={block.text} images={block.images} />;
     case 'text':
       return (
         <ModelBlock
+          last={last}
           text={block.text}
           partial={block.partial}
           stats={hasStats(block.stats) ? block.stats : null}
@@ -637,7 +724,7 @@ export default function Conversation({
   }, []);
 
   const scrollRef = useRef<ScrollView | null>(null);
-  const idRef = useRef(blocks.length);
+  const idRef = useRef(highestId(blocks));
   // Espejos para los guardados: ocurren fuera del render (en el callback de
   // token y al pasar a segundo plano), donde el estado sería el de la
   // clausura vieja.
@@ -811,6 +898,7 @@ export default function Conversation({
                 kind: 'system' as const,
                 text: reducedLoadText(llm.localRuntime),
                 level: 'info' as const,
+                model: true,
               },
             ]
           : []),
@@ -821,6 +909,7 @@ export default function Conversation({
                 kind: 'system' as const,
                 text: memoryWarningText(llm.memoryWarning),
                 level: 'info' as const,
+                model: true,
               },
             ]
           : []),
@@ -876,6 +965,7 @@ export default function Conversation({
         kind: 'system',
         text: `modelo remoto · ${providerName ?? 'proveedor'} · ${displayModelId(active.model)} · la conversación sale del dispositivo`,
         level: 'info',
+        model: true,
       },
     ]);
     // Solo el cambio de modelo dispara el aviso; el resto va en la clave.
@@ -945,7 +1035,7 @@ export default function Conversation({
     }
     const restored = currentBlocks() as Block[];
     setBlocks(restored);
-    idRef.current = restored.length;
+    idRef.current = highestId(restored);
     setStreamText('');
     setStreamReasoning('');
     liveRef.current = {text: '', reasoning: ''};
@@ -957,11 +1047,175 @@ export default function Conversation({
 
   /* ─── Send message ─── */
 
+  // Editar: el id del mensaje del usuario que se está reescribiendo.
+  const [editing, setEditing] = useState<string | null>(null);
+
+  /**
+   * Un turno nuevo detrás de `base`: el bloque del usuario, la petición al
+   * motor y lo que vaya llegando. Lo usan enviar, editar y regenerar.
+   */
+  const startTurn = useCallback(
+    (base: Block[], text: string, images?: string[]) => {
+    const userId = nextId('u');
+    const asked: Block[] = [
+      ...base,
+      {id: userId, kind: 'user', text, ...(images ? {images} : {})},
+    ];
+    setAttachment(null);
+    setBlocks(asked);
+    setStreamText('');
+    setStreamReasoning('');
+    setTokenCount(0);
+    setElapsed(0);
+    setWaiting(0);
+    startedAtRef.current = 0;
+    sentAtRef.current = Date.now();
+    liveRef.current = {text: '', reasoning: ''};
+    streamingRef.current = true;
+    setIsStreaming(true);
+
+    let reasoning = '';
+    const turn = llm.sendMessage(
+      text,
+      token => {
+        if (isSearchNotice(token)) {
+          // Lo que venga después es otra lectura: el cronómetro vuelve a
+          // esperar al primer token del modelo.
+          startedAtRef.current = 0;
+          sentAtRef.current = Date.now();
+          setTokenCount(0);
+          setElapsed(0);
+          setWaiting(0);
+        } else {
+          if (startedAtRef.current === 0) {
+            startedAtRef.current = Date.now();
+          }
+          setTokenCount(prev => prev + 1);
+        }
+        liveRef.current.text += token;
+        setStreamText(prev => prev + token);
+        // El hook se autolimita: esto NO escribe en disco por token.
+        persistPartial(
+          asked as StoredBlock[],
+          liveRef.current.text,
+          liveRef.current.reasoning,
+        );
+      },
+      undefined,
+      accumulated => {
+        // Llega acumulado, no en deltas: se sustituye, no se concatena.
+        reasoning = accumulated;
+        liveRef.current.reasoning = accumulated;
+        setStreamReasoning(accumulated);
+      },
+      images,
+      userId,
+    );
+
+    // La pregunta se guarda ya, sin esperar al primer token: evaluar el
+    // prompt puede llevar segundos y ahí es donde el sistema mata. El hook
+    // ya la tiene en su contexto, porque sendMessage la apunta antes de
+    // pedir la completion. Se pasa `liveRef` y no cadenas vacías porque el
+    // primer token puede haber entrado ya, y no se va a tirar.
+    persistPartial(
+      asked as StoredBlock[],
+      liveRef.current.text,
+      liveRef.current.reasoning,
+      true,
+    );
+
+    turn
+      .then(fullText => {
+        const stats = llm.turnStats();
+        const sources = llm.turnSources();
+        console.info(turnLogLine(llm.modelName, stats, sources, fullText));
+        setIsStreaming(false);
+        setStreamText('');
+        setStreamReasoning('');
+        setTokenCount(0);
+        setBlocks(prev => [
+          ...prev,
+          ...(reasoning
+            ? [
+                {
+                  id: nextId('r'),
+                  kind: 'reasoning' as const,
+                  text: reasoning,
+                },
+              ]
+            : []),
+          ...(fullText
+            ? [
+                {
+                  id: nextId('t'),
+                  kind: 'text' as const,
+                  text: fullText,
+                  ...(stats ? {stats} : {}),
+                  ...(sources ? {sources} : {}),
+                  ...(llm.acceptsImages && llm.modelName
+                    ? {imagesModel: llm.modelName}
+                    : {}),
+                },
+              ]
+            : []),
+        ]);
+      })
+      .catch(err => {
+        console.warn(`[turno] ${llm.modelName ?? 'sin modelo'} · error: ${err?.message ?? err}`);
+        setIsStreaming(false);
+        setStreamText('');
+        setStreamReasoning('');
+        setTokenCount(0);
+        setBlocks(prev => [
+          ...prev,
+          {
+            id: nextId('sys'),
+            kind: 'system',
+            text: err?.message || 'error durante la generación',
+            level: 'error',
+          },
+        ]);
+      });
+    },
+    [llm, persistPartial],
+  );
+
+  /**
+   * Quita del historial del modelo el turno de `blocks[index]` y los que
+   * siguen, y devuelve lo que queda en pantalla: lo de antes, más los avisos
+   * de modelo que había después.
+   */
+  const rewindFrom = useCallback(
+    (index: number): Block[] => {
+      const isUser = (b: Block): b is Extract<Block, {kind: 'user'}> =>
+        b.kind === 'user';
+      const turns = blocks
+        .slice(index)
+        .filter(isUser)
+        .map(b => ({id: b.id, text: b.text}));
+      const previous = blocks.slice(0, index).filter(isUser).pop();
+      llm.rewindTo(
+        turns,
+        previous ? {id: previous.id, text: previous.text} : undefined,
+      );
+      return [...blocks.slice(0, index), ...blocks.slice(index).filter(isModelNotice)];
+    },
+    [blocks, llm],
+  );
+
   // Devuelve si el texto se consumió, para que el cuadro sepa si vaciarse.
   const send = useCallback(
     (raw: string): boolean => {
       const typed = raw.trim();
-      const images = attachment ? [attachment] : undefined;
+      // Al editar, el mensaje conserva sus imágenes.
+      const target = editing
+        ? blocks.find(
+            (b): b is Extract<Block, {kind: 'user'}> =>
+              b.id === editing && b.kind === 'user',
+          )
+        : undefined;
+      const images =
+        target?.images ?? (attachment ? [attachment] : undefined);
       if (!typed && !images) {
         return false;
       }
@@ -983,134 +1237,84 @@ export default function Conversation({
         return false;
       }
 
-      const asked: Block[] = [
-        ...blocks,
-        {id: nextId('u'), kind: 'user', text, ...(images ? {images} : {})},
-      ];
-      setAttachment(null);
-      setBlocks(asked);
-      setStreamText('');
-      setStreamReasoning('');
-      setTokenCount(0);
-      setElapsed(0);
-      setWaiting(0);
-      startedAtRef.current = 0;
-      sentAtRef.current = Date.now();
-      liveRef.current = {text: '', reasoning: ''};
-      streamingRef.current = true;
-      setIsStreaming(true);
-
-      let reasoning = '';
-      const turn = llm.sendMessage(
-        text,
-        token => {
-          if (isSearchNotice(token)) {
-            // Lo que venga después es otra lectura: el cronómetro vuelve a
-            // esperar al primer token del modelo.
-            startedAtRef.current = 0;
-            sentAtRef.current = Date.now();
-            setTokenCount(0);
-            setElapsed(0);
-            setWaiting(0);
-          } else {
-            if (startedAtRef.current === 0) {
-              startedAtRef.current = Date.now();
-            }
-            setTokenCount(prev => prev + 1);
-          }
-          liveRef.current.text += token;
-          setStreamText(prev => prev + token);
-          // El hook se autolimita: esto NO escribe en disco por token.
-          persistPartial(
-            asked as StoredBlock[],
-            liveRef.current.text,
-            liveRef.current.reasoning,
-          );
-        },
-        undefined,
-        accumulated => {
-          // Llega acumulado, no en deltas: se sustituye, no se concatena.
-          reasoning = accumulated;
-          liveRef.current.reasoning = accumulated;
-          setStreamReasoning(accumulated);
-        },
-        images,
-      );
-
-      // La pregunta se guarda ya, sin esperar al primer token: evaluar el
-      // prompt puede llevar segundos y ahí es donde el sistema mata. El hook
-      // ya la tiene en su contexto, porque sendMessage la apunta antes de
-      // pedir la completion. Se pasa `liveRef` y no cadenas vacías porque el
-      // primer token puede haber entrado ya, y no se va a tirar.
-      persistPartial(
-        asked as StoredBlock[],
-        liveRef.current.text,
-        liveRef.current.reasoning,
-        true,
-      );
-
-      turn
-        .then(fullText => {
-          const stats = llm.turnStats();
-          const sources = llm.turnSources();
-          console.info(turnLogLine(llm.modelName, stats, sources, fullText));
-          setIsStreaming(false);
-          setStreamText('');
-          setStreamReasoning('');
-          setTokenCount(0);
-          setBlocks(prev => [
-            ...prev,
-            ...(reasoning
-              ? [
-                  {
-                    id: nextId('r'),
-                    kind: 'reasoning' as const,
-                    text: reasoning,
-                  },
-                ]
-              : []),
-            ...(fullText
-              ? [
-                  {
-                    id: nextId('t'),
-                    kind: 'text' as const,
-                    text: fullText,
-                    ...(stats ? {stats} : {}),
-                    ...(sources ? {sources} : {}),
-                    ...(llm.acceptsImages && llm.modelName
-                      ? {imagesModel: llm.modelName}
-                      : {}),
-                  },
-                ]
-              : []),
-          ]);
-        })
-        .catch(err => {
-          console.warn(`[turno] ${llm.modelName ?? 'sin modelo'} · error: ${err?.message ?? err}`);
-          setIsStreaming(false);
-          setStreamText('');
-          setStreamReasoning('');
-          setTokenCount(0);
-          setBlocks(prev => [
-            ...prev,
-            {
-              id: nextId('sys'),
-              kind: 'system',
-              text: err?.message || 'error durante la generación',
-              level: 'error',
-            },
-          ]);
-        });
+      if (target) {
+        setEditing(null);
+        startTurn(rewindFrom(blocks.indexOf(target)), text, images);
+        return true;
+      }
+      setEditing(null);
+      startTurn(blocks, text, images);
       return true;
     },
-    [blocks, llm, persistPartial, onOpenChess, attachment],
+    [blocks, llm, onOpenChess, attachment, editing, startTurn, rewindFrom],
+  );
+
+  /** Vuelve a pedir la última respuesta, con el mismo mensaje y el modelo de ahora. */
+  const regenerate = useCallback(() => {
+    if (llm.status !== 'ready' || streamingRef.current) {
+      return;
+    }
+    let index = -1;
+    blocks.forEach((b, i) => {
+      if (b.kind === 'user') {
+        index = i;
+      }
+    });
+    const target = blocks[index];
+    if (target?.kind !== 'user') {
+      return;
+    }
+    setEditing(null);
+    startTurn(rewindFrom(index), target.text, target.images);
+  }, [blocks, llm, startTurn, rewindFrom]);
+
+  /** Mantener pulsado un mensaje del usuario: editar o copiar. */
+  const userOptions = useCallback(
+    (id: string) => {
+      const index = blocks.findIndex(b => b.id === id);
+      const target = blocks[index];
+      if (target?.kind !== 'user') {
+        return;
+      }
+      const canEdit = llm.status === 'ready' && !streamingRef.current;
+      const startEdit = () => {
+        setEditing(id);
+        composerRef.current?.setText(target.text);
+        composerRef.current?.focus();
+      };
+      // Su propia respuesta se rehace; las de los turnos que vienen
+      // después se pierden, y eso se pregunta antes.
+      const later = blocks.slice(index + 1).filter(b => b.kind === 'user').length;
+      const edit = () => {
+        if (later === 0) {
+          startEdit();
+          return;
+        }
+        Alert.alert(
+          'editar este mensaje',
+          later === 1
+            ? 'al enviarlo se borra también la conversación que vino después: 1 mensaje y su respuesta.'
+            : `al enviarlo se borra también la conversación que vino después: ${later} mensajes y sus respuestas.`,
+          [
+            {text: 'cancelar', style: 'cancel'},
+            {text: 'editar', onPress: startEdit},
+          ],
+        );
+      };
+      Alert.alert('tu mensaje', undefined, [
+        {text: 'cancelar', style: 'cancel'},
+        {text: 'copiar', onPress: () => copyText(target.text)},
+        ...(canEdit ? [{text: 'editar', onPress: edit}] : []),
+      ]);
+    },
+    [blocks, llm.status],
   );
 
   // El cuadro de texto está memoizado: necesita callbacks que no cambien en
   // cada render. `send` y `llm` sí cambian (con cada token, el hook devuelve
   // un objeto nuevo), así que se leen a través de una ref.
-  const latestRef = useRef({send, llm});
-  latestRef.current = {send, llm};
+  const latestRef = useRef({send, llm, regenerate, userOptions});
+  latestRef.current = {send, llm, regenerate, userOptions};
   const handleSend = useCallback(
     (text: string) => latestRef.current.send(text),
     [],
@@ -1118,6 +1322,24 @@ export default function Conversation({
   const handleStop = useCallback(() => {
     latestRef.current.llm.stopGeneration();
   }, []);
+  const handleCancelEdit = useCallback(() => setEditing(null), []);
+
+  // Las acciones de los mensajes, estables: solo cambia `canAct`.
+  const canAct = llm.status === 'ready' && !isStreaming;
+  const turnActions = useMemo<TurnActions>(
+    () => ({
+      canAct,
+      onUserOptions: id => latestRef.current.userOptions(id),
+      onRegenerate: () => latestRef.current.regenerate(),
+    }),
+    [canAct],
+  );
+
+  // La última respuesta, si cierra la conversación: la única que se regenera.
+  const lastAnswerId = useMemo(() => {
+    const last = [...blocks].reverse().find(b => b.kind === 'user' || b.kind === 'text');
+    return last?.kind === 'text' && !last.partial ? last.id : null;
+  }, [blocks]);
   const handleAttach = useCallback(() => {
     pickImage()
       .then(path => {
@@ -1283,9 +1505,11 @@ export default function Conversation({
               onMomentumScrollEnd={onUserScrollEnd}
               scrollEventThrottle={SETTLE_MS}
               showsVerticalScrollIndicator={false}>
-              {blocks.map(b => (
-                <RenderBlock key={b.id} block={b} />
-              ))}
+              <TurnActionsContext.Provider value={turnActions}>
+                {blocks.map(b => (
+                  <RenderBlock key={b.id} block={b} last={b.id === lastAnswerId} />
+                ))}
+              </TurnActionsContext.Provider>
               {isStreaming && streamReasoning !== '' && (
                 <ReasoningBlock text={streamReasoning} live />
               )}
@@ -1404,6 +1628,8 @@ export default function Conversation({
           attachment={attachment}
           onAttach={handleAttach}
           onClearAttachment={clearAttachment}
+          editing={editing !== null}
+          onCancelEdit={handleCancelEdit}
           bottomPad={
             (keyboardUp ? 0 : insets.bottom) + layout.composer.marginBottom
           }
@@ -1479,6 +1705,13 @@ const makeStyles = (t: Theme) =>
     source: {...type.label, color: t.text.secondary},
     sourcePressed: {color: t.text.primary},
     caret: {color: t.text.primary},
+    actionGroup: {flexDirection: 'row', alignItems: 'center'},
+    actionHit: {
+      width: layout.action.hit,
+      height: layout.action.hit,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     actions: {
       flexDirection: 'row',
       alignItems: 'center',

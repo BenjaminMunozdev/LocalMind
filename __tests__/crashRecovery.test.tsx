@@ -172,7 +172,9 @@ describe('el turno en curso se guarda mientras ocurre', () => {
     const saved = loadChatState()!;
     expect(saved.blocks.map(b => b.text)).toContain(QUESTION);
     // Y con ella el contexto del modelo, para que no queden desalineados.
-    expect(saved.messages).toContainEqual({role: 'user', content: QUESTION});
+    // Marcada con su turno: el id del bloque, para poder editarla.
+    const block = saved.blocks.find(b => b.text === QUESTION)!;
+    expect(saved.messages).toContainEqual({role: 'user', content: QUESTION, turn: block.id});
 
     await ReactTestRenderer.act(() => tree.unmount());
   });

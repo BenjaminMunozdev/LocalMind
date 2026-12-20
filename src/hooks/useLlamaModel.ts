@@ -130,12 +130,14 @@ import {
   loadIndex,
   loadSession,
   openSession,
+  rewindHistory,
   saveChatState,
   setSessionFavorite,
   startNewSession,
   type SessionOrigin,
   type StoredBlock,
   type StoredMessage,
+  type TurnRef,
   leftDeviceOf,
 } from '../lib/chats';
 
@@ -1208,10 +1210,20 @@ export function useLlamaModel(): UseLlamaModel {
       onSearchCommand?: (query: string) => void,
       onReasoning?: (accumulated: string) => void,
       images?: string[],
+      turnId?: string,
     ): Promise<string> =>
-      turn.run({text, onToken, onSearchCommand, onReasoning, images}),
+      turn.run({text, onToken, onSearchCommand, onReasoning, images, turnId}),
     [turn],
   );
+
+  const rewindTo = useCallback((turns: TurnRef[], previous?: TurnRef) => {
+    const before = messagesRef.current ?? [];
+    const after = rewindHistory(before, turns, previous);
+    console.info(
+      `[editar] historial ${before.length} → ${after.length} mensajes · ${turns.length} turno(s) fuera`,
+    );
+    messagesRef.current = after;
+  }, []);
 
   // ── Stop generation ──
   const completeAside = useCallback(
@@ -1243,6 +1255,7 @@ export function useLlamaModel(): UseLlamaModel {
     checkGpuStrain,
     pickAndLoadModel,
     sendMessage,
+    rewindTo,
     stopGeneration,
     completeAside,
     releaseModel,

@@ -13,7 +13,7 @@ Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropi
 - LiteRT-LM prueba primero la GPU y, si falla, carga en CPU.
 - Ajusta la ventana de contexto según la RAM disponible y avisa antes de cargar si el modelo no cabe.
 - Usa la plantilla de chat del propio modelo y muestra aparte el razonamiento de los modelos que "piensan".
-- La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso. Si Android cerró la app por falta de memoria, lo detecta al volver a abrirla y no recarga el modelo sola.
+- La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso. Si Android cerró la app por falta de memoria, lo detecta al volver a abrirla: no recarga el modelo sola y reabre la conversación en la que estabas.
 
 **Motor remoto**
 - Cualquier proveedor con API compatible con OpenAI. Trae atajos para OpenRouter, Groq, Gemini y Ollama (este último por HTTPS, por ejemplo vía Tailscale).
@@ -23,8 +23,16 @@ Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropi
 
 **Conversación**
 - Búsqueda web opcional: el modelo puede pedir una búsqueda (`[BUSCAR:consulta]`), la app la intercepta en el stream y le devuelve los resultados. Las preguntas sobre datos del día se buscan antes de llamar al modelo. Usa la clave del usuario si la configuró (You.com, Brave o Tavily), y si no, el nivel gratuito de You.com o DuckDuckGo.
-- Historial de conversaciones, copiar respuestas o bloques de código, entrada de varias líneas.
+- Las respuestas se ven con markdown: títulos, listas, tablas, enlaces, bloques de código y LaTeX básico.
+- Las tablas se copian o se descargan en `.xlsx` o `.csv`.
+- Editar un mensaje o regenerar una respuesta.
+- Historial en un panel lateral que se abre deslizando a la derecha, con buscador, favoritos y títulos automáticos.
+- Copiar respuestas o bloques de código, entrada de varias líneas.
 - Ajedrez escondido: `/ajedrez` abre una partida contra el modelo, que solo puede elegir jugadas legales.
+
+**Apariencia**
+- Seis temas: café, tsubaki, sumi, sakura, nami y matcha.
+- Imagen de fondo para la conversación, con un velo ajustable, y hasta ocho decoraciones (`.png` o `.webp` con transparencia) que se acomodan y escalan en el chat.
 
 ## Rendimiento
 

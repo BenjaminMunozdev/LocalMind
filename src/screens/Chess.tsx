@@ -271,7 +271,11 @@ export default function ChessScreen({
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={{width: boardSize, height: boardSize}}>
+        <View
+          style={[
+            s.board,
+            {width: boardSize, height: boardSize, borderRadius: cell * BOARD.tileRadiusScale},
+          ]}>
           {ranks.map(rank => (
             <View key={rank} style={s.rank}>
               {files.map(file => {
@@ -477,6 +481,7 @@ const makeStyles = (t: Theme) =>
       marginTop: metric.header.metaTop,
     },
 
+    board: {backgroundColor: BOARD.background, overflow: 'hidden'},
     rank: {flexDirection: 'row'},
     tile: {flex: 1, alignItems: 'center', justifyContent: 'center'},
     lightTile: {backgroundColor: BOARD.tile},

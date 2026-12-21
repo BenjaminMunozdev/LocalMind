@@ -344,9 +344,11 @@ export function isThemeId(value: unknown): value is ThemeId {
  */
 export const chessBoard = {
   /**
-   * Solo las casillas claras son baldosas; las oscuras son el fondo de la
-   * pantalla.
+   * El tablero lleva su propio fondo oscuro, sea cual sea el tema: las
+   * blancas son gris claro y sobre un fondo claro no se veían.
    */
+  background: '#121212',
+  /** Solo las casillas claras son baldosas; las oscuras son el fondo. */
   tile: '#2C2C2C',
   /** La última jugada: la casilla toma un tinte cálido. */
   lastMove: '#3A3324',

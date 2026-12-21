@@ -150,3 +150,84 @@ export function saveThemeId(id: ThemeId): void {
     // Nada que hacer: el tema sigue aplicado hasta el próximo arranque.
   }
 }
+
+/* ─── Decoración y fondo ─── */
+
+/**
+ * Imágenes de la conversación, las mismas para todos los temas: una
+ * decoración (PNG o WebP transparente) abajo a la derecha, detrás de los
+ * mensajes, y un fondo a pantalla completa con un velo del color del tema
+ * encima para que el texto se siga leyendo. Las rutas son copias propias en
+ * lib/appearance.
+ */
+export interface Appearance {
+  decor: {path: string; opacity: number} | null;
+  wallpaper: {path: string; veil: number} | null;
+}
+
+export const NO_APPEARANCE: Appearance = {decor: null, wallpaper: null};
+export const DECOR_OPACITY = {min: 0.1, max: 1, default: 0.4} as const;
+export const WALLPAPER_VEIL = {min: 0, max: 0.95, default: 0.7} as const;
+
+/** Recorta al rango y redondea al 5 %; un valor basura cae al defecto. */
+export function clampFraction(
+  value: unknown,
+  range: {min: number; max: number; default: number},
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return range.default;
+  }
+  const stepped = Math.round(value * 20) / 20;
+  return Math.min(range.max, Math.max(range.min, stepped));
+}
+
+function readImage(value: unknown): {path: string; level: unknown} | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const v = value as Record<string, unknown>;
+  return typeof v.path === 'string' && v.path
+    ? {path: v.path, level: v.opacity ?? v.veil}
+    : null;
+}
+
+export function loadAppearance(): Appearance {
+  const s = ready();
+  if (!s) {
+    return NO_APPEARANCE;
+  }
+  try {
+    const raw = s.getString(KEYS.settingsAppearance);
+    if (!raw) {
+      return NO_APPEARANCE;
+    }
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const decor = readImage(parsed.decor);
+    const wallpaper = readImage(parsed.wallpaper);
+    return {
+      decor: decor && {path: decor.path, opacity: clampFraction(decor.level, DECOR_OPACITY)},
+      wallpaper: wallpaper && {
+        path: wallpaper.path,
+        veil: clampFraction(wallpaper.level, WALLPAPER_VEIL),
+      },
+    };
+  } catch {
+    return NO_APPEARANCE;
+  }
+}
+
+export function saveAppearance(appearance: Appearance): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    if (!appearance.decor && !appearance.wallpaper) {
+      s.remove(KEYS.settingsAppearance);
+    } else {
+      s.set(KEYS.settingsAppearance, JSON.stringify(appearance));
+    }
+  } catch {
+    // Nada que hacer.
+  }
+}

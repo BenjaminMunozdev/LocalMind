@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,6 +34,8 @@ import {
 import {
   clampTemperature,
   CONTEXT_STEPS,
+  DECOR_OPACITY,
+  WALLPAPER_VEIL,
   loadProviders,
   loadSearchApi,
   MAX_PROVIDERS,
@@ -44,6 +47,9 @@ import {
 import Icon from '../components/Icon';
 import Slider from '../components/Slider';
 import ThemePicker from '../components/ThemePicker';
+import {useAppearance} from '../hooks/useAppearance';
+import type {AppearanceKind} from '../lib/appearance';
+import {imageUri} from '../lib/images';
 import Toggle from '../components/Toggle';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
@@ -51,6 +57,7 @@ import {
   hairline,
   icon,
   layout,
+  radius,
   space,
   type,
   type Theme,
@@ -165,6 +172,120 @@ function TemperatureRow({
           {note}
         </Text>
       )}
+    </View>
+  );
+}
+
+/** «40 %»: así se leen la opacidad y el velo. */
+function percent(fraction: number): string {
+  return `${Math.round(fraction * 100)} %`;
+}
+
+const IMAGE_ROWS: Record<
+  AppearanceKind,
+  {
+    label: string;
+    help: string;
+    level: string;
+    range: {min: number; max: number};
+    ends: [string, string];
+  }
+> = {
+  decor: {
+    label: 'decoración',
+    help: 'png o webp con fondo transparente, abajo a la derecha detrás de los mensajes',
+    level: 'opacidad',
+    range: DECOR_OPACITY,
+    ends: ['tenue', 'sólida'],
+  },
+  wallpaper: {
+    label: 'fondo',
+    help: 'una imagen a pantalla completa detrás de la conversación',
+    level: 'velo',
+    range: WALLPAPER_VEIL,
+    ends: ['imagen nítida', 'casi el tema'],
+  },
+};
+
+/**
+ * Decoración o fondo: la miniatura, elegir o quitar, y su deslizador (la
+ * opacidad de la decoración, el velo del fondo). Como la temperatura, el
+ * arrastre se guarda aquí y el valor se fija al soltar.
+ */
+function ImageRow({kind, divider}: {kind: AppearanceKind; divider?: boolean}) {
+  const s = useStyles(makeStyles);
+  const {appearance, choose, remove, setLevel} = useAppearance();
+  const [draft, setDraft] = useState<number | null>(null);
+  const row = IMAGE_ROWS[kind];
+  const image = kind === 'decor' ? appearance.decor : appearance.wallpaper;
+  const value = image ? ('opacity' in image ? image.opacity : image.veil) : 0;
+  const shown = draft ?? value;
+  const {min, max} = row.range;
+  const toLevel = (f: number) => Math.round((min + f * (max - min)) * 20) / 20;
+  return (
+    <View style={[s.row, s.tempRow, divider && s.rowDivider]}>
+      <View style={s.controlRowCenter}>
+        <View style={s.switchText}>
+          <Text style={s.controlLabel}>{row.label}</Text>
+          <Text style={s.help}>{row.help}</Text>
+        </View>
+        {image ? (
+          <Image
+            testID={`${kind}-thumb`}
+            source={{uri: imageUri(image.path)}}
+            style={s.thumb}
+            resizeMode={kind === 'decor' ? 'contain' : 'cover'}
+            resizeMethod="resize"
+          />
+        ) : null}
+      </View>
+      <View style={s.imageActions}>
+        <Pressable
+          testID={`${kind}-choose`}
+          onPress={() => choose(kind)}
+          accessibilityRole="button"
+          accessibilityLabel={`${image ? 'cambiar' : 'elegir'} ${row.label}`}
+          style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
+          <Text style={s.primaryText}>{image ? 'cambiar' : 'elegir imagen'}</Text>
+        </Pressable>
+        {image ? (
+          <Pressable
+            testID={`${kind}-remove`}
+            onPress={() => remove(kind)}
+            accessibilityRole="button"
+            accessibilityLabel={`quitar ${row.label}`}
+            style={({pressed}) => [s.secondary, pressed && s.pressed]}>
+            <Text style={s.secondaryText}>quitar</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {image ? (
+        <>
+          <View style={s.controlRow}>
+            <Text style={s.controlLabel}>{row.level}</Text>
+            <Text style={s.value} testID={`${kind}-level`}>
+              {percent(shown)}
+            </Text>
+          </View>
+          <Slider
+            testID={`${kind}-slider`}
+            fraction={(shown - min) / (max - min)}
+            onChange={f => setDraft(toLevel(f))}
+            onCommit={f => {
+              setDraft(null);
+              setLevel(kind, toLevel(f));
+            }}
+            onCancel={() => setDraft(null)}
+            onStep={d => setLevel(kind, value + d * 0.05)}
+            accessibilityLabel={`${row.level} de ${row.label}`}
+            accessibilityValueText={percent(shown)}
+          />
+          <View style={s.rangeRow}>
+            <Text style={s.meta}>{row.ends[0]}</Text>
+            <Text style={s.meta}>{row.ends[1]}</Text>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -522,6 +643,11 @@ export default function Settings({
         <Section label="APARIENCIA">
           <View style={[s.card, s.themeCard]}>
             <ThemePicker />
+          </View>
+          {/* Las mismas para todos los temas. */}
+          <View style={s.card}>
+            <ImageRow kind="decor" divider />
+            <ImageRow kind="wallpaper" />
           </View>
         </Section>
 
@@ -911,6 +1037,22 @@ const makeStyles = (t: Theme) =>
     },
     primaryPressed: {opacity: 0.8},
     primaryText: {...type.suggestion, color: t.bg.app},
+    secondary: {
+      height: U.primaryHeight,
+      paddingHorizontal: U.primaryPadX,
+      justifyContent: 'center',
+      borderWidth: hairline,
+      borderColor: t.border.control,
+      borderRadius: t.radii.pill,
+    },
+    secondaryText: {...type.suggestion, color: t.text.primary},
+    imageActions: {flexDirection: 'row', alignItems: 'center', gap: U.pillGap},
+    thumb: {
+      width: layout.appearance.thumb,
+      height: layout.appearance.thumb,
+      borderRadius: radius.listItem,
+      backgroundColor: t.bg.input,
+    },
 
     noteRow: {
       flexDirection: 'row',

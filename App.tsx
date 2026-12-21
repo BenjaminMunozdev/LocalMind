@@ -15,6 +15,7 @@ import Models from './src/screens/Models';
 import Provider from './src/screens/Provider';
 import Settings from './src/screens/Settings';
 import {ThemeProvider, useStyles} from './src/components/ThemeProvider';
+import {AppearanceProvider} from './src/hooks/useAppearance';
 import type {Theme} from './src/theme';
 
 export type Screen =
@@ -137,7 +138,9 @@ function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <Shell />
+        <AppearanceProvider>
+          <Shell />
+        </AppearanceProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

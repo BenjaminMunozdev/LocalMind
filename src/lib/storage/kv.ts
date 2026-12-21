@@ -37,6 +37,8 @@ export const KEYS = {
   settingsKeepAlive: 'settings.keepAlive',
   /** Tema elegido en Ajustes; sin valor, el café. */
   settingsTheme: 'settings.theme',
+  /** Decoración y fondo de la conversación, como un solo JSON. */
+  settingsAppearance: 'settings.appearance',
   /** Carga local que empezó y no terminó: ver `beginModelLoad`. */
   modelLoading: 'model.loading',
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */

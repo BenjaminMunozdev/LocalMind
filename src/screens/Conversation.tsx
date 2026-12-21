@@ -57,6 +57,7 @@ import Icon from '../components/Icon';
 import Robot from '../components/Robot';
 import ThemeBand from '../components/ThemeBand';
 import {useStyles, useTheme} from '../components/ThemeProvider';
+import {useAppearance} from '../hooks/useAppearance';
 import {
   hairline,
   icon,
@@ -668,6 +669,7 @@ export default function Conversation({
   onOpenChess?: () => void;
 }) {
   const s = useStyles(makeStyles);
+  const {decor, wallpaper} = useAppearance().appearance;
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -1423,6 +1425,22 @@ export default function Conversation({
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
+      {/*
+        Fondo elegido en Ajustes: a pantalla completa, con un velo del color
+        del tema encima para que el texto se siga leyendo.
+      */}
+      {wallpaper ? (
+        <View style={s.layer} pointerEvents="none">
+          <Image
+            testID="wallpaper"
+            source={{uri: imageUri(wallpaper.path)}}
+            style={s.layer}
+            resizeMode="cover"
+            resizeMethod="resize"
+          />
+          <View style={[s.layer, s.veil, {opacity: wallpaper.veil}]} />
+        </View>
+      ) : null}
 
       {/*
         También en Android hace falta `padding`. Con targetSdk 36 el sistema
@@ -1458,6 +1476,17 @@ export default function Conversation({
 
         {/* ── Cuerpo ── */}
         <View style={s.fill}>
+          {/* Decoración: abajo a la derecha, detrás de los mensajes. */}
+          {decor ? (
+            <View style={s.decorBox} pointerEvents="none">
+              <Image
+                testID="decor"
+                source={{uri: imageUri(decor.path)}}
+                style={[s.decor, {opacity: decor.opacity}]}
+                resizeMode="contain"
+              />
+            </View>
+          ) : null}
           {showEmptyState ? (
             // Con el teclado abierto no cabe entero: desplaza en vez de
             // derramarse por encima de la cabecera.
@@ -1634,6 +1663,16 @@ export default function Conversation({
 const makeStyles = (t: Theme) =>
   StyleSheet.create({
     root: {flex: 1, backgroundColor: t.bg.app},
+    layer: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0},
+    veil: {backgroundColor: t.bg.app},
+    decorBox: {
+      position: 'absolute',
+      right: space.screen,
+      bottom: space.screen,
+      width: layout.appearance.decorSize,
+      aspectRatio: 1,
+    },
+    decor: {width: '100%', height: '100%'},
     fill: {flex: 1},
 
     /* Cabecera */

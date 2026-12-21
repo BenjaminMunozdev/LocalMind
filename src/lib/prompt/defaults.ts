@@ -18,17 +18,20 @@ export const MAX_PROMPT_CHARS = 2048;
  *   el prompt anterior hacía que Gemma E2B buscara la capital de Australia.
  * - En español: el mismo prompt en inglés hacía que Qwen buscara 8 veces de
  *   18 en vez de 14, y que Gemma copiara la etiqueta de los resultados.
- * - "No uses LaTeX" no bastaba; nombrar el `$` y el `\text` sí, en Qwen y
- *   Gemma E2B. Gemma E4B escribe LaTeX igual con cualquier prompt.
+ * - Desde que la app muestra markdown completo (tablas, títulos, enlaces) y
+ *   convierte el LaTeX básico a Unicode, el prompt los pide en vez de
+ *   prohibirlos. Antes decía «markdown simple» y «nunca uses $ ni \text»,
+ *   y los modelos evitaban tablas y fórmulas. El ejemplo nombra el `$` y el
+ *   `\text`: con la regla anterior, nombrarlos fue lo que hizo caso a Qwen y
+ *   Gemma E2B.
  *
  * Es corto a propósito: 157 tokens. Con los .gguf todo corre en CPU, y en el
  * POCO F6 el prompt se lee a unos 11 tok/s (Gemma E4B Q3_K_M): la versión
  * anterior, de 301 tokens y con las mismas reglas en viñetas, sumaba unos 13
  * s a la primera respuesta de cada conversación. Rindió igual en lo medido
  * (Gemma E2B: 18/18 busca cuando debe, 18/18 no busca de más, 9/9 usa los
- * resultados). "Lo que sabes puede estar desactualizado" y la regla del
- * LaTeX no se pueden quitar: sin ellas Qwen dejó de buscar la última
- * versión de Android y Gemma E4B volvió al LaTeX.
+ * resultados). "Lo que sabes puede estar desactualizado" no se puede
+ * quitar: sin eso Qwen dejó de buscar la última versión de Android.
  *
  * `{fecha}` lo rellena la app en cada mensaje (ver vars.ts).
  */
@@ -41,7 +44,7 @@ export const DEFAULT_SYSTEM_PROMPT = [
   '',
   'Si no sabes algo o no estás seguro, dilo. No inventes datos, cifras, nombres, fechas ni citas. Con resultados de búsqueda, responde con lo que dicen.',
   '',
-  'Responde en el idioma del usuario, claro y directo, con markdown simple. La pantalla no muestra LaTeX: nunca uses $ ni \\text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+  'Responde en el idioma del usuario, claro y directo. Usa markdown cuando ayude: títulos, listas, tablas, negrita y enlaces. Escribe las fórmulas en LaTeX entre $, como $x^2$ o $\\text{H}_2\\text{O}$.',
 ].join('\n');
 
 /**
@@ -79,6 +82,19 @@ const LEGACY_DEFAULT_PROMPTS: readonly string[] = [
     '- Responde en el idioma del usuario, de forma clara y directa.',
     '- Usa markdown simple.',
     '- La pantalla no muestra LaTeX: nunca uses $ ni \text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+  ].join('\n'),
+  // Hasta el 20 de diciembre de 2026: pedía «markdown simple» y prohibía el
+  // LaTeX, de cuando la app no mostraba tablas ni fórmulas.
+  [
+    'Eres LocalMind, un asistente en el teléfono del usuario. Hoy es {fecha}.',
+    '',
+    'Puedes buscar en internet; nunca digas que no puedes. Busca si el usuario lo pide o si la respuesta depende de datos actuales: noticias, precios, clima, resultados, o preguntas con "hoy", "último" o "actual". Lo que sabes puede estar desactualizado. No busques para conversar, escribir, calcular ni explicar temas generales.',
+    'Para buscar, escribe solo: [BUSCAR:consulta corta]',
+    'Los resultados llegan en un mensaje aparte; con ellos responde la pregunta original.',
+    '',
+    'Si no sabes algo o no estás seguro, dilo. No inventes datos, cifras, nombres, fechas ni citas. Con resultados de búsqueda, responde con lo que dicen.',
+    '',
+    'Responde en el idioma del usuario, claro y directo, con markdown simple. La pantalla no muestra LaTeX: nunca uses $ ni \\text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
   ].join('\n'),
 ];
 

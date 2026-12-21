@@ -309,6 +309,32 @@ describe('storage · ajustes', () => {
     expect(bootApp().loadSettings(defaults).systemPrompt).toBe('por defecto');
   });
 
+  it('el de fábrica que prohibía el LaTeX, guardado tal cual, pasa al actual', () => {
+    rawStore().set('schemaVersion', 2);
+    rawStore().set(
+      'settings.systemPrompt',
+      [
+        'Eres LocalMind, un asistente en el teléfono del usuario. Hoy es {fecha}.',
+        '',
+        'Puedes buscar en internet; nunca digas que no puedes. Busca si el usuario lo pide o si la respuesta depende de datos actuales: noticias, precios, clima, resultados, o preguntas con "hoy", "último" o "actual". Lo que sabes puede estar desactualizado. No busques para conversar, escribir, calcular ni explicar temas generales.',
+        'Para buscar, escribe solo: [BUSCAR:consulta corta]',
+        'Los resultados llegan en un mensaje aparte; con ellos responde la pregunta original.',
+        '',
+        'Si no sabes algo o no estás seguro, dilo. No inventes datos, cifras, nombres, fechas ni citas. Con resultados de búsqueda, responde con lo que dicen.',
+        '',
+        'Responde en el idioma del usuario, claro y directo, con markdown simple. La pantalla no muestra LaTeX: nunca uses $ ni \\text. Escribe fórmulas con caracteres normales, como CO₂, H₂O o x².',
+      ].join('\n'),
+    );
+    expect(bootApp().loadSettings(defaults).systemPrompt).toBe('por defecto');
+  });
+
+  it('el de fábrica de ahora pide markdown y LaTeX en vez de prohibirlos', () => {
+    const {DEFAULT_SYSTEM_PROMPT} = require('../src/lib/prompt');
+    expect(DEFAULT_SYSTEM_PROMPT).toContain('tablas');
+    expect(DEFAULT_SYSTEM_PROMPT).toContain('$x^2$');
+    expect(DEFAULT_SYSTEM_PROMPT).not.toContain('nunca uses $');
+  });
+
   it('uno editado a partir del anterior no se toca', () => {
     rawStore().set('schemaVersion', 2);
     rawStore().set('settings.systemPrompt', 'Eres un asistente de IA. Habla como pirata.');

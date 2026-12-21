@@ -57,19 +57,35 @@ export default function SideDrawer({
     return () => x.removeListener(id);
   }, [x]);
 
-  const settle = useRef((toOpen: boolean) => {
+  /**
+   * Lleva el panel a su sitio. Sin driver nativo a propósito: el arrastre
+   * mueve el valor desde JS, y así la animación arranca siempre desde donde
+   * está el panel de verdad. Es un solo transform durante 220 ms.
+   */
+  const animateTo = useRef((toOpen: boolean) => {
     const {width: w} = live.current;
+    x.stopAnimation();
     Animated.timing(x, {
       toValue: toOpen ? 0 : -w,
       duration: SETTLE_MS,
-      useNativeDriver: true,
+      useNativeDriver: false,
     }).start(({finished}) => {
       if (finished && !toOpen) {
         setMounted(false);
       }
     });
+  }).current;
+
+  /**
+   * Abrir o cerrar desde dentro (gesto, toque en el chat atenuado). Si cambia
+   * el estado, lo anima el efecto de `open`: una sola animación, no dos que
+   * se pisen.
+   */
+  const settle = useRef((toOpen: boolean) => {
     if (toOpen !== live.current.open) {
       live.current.onOpenChange(toOpen);
+    } else {
+      animateTo(toOpen);
     }
   }).current;
 
@@ -87,8 +103,8 @@ export default function SideDrawer({
       setMounted(true);
     }
     Keyboard.dismiss();
-    settle(open);
-  }, [open, settle]);
+    animateTo(open);
+  }, [open, animateTo]);
 
   // Si cambia el ancho (girar la pantalla), el panel cerrado sigue fuera.
   useEffect(() => {
@@ -194,6 +210,8 @@ const makeStyles = (t: Theme) =>
       bottom: 0,
       left: 0,
       backgroundColor: t.bg.app,
+      // Nada del historial asoma por el borde con el panel cerrado.
+      overflow: 'hidden',
       borderRightWidth: hairline,
       borderRightColor: t.border.subtle,
     },

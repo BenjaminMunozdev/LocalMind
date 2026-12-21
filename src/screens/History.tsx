@@ -254,7 +254,6 @@ export default function History({
         style={({pressed}) => [s.newChat, pressed && s.pressed]}>
         <Icon name="plus" size={icon.inline} tint={theme.text.primary} />
         <Text style={s.newChatText}>nueva conversación</Text>
-        <Text style={s.newChatHint}>la actual queda guardada</Text>
       </Pressable>
 
       <ScrollView
@@ -351,7 +350,6 @@ const makeStyles = (t: Theme) =>
       borderRadius: t.radii.chip,
     },
     newChatText: {...type.item, color: t.text.primary},
-    newChatHint: {...type.label, color: t.text.tertiary, marginLeft: 'auto'},
 
     group: {marginTop: H.groupTop, gap: H.rowGap},
     groupLabel: {

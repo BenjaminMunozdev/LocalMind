@@ -7,7 +7,7 @@
 
 import React, {useState} from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Text} from 'react-native';
+import {StyleSheet, Text} from 'react-native';
 import {ThemeProvider} from '../src/components/ThemeProvider';
 import SideDrawer from '../src/components/SideDrawer';
 import {isCloseSwipe, isOpenSwipe, settlesOpen} from '../src/lib/drawerGesture';
@@ -191,6 +191,41 @@ describe('el panel', () => {
     await open(true);
     await act(() => tree.root.findByProps({testID: 'drawer-scrim'}).props.onPress());
     expect(changes).toEqual([false, false]);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('al cerrar se va a la izquierda hasta salir, y entonces se desmonta', async () => {
+    const {open, tree, panelShown} = await mount();
+    const panelX = () => {
+      const panel = tree.root.find(n => n.props.testID === 'drawer-panel' && typeof n.type === 'string');
+      return StyleSheet.flatten(panel.props.style).transform[0].translateX as number;
+    };
+    // Los temporizadores falsos, solo después de montar: el act asíncrono
+    // los necesita de verdad.
+    jest.useFakeTimers();
+    try {
+      await open(true);
+      ReactTestRenderer.act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(panelX()).toBe(0);
+
+      ReactTestRenderer.act(() => {
+        tree.root.findByProps({testID: 'drawer-scrim'}).props.onPress();
+      });
+      // A mitad de camino: ni abierto ni fuera.
+      ReactTestRenderer.act(() => {
+        jest.advanceTimersByTime(110);
+      });
+      expect(panelX()).toBeLessThan(0);
+      expect(panelShown()).toBe(true);
+      ReactTestRenderer.act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(panelShown()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

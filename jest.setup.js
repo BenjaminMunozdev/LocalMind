@@ -21,6 +21,7 @@ jest.mock(
 jest.mock('@react-native-documents/picker', () => ({
   __esModule: true,
   pick: jest.fn(),
+  saveDocuments: jest.fn(async () => [{uri: 'content://guardado', name: null, error: null}]),
   isErrorWithCode: jest.fn(
     (e) => e != null && typeof e === 'object' && 'code' in e,
   ),
@@ -154,6 +155,7 @@ jest.mock('react-native-blob-util', () => ({
       unlink: jest.fn(async () => {}),
       mkdir: jest.fn(async () => {}),
       cp: jest.fn(async () => {}),
+      writeFile: jest.fn(async () => {}),
       stat: jest.fn(async () => ({size: 0})),
     },
   },

@@ -25,7 +25,8 @@ export type IconName =
   | 'sliders'
   | 'search'
   | 'lock'
-  | 'regenerate';
+  | 'regenerate'
+  | 'download';
 
 const ST = icon.stroke;
 /** Desplazamiento para centrar una flecha hecha de un cuadrado girado 45°. */
@@ -128,6 +129,21 @@ function draw(name: IconName, size: number, tint: string) {
                 : top + len - side * Math.SQRT1_2 - size / 2,
             },
           )}
+        </>
+      );
+    }
+    case 'download': {
+      // Flecha hacia abajo sobre una bandeja.
+      const side = size * 0.38;
+      const top = size * 0.1;
+      const len = size * 0.56;
+      return (
+        <>
+          {bar(tint, (size - ST) / 2, top, ST, len)}
+          {chevron(tint, size, side, '45deg', s.bottomRight, {
+            y: top + len - side * Math.SQRT1_2 - size / 2,
+          })}
+          {bar(tint, size * 0.14, size * 0.86 - ST, size * 0.72, ST)}
         </>
       );
     }

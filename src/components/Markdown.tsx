@@ -1,12 +1,17 @@
-import React, {type ReactNode} from 'react';
-import {Linking, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {useStyles} from './ThemeProvider';
+import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import CopyAction from './CopyAction';
+import Icon from './Icon';
+import {useStyles, useTheme} from './ThemeProvider';
+import {saveTable, type ExportFormat, type SaveResult} from '../lib/export/save';
+import {plainTable, toTsv} from '../lib/export/table';
 import {copyText} from '../lib/clipboard';
 import type {Align, ListItem, MdBlock} from '../lib/markdown/blocks';
 import type {Span} from '../lib/segments';
 import {
   fontFamily,
   hairline,
+  icon,
   layout,
   proseType,
   radius,
@@ -16,6 +21,15 @@ import {
 } from '../theme';
 
 const md = layout.markdown;
+
+/** Lo que sobra de la zona táctil alrededor del icono, para alinearlo. */
+const ACTION_INSET = (layout.action.hit - icon.action) / 2;
+/** Cuánto se queda «guardada» en pantalla. */
+const STATUS_MS = 2500;
+const STATUS_TEXT: Record<Exclude<SaveResult, 'cancelled'>, string> = {
+  saved: 'guardada',
+  failed: 'no se pudo guardar',
+};
 
 /** Viñeta de cada nivel de una lista. */
 const BULLETS = ['•', '◦', '▪'];
@@ -157,6 +171,7 @@ function Table({
   rows: Span[][][];
 }) {
   const s = useStyles(makeStyles);
+  const plain = useMemo(() => plainTable(header, rows), [header, rows]);
   const widths = header.map((cell, c) => {
     const chars = Math.max(lengthOf(cell), ...rows.map(row => lengthOf(row[c])));
     const clamped = Math.min(md.colMaxChars, Math.max(md.colMinChars, chars));
@@ -174,16 +189,74 @@ function Table({
     </View>
   );
   return (
-    <ScrollView
-      horizontal
-      testID="md-table"
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={s.gutter}>
-      <View style={s.table}>
-        {renderRow(header, true, 0)}
-        {rows.map((row, r) => renderRow(row, false, r + 1))}
-      </View>
-    </ScrollView>
+    <View>
+      <TableActions table={plain} />
+      <ScrollView
+        horizontal
+        testID="md-table"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.gutter}>
+        <View style={s.table}>
+          {renderRow(header, true, 0)}
+          {rows.map((row, r) => renderRow(row, false, r + 1))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * Sobre la tabla, a la derecha: copiarla (con tabuladores, para pegarla en
+ * una hoja de cálculo) y descargarla en xlsx o csv donde se elija.
+ */
+function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const [status, setStatus] = useState<Exclude<SaveResult, 'cancelled'> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+  }, []);
+
+  const save = async (format: ExportFormat) => {
+    const result = await saveTable(table, format);
+    if (result === 'cancelled') {
+      return;
+    }
+    setStatus(result);
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setStatus(null), STATUS_MS);
+  };
+
+  const askFormat = () =>
+    Alert.alert('descargar tabla', 'xlsx se abre en Excel o Sheets; csv, en cualquier programa.', [
+      {text: 'cancelar', style: 'cancel'},
+      {text: 'csv', onPress: () => save('csv')},
+      {text: 'xlsx', onPress: () => save('xlsx')},
+    ]);
+
+  return (
+    <View style={s.tableActions}>
+      {status ? (
+        <Text style={s.tableStatus} testID="table-status">
+          {STATUS_TEXT[status]}
+        </Text>
+      ) : null}
+      <CopyAction text={toTsv(table)} testID="copy-table" />
+      <Pressable
+        testID="download-table"
+        onPress={askFormat}
+        hitSlop={(space.touch - layout.action.hit) / 2}
+        accessibilityRole="button"
+        accessibilityLabel="descargar tabla"
+        style={s.actionHit}>
+        <Icon name="download" size={icon.action} tint={theme.text.tertiary} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -256,6 +329,19 @@ const makeStyles = (t: Theme) =>
     marker: {...type.body, color: t.text.secondary, width: md.marker},
     itemText: {flex: 1},
     done: {color: t.text.tertiary},
+    tableActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      paddingRight: space.screen - ACTION_INSET,
+    },
+    tableStatus: {...type.label, color: t.text.tertiary},
+    actionHit: {
+      width: layout.action.hit,
+      height: layout.action.hit,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     table: {
       borderWidth: hairline,
       borderColor: t.border.subtle,

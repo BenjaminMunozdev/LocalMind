@@ -693,6 +693,9 @@ export default function Conversation({
   const [blocks, setBlocks] = useState<Block[]>(
     () => llm.currentBlocks() as Block[],
   );
+  // Los bloques tal como vinieron del almacén: volver a guardarlos solo
+  // cambiaría su hora y su modelo, como si se hubiera usado al abrirla.
+  const loadedRef = useRef<Block[]>(blocks);
 
   // Streaming state (kept separate for performance — only StreamBlock re-renders per token)
   const [streamText, setStreamText] = useState('');
@@ -820,7 +823,7 @@ export default function Conversation({
   // messagesRef en una sola clave para que no se desincronicen.
   const persistChat = llm.persistChat;
   useEffect(() => {
-    if (isStreaming) {
+    if (isStreaming || blocks === loadedRef.current) {
       return;
     }
     persistChat(blocks as StoredBlock[]);
@@ -1039,6 +1042,7 @@ export default function Conversation({
       return;
     }
     const restored = currentBlocks() as Block[];
+    loadedRef.current = restored;
     setBlocks(restored);
     idRef.current = highestId(restored);
     setStreamText('');

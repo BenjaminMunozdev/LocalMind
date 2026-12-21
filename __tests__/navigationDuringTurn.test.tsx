@@ -126,3 +126,45 @@ it('la respuesta que termina con el selector de modelos abierto aparece al volve
 
   await ReactTestRenderer.act(() => tree.unmount());
 });
+
+it('abrir una conversación del historial no la vuelve a guardar', async () => {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  const llm = () => tree.root.findByType(Conversation).props.llm;
+  await ReactTestRenderer.act(async () => {
+    await llm().pickAndLoadModel();
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root
+      .findAllByType(TextInput)
+      .find(t => t.props.testID !== 'history-search')!
+      .props.onChangeText('hola');
+  });
+  await ReactTestRenderer.act(async () => {
+    tree.root.findByProps({testID: 'send'}).props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    mockFinish?.();
+  });
+  const [before] = llm().listConversations().sessions;
+  await ReactTestRenderer.act(async () => {
+    llm().newConversation();
+  });
+
+  // Una hora después se abre desde el historial.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(before.updatedAt + 3_600_000);
+  await ReactTestRenderer.act(async () => {
+    llm().openConversation(before.id);
+  });
+  now.mockRestore();
+
+  const after = llm()
+    .listConversations()
+    .sessions.find((m: any) => m.id === before.id);
+  expect(after.updatedAt).toBe(before.updatedAt);
+  expect(after.model).toBe(before.model);
+
+  await ReactTestRenderer.act(() => tree.unmount());
+});

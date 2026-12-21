@@ -415,6 +415,13 @@ export const proseType = {
   h3: {fontFamily: fontFamily.semibold, fontSize: 16, lineHeight: 24.8},
 } as const satisfies Record<string, TextStyle>;
 
+/**
+ * Lo que atenúa el chat detrás del historial lateral: negro, como el scrim
+ * de Material, para que oscurezca igual en los temas claros y en los
+ * oscuros. Va aparte de `color`, cuyos grupos fija theme.test.ts.
+ */
+export const scrim = {color: '#000000', maxOpacity: 0.4} as const;
+
 /* ─── Radios ─── */
 
 export const radius = {
@@ -524,6 +531,8 @@ export const layout = {
     barPad: 12,
     barGap: 10,
   },
+  /** Historial lateral: su ancho sobre el de la pantalla, con tope. */
+  drawer: {widthFraction: 0.85, maxWidth: 420},
   /** Markdown de las respuestas. No especificado: medido en el teléfono. */
   markdown: {
     /** Entre bloque y bloque (párrafo, lista, tabla). */

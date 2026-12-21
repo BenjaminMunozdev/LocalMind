@@ -11,6 +11,7 @@ import Catalog from './src/screens/Catalog';
 import ChessScreen from './src/screens/Chess';
 import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
+import SideDrawer from './src/components/SideDrawer';
 import Models from './src/screens/Models';
 import Provider from './src/screens/Provider';
 import Settings from './src/screens/Settings';
@@ -22,7 +23,6 @@ export type Screen =
   | 'conversation'
   | 'models'
   | 'catalog'
-  | 'history'
   | 'settings'
   | 'provider'
   | 'chess';
@@ -50,6 +50,9 @@ function Shell() {
   const [catalogId, setCatalogId] = useState<string | null>(null);
   /** Acomodando las decoraciones en el chat: al terminar se vuelve a Ajustes. */
   const [arranging, setArranging] = useState(false);
+  /** El historial lateral, abierto sobre la conversación. */
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
   const startArrange = useCallback(() => {
     setArranging(true);
     setScreen('conversation');
@@ -78,6 +81,10 @@ function Shell() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'conversation') {
+        if (historyOpen) {
+          closeHistory();
+          return true;
+        }
         if (arranging) {
           endArrange(); // Atrás cancela lo acomodado.
           return true;
@@ -100,20 +107,36 @@ function Shell() {
       return true;
     });
     return () => sub.remove();
-  }, [screen, arranging, endArrange, goBack, leaveSettings, leaveProvider, leaveCatalog]);
+  }, [
+    screen,
+    arranging,
+    historyOpen,
+    closeHistory,
+    endArrange,
+    goBack,
+    leaveSettings,
+    leaveProvider,
+    leaveCatalog,
+  ]);
 
   return (
     <View style={s.root}>
       <View style={screen === 'conversation' ? s.root : s.hidden}>
-        <Conversation
-          llm={llm}
-          onOpenModels={() => setScreen('models')}
-          onOpenHistory={() => setScreen('history')}
-          onOpenSettings={() => setScreen('settings')}
-          onOpenChess={() => setScreen('chess')}
-          arranging={arranging && screen === 'conversation'}
-          onArrangeClose={endArrange}
-        />
+        <SideDrawer
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          enabled={screen === 'conversation' && !arranging}
+          panel={<History llm={llm} onClose={closeHistory} />}>
+          <Conversation
+            llm={llm}
+            onOpenModels={() => setScreen('models')}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onOpenSettings={() => setScreen('settings')}
+            onOpenChess={() => setScreen('chess')}
+            arranging={arranging && screen === 'conversation'}
+            onArrangeClose={endArrange}
+          />
+        </SideDrawer>
       </View>
       {screen === 'chess' && <ChessScreen llm={llm} onClose={goBack} />}
       {screen === 'models' && (
@@ -127,9 +150,6 @@ function Shell() {
           onClose={leaveCatalog}
           onPicked={goBack}
         />
-      )}
-      {screen === 'history' && (
-        <History llm={llm} onClose={goBack} />
       )}
       {screen === 'settings' && (
         <Settings

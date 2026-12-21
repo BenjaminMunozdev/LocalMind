@@ -11,7 +11,11 @@ import ReactTestRenderer from 'react-test-renderer';
 import {BackHandler, StyleSheet} from 'react-native';
 import App from '../App';
 
-/** Lo que se ve: la conversación oculta sigue montada, pero no cuenta. */
+/**
+ * Lo que se ve: la conversación oculta sigue montada, pero no cuenta. Con el
+ * historial lateral abierto, el chat queda detrás, fuera del lector de
+ * pantalla; y el panel, mientras termina de cerrarse, tampoco cuenta.
+ */
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
   const walk = (node: any): string => {
     if (node == null) {
@@ -23,7 +27,10 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
     if (Array.isArray(node)) {
       return node.map(walk).join(' ');
     }
-    if (StyleSheet.flatten(node.props?.style)?.display === 'none') {
+    if (
+      StyleSheet.flatten(node.props?.style)?.display === 'none' ||
+      node.props?.importantForAccessibility === 'no-hide-descendants'
+    ) {
       return '';
     }
     return walk(node.children);

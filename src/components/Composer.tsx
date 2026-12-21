@@ -302,5 +302,5 @@ const makeStyles = (t: Theme) =>
       justifyContent: 'center',
     },
     roundOn: {backgroundColor: t.send},
-    roundOff: {backgroundColor: t.border.control},
+    roundOff: {backgroundColor: t.sendOff},
   });

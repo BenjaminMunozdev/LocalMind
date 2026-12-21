@@ -130,6 +130,8 @@ export interface Theme extends Palette<typeof color> {
   /** Botón de enviar y su icono. */
   send: string;
   onSend: string;
+  /** Enviar apagado. */
+  sendOff: string;
   /** Texto de los bloques de código. */
   code: string;
   /** Franja bajo la cabecera de la conversación: tres tramos, o ninguna. */
@@ -154,6 +156,7 @@ const cafe: Theme = {
   robot: '#E8D9C8',
   send: '#ECECEC',
   onSend: '#121212',
+  sendOff: color.border.control,
   code: color.text.primary,
   band: null,
   radii: {userBubble: 20, card: 18, composer: 26, chip: 16, pill: 999},
@@ -190,6 +193,8 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     robot: '#1D1D1F',
     send: '#D9572B',
     onSend: '#F5EFDD',
+    // Su border.control es negro, y apagado parecía encendido.
+    sendOff: '#CFC3A3',
     code: '#6B2A16',
     band: ['#6B2A16', '#D9572B', '#F2A67E'],
     radii: {userBubble: 4, card: 4, composer: 6, chip: 2, pill: 999},
@@ -223,6 +228,7 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     robot: '#F2A67E',
     send: '#E0643A',
     onSend: '#161513',
+    sendOff: '#3A352D',
     code: '#F2A67E',
     band: ['#6B2A16', '#E0643A', '#F2A67E'],
     radii: {userBubble: 6, card: 8, composer: 10, chip: 4, pill: 999},
@@ -256,6 +262,7 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     robot: '#907AA9',
     send: '#CB7672',
     onSend: '#FFFAF3',
+    sendOff: '#CECACD',
     code: '#907AA9',
     band: ['#EBCFCB', '#C4A7E7', '#9CCFD8'],
     radii: {userBubble: 20, card: 18, composer: 24, chip: 16, pill: 999},
@@ -289,6 +296,7 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     robot: '#DCD7BA',
     send: '#7E9CD8',
     onSend: '#1F1F28',
+    sendOff: '#54546D',
     code: '#C0A36E',
     band: ['#223249', '#7E9CD8', '#C0A36E'],
     radii: {userBubble: 12, card: 12, composer: 16, chip: 10, pill: 999},
@@ -322,6 +330,7 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     robot: '#33342E',
     send: '#6F7E4E',
     onSend: '#F6F4EC',
+    sendOff: '#B9B5A6',
     code: '#5E6B3F',
     band: ['#7C8B5A', '#7C8B5A', '#7C8B5A'],
     radii: {userBubble: 14, card: 14, composer: 18, chip: 12, pill: 999},

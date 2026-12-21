@@ -72,7 +72,7 @@ jest.mock('llama.rn', () => ({
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
 import {resetAll} from '../src/lib/storage';
-import {loadChatState} from '../src/lib/chats';
+import {loadChatState, startLaunchSession} from '../src/lib/chats';
 import {pick} from '@react-native-documents/picker';
 import {createMMKV} from 'react-native-mmkv';
 
@@ -349,6 +349,39 @@ describe('si Android la cerró por memoria', () => {
     expect(llm.status).toBe('ready');
     expect(llm.memoryExit).toBeNull();
     expect(second.root.findAllByProps({testID: 'memory-exit'})).toHaveLength(0);
+
+    await ReactTestRenderer.act(() => second.unmount());
+  });
+
+  /** Un turno terminado, la app muere y se abre como lo hace index.js. */
+  async function finishDieAndLaunch(exit: object | null) {
+    const first = await mount();
+    await loadModel();
+    await ask(first, QUESTION);
+    await ReactTestRenderer.act(async () => {
+      mockCtl.releaseHold();
+    });
+    await ReactTestRenderer.act(() => first.unmount());
+
+    startLaunchSession();
+    NativeModules.LocalMindMemory.lastExit.mockResolvedValueOnce(exit);
+    return mount();
+  }
+
+  it('si murió por memoria, aunque fuera en segundo plano, vuelve la última conversación', async () => {
+    const second = await finishDieAndLaunch({...LOW_MEMORY_EXIT, importance: 400});
+
+    expect(textOf(second)).toContain(QUESTION);
+    expect(llm.hasConversation()).toBe(true);
+
+    await ReactTestRenderer.act(() => second.unmount());
+  });
+
+  it('cerrada a mano, abrir empieza en blanco', async () => {
+    const second = await finishDieAndLaunch(null);
+
+    expect(textOf(second)).not.toContain(QUESTION);
+    expect(llm.hasConversation()).toBe(false);
 
     await ReactTestRenderer.act(() => second.unmount());
   });

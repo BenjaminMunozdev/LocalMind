@@ -80,6 +80,15 @@ export function isMemoryDeath(exit: LastExit | null): boolean {
   );
 }
 
+/**
+ * Android cerró la app por memoria, trabajando o en segundo plano. Al
+ * volver no se empieza de cero: sigue la conversación de antes. Un SIGKILL
+ * suelto en segundo plano no cuenta: también puede ser la limpieza de MIUI.
+ */
+export function killedForMemory(exit: LastExit | null): boolean {
+  return isMemoryDeath(exit) || exit?.reason === REASON_LOW_MEMORY;
+}
+
 /** El aviso del arranque: qué pasó y qué hacer antes de recargar. */
 export function memoryDeathText(modelName: string): string {
   return (

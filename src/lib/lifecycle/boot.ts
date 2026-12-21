@@ -19,7 +19,7 @@ import {
   type ActiveModel,
   type Settings,
 } from '../storage';
-import {isMemoryDeath, readLastExit} from './exitReason';
+import {isMemoryDeath, type LastExit} from './exitReason';
 
 /**
  * Por debajo de esto el equipo es de poca RAM: ventana automática más chica y
@@ -75,7 +75,12 @@ async function sizeOf(path: string): Promise<number> {
  */
 export async function planBoot(
   saved: ActiveModel | null,
-  options: {contextTokens: Settings['contextTokens']; lowMemory: boolean},
+  options: {
+    contextTokens: Settings['contextTokens'];
+    lowMemory: boolean;
+    /** Por qué murió el proceso anterior (readLastExit), leído una vez. */
+    exit: LastExit | null;
+  },
   cancelled: () => boolean,
 ): Promise<BootPlan> {
   if (!saved) {
@@ -115,7 +120,7 @@ export async function planBoot(
   // volvería a ahogar el teléfono con las mismas apps abiertas (el
   // 2026-12-09 lo mató dos veces seguidas y trabó la interfaz del
   // sistema). Se avisa y recarga el usuario, después de cerrar apps.
-  const exit = await readLastExit();
+  const {exit} = options;
   if (isMemoryDeath(exit)) {
     console.info(
       `[memoria] el proceso anterior murió por memoria (motivo ${exit!.reason}, ` +

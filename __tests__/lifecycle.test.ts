@@ -13,7 +13,7 @@ const fs = ReactNativeBlobUtil.fs as unknown as {
   stat: jest.Mock;
 };
 const GGUF = {kind: 'local' as const, path: '/m/qwen.gguf', name: 'qwen', sizeBytes: 1000};
-const OPTS = {contextTokens: null, lowMemory: false};
+const OPTS = {contextTokens: null, lowMemory: false, exit: null};
 const never = () => false;
 
 beforeEach(() => {
@@ -52,13 +52,8 @@ describe('arranque', () => {
 
   it('si Android mató la app por memoria, espera al usuario', async () => {
     jest.spyOn(console, 'info').mockImplementation(() => {});
-    (NativeModules.LocalMindMemory.lastExit as jest.Mock).mockResolvedValue({
-      reason: 3,
-      status: 0,
-      importance: 125,
-      timestamp: 0,
-    });
-    expect(await planBoot(GGUF, OPTS, never)).toEqual({
+    const exit = {reason: 3, status: 0, importance: 125, timestamp: 0};
+    expect(await planBoot(GGUF, {...OPTS, exit}, never)).toEqual({
       kind: 'memoryExit',
       path: GGUF.path,
       name: 'qwen',

@@ -97,8 +97,10 @@ import {
   backgroundAction,
   detectLowMemory,
   holdCpu,
+  killedForMemory,
   loadingText,
   planBoot,
+  readLastExit,
   releaseCpu,
   startKeepAlive,
   stopKeepAlive,
@@ -657,6 +659,30 @@ export function useLlamaModel(): UseLlamaModel {
     [refreshProcessMemory, setActiveModel],
   );
 
+  /**
+   * Deja el hook mirando a otra conversación: contexto del LLM, transcript y
+   * contadores del turno. El modelo cargado no se toca.
+   */
+  const adopt = useCallback((restored: StoredMessage[], blocks: StoredBlock[]) => {
+    // El prompt de sistema se vuelve a sembrar desde los ajustes: cambiar de
+    // conversación no significa quedarse sin instrucciones.
+    messagesRef.current = seedHistory(
+      settingsRef.current.systemPrompt,
+      restored as ChatMessage[],
+    );
+    blocksRef.current = blocks;
+    setDroppedTurns(0);
+    setContextUsed(0);
+    setLastStats(null);
+    // Se lee después de que el almacén haya movido la conversación abierta.
+    const id = currentSessionId();
+    setCurrentConversationId(id);
+    const left = leftDeviceOf(id);
+    leftDeviceRef.current = left;
+    setConversationLeftDevice(left);
+    setConversationVersion(v => v + 1);
+  }, []);
+
   // ── On-boot: RAM, limpieza de copias huérfanas y restauración del modelo ──
   useEffect(() => {
     let cancelled = false;
@@ -672,11 +698,27 @@ export function useLlamaModel(): UseLlamaModel {
 
       await purgeLegacyModelCache();
 
+      const exit = await readLastExit();
+      // Abrir la app empieza una conversación en blanco, pero si Android la
+      // cerró por memoria el usuario no se fue: vuelve la de antes.
+      if (!cancelled && killedForMemory(exit) && (messagesRef.current?.length ?? 0) <= 1) {
+        const last = loadIndex().sessions.reduce<{id: string; updatedAt: number} | null>(
+          (best, m) => (!best || m.updatedAt > best.updatedAt ? m : best),
+          null,
+        );
+        if (last) {
+          console.info('[memoria] el proceso anterior murió por memoria: vuelve la última conversación');
+          const state = openSession(last.id);
+          adopt(state?.messages ?? [], state?.blocks ?? []);
+        }
+      }
+
       const plan = await planBoot(
         bootModelRef.current ?? null,
         {
           contextTokens: settingsRef.current.contextTokens,
           lowMemory: lowMemoryRef.current,
+          exit,
         },
         () => cancelled,
       );
@@ -735,7 +777,7 @@ export function useLlamaModel(): UseLlamaModel {
         engine.release().catch(() => {});
       }
     };
-  }, [loadModelFromPath, setActiveModel]);
+  }, [loadModelFromPath, setActiveModel, adopt]);
 
   // ── Segundo plano (ver lib/lifecycle/background) ──
   useEffect(() => {
@@ -1118,29 +1160,6 @@ export function useLlamaModel(): UseLlamaModel {
 
   // ── Conversación ──
 
-  /**
-   * Deja el hook mirando a otra conversación: contexto del LLM, transcript y
-   * contadores del turno. El modelo cargado no se toca.
-   */
-  const adopt = useCallback((restored: StoredMessage[], blocks: StoredBlock[]) => {
-    // El prompt de sistema se vuelve a sembrar desde los ajustes: cambiar de
-    // conversación no significa quedarse sin instrucciones.
-    messagesRef.current = seedHistory(
-      settingsRef.current.systemPrompt,
-      restored as ChatMessage[],
-    );
-    blocksRef.current = blocks;
-    setDroppedTurns(0);
-    setContextUsed(0);
-    setLastStats(null);
-    // Se lee después de que el almacén haya movido la conversación abierta.
-    const id = currentSessionId();
-    setCurrentConversationId(id);
-    const left = leftDeviceOf(id);
-    leftDeviceRef.current = left;
-    setConversationLeftDevice(left);
-    setConversationVersion(v => v + 1);
-  }, []);
 
   // Al arrancar, las copias de imágenes que ya no usa ninguna conversación
   // (descartadas por el tope del historial o recortadas) se borran. Un poco
@@ -1171,6 +1190,7 @@ export function useLlamaModel(): UseLlamaModel {
     },
     [adopt],
   );
+
 
   const deleteConversation = useCallback(
     (id: string) => {

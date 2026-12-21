@@ -45,7 +45,9 @@ import {
 } from '../lib/loadNotice';
 import type {StoredBlock} from '../lib/chats';
 import {displayModelId} from '../lib/providers';
-import {splitInline, splitSegments, type Span} from '../lib/segments';
+import {splitSegments} from '../lib/segments';
+import {splitBlocks} from '../lib/markdown/blocks';
+import Markdown from '../components/Markdown';
 import {imageUri, pickImage} from '../lib/images';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
@@ -56,7 +58,6 @@ import Robot from '../components/Robot';
 import ThemeBand from '../components/ThemeBand';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {
-  fontFamily,
   hairline,
   icon,
   layout,
@@ -216,16 +217,6 @@ function RegenerateAction() {
   );
 }
 
-/** Un tramo de la prosa: texto suelto o anidado con su estilo. */
-function InlineSpan({span}: {span: Span}) {
-  const s = useStyles(makeStyles);
-  return span.kind === 'plain' ? (
-    <>{span.text}</>
-  ) : (
-    <Text style={s[span.kind]}>{span.text}</Text>
-  );
-}
-
 /**
  * Respuesta del modelo: prosa a todo el ancho, sin burbuja, y debajo la fila
  * de acciones con copiar a la izquierda y las métricas a la derecha.
@@ -262,7 +253,7 @@ function ModelBlock({
     () =>
       splitSegments(text).map(segment =>
         segment.kind === 'text'
-          ? {...segment, spans: splitInline(segment.text)}
+          ? {...segment, blocks: splitBlocks(segment.text)}
           : segment,
       ),
     [text],
@@ -278,12 +269,11 @@ function ModelBlock({
             {segment.text}
           </Text>
         ) : (
-          <Text key={i} style={[s.body, s.gutter]}>
-            {segment.spans.map((span, j) => (
-              <InlineSpan key={j} span={span} />
-            ))}
-            {cursor && i === segments.length - 1 ? <Caret /> : null}
-          </Text>
+          <Markdown
+            key={i}
+            blocks={segment.blocks}
+            tail={cursor && i === segments.length - 1 ? <Caret /> : null}
+          />
         ),
       )}
       {cursor && segments.length === 0 ? (
@@ -1697,10 +1687,6 @@ const makeStyles = (t: Theme) =>
       backgroundColor: t.bg.userBubble,
     },
     body: {...type.body, color: t.text.primary},
-    // Markdown en línea dentro de `body`: heredan tamaño y t.
-    strong: {fontFamily: fontFamily.semibold},
-    em: {fontStyle: 'italic'},
-    code: {fontFamily: fontFamily.mono, backgroundColor: t.bg.input},
     note: {...type.label, color: t.text.tertiary},
     source: {...type.label, color: t.text.secondary},
     sourcePressed: {color: t.text.primary},

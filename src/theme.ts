@@ -402,6 +402,19 @@ export const type = {
   suggestion: {fontFamily: fontFamily.medium, fontSize: 14},
 } as const satisfies Record<string, TextStyle>;
 
+/**
+ * Títulos del markdown de las respuestas. Van aparte de `type`, cuyas claves
+ * fija theme.test.ts: son tamaños de la prosa, no de la interfaz.
+ */
+export const proseType = {
+  /** # título */
+  h1: {fontFamily: fontFamily.semibold, fontSize: 20, lineHeight: 28},
+  /** ## título */
+  h2: {fontFamily: fontFamily.semibold, fontSize: 18, lineHeight: 26},
+  /** ### y menores: el tamaño del cuerpo, en semibold. */
+  h3: {fontFamily: fontFamily.semibold, fontSize: 16, lineHeight: 24.8},
+} as const satisfies Record<string, TextStyle>;
+
 /* ─── Radios ─── */
 
 export const radius = {
@@ -501,6 +514,33 @@ export const layout = {
     gap: 6,
     /** Cabecera → texto desplegado. No especificado. */
     textTop: 4,
+  },
+  /** Markdown de las respuestas. No especificado: medido en el teléfono. */
+  markdown: {
+    /** Entre bloque y bloque (párrafo, lista, tabla). */
+    blockGap: 10,
+    /** Aire extra sobre un título. */
+    headingTop: 6,
+    /** Sangría de cada nivel de lista. */
+    indent: 18,
+    /** Columna de la viñeta o el número. */
+    marker: 22,
+    /** Entre elementos de una lista. */
+    itemGap: 4,
+    /** Barra de una cita y su separación del texto. */
+    quoteBar: 3,
+    quotePad: 12,
+    /** Celdas de una tabla. */
+    cellPadX: 10,
+    cellPadY: 6,
+    /**
+     * Ancho de columna: su texto más largo, en caracteres de type.secondary
+     * (unos 7.5 de ancho), entre un mínimo y un tope; lo que pasa del tope
+     * se parte en líneas.
+     */
+    charWidth: 7.5,
+    colMinChars: 3,
+    colMaxChars: 26,
   },
   code: {
     /** Sangría interna del bloque. No especificado. */

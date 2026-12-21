@@ -4,8 +4,11 @@
  * El diseño renderiza los bloques de código como franja llena con numeración,
  * así que hace falta saber dónde empiezan y acaban. Separa ```lang … ```, los
  * avisos de la app («> [Buscando información web...]») y, dentro de la prosa,
- * negrita, cursiva y código en línea. Nada de listas, títulos ni enlaces.
+ * negrita, cursiva y código en línea. Los bloques de la prosa (títulos,
+ * listas, tablas) los parte markdown/blocks.ts.
  */
+
+import {texToText} from './markdown/latex';
 
 export type Segment =
   | {kind: 'text'; text: string}
@@ -78,37 +81,93 @@ export function splitSegments(text: string): Segment[] {
 
 export type Span =
   | {kind: 'plain'; text: string}
-  | {kind: 'strong' | 'em' | 'code'; text: string};
+  | {kind: 'strong' | 'em' | 'code' | 'strike'; text: string}
+  /** Enlace [texto](url) o una dirección suelta. */
+  | {kind: 'link'; text: string; url: string}
+  /**
+   * Fórmula $…$ o \(…\): `text` es la versión en Unicode, o null si trae algo
+   * que no se sabe escribir (entonces se muestra `tex` tal cual).
+   */
+  | {kind: 'math'; tex: string; text: string | null};
 
 /**
- * Código en línea, **negrita** y *cursiva*, en ese orden de prioridad. La
- * marca no puede abrir ni cerrar con un espacio, así que «2 * 3 * 4» y un
- * «**» suelto se quedan como están. Una marca sin cerrar (el streaming va por
- * la mitad) también queda literal hasta que llega su cierre. El guion bajo no
- * cuenta: rompería nombres_como_este.
+ * Lo que se reconoce dentro de la prosa, en este orden de prioridad:
+ *
+ * 1. Código en línea: lo de dentro no se interpreta.
+ * 2. Fórmulas: \(…\) y $…$. El $ que abre va pegado a lo que sigue y el que
+ *    cierra, a lo que precede, y no lo sigue una cifra: así «cuesta $5 y
+ *    $10» se queda como está.
+ * 3. Escapes: \* \$ \_ … se quedan como el signo.
+ * 4. Enlaces [texto](url) y direcciones sueltas http(s)://…
+ * 5. **Negrita**, ~~tachado~~ y *cursiva*. La marca no abre ni cierra con un
+ *    espacio, así que «2 * 3 * 4» y un «**» suelto se quedan como están. El
+ *    guion bajo no cuenta: rompería nombres_como_este.
+ *
+ * Una marca sin cerrar (el streaming va por la mitad) queda literal hasta
+ * que llega su cierre.
  */
-const INLINE = /`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g;
+const INLINE = new RegExp(
+  [
+    /`([^`\n]+)`/.source,
+    /\\\((.+?)\\\)/.source,
+    /\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/.source,
+    /\\([\\`*_$~|#[\]])/.source,
+    /\[([^\]\n]+)\]\(<?((?:https?:\/\/|mailto:)[^\s()<>]*(?:\([^\s()<>]*\)[^\s()<>]*)*)>?\)/
+      .source,
+    /(https?:\/\/[^\s<>()[\]]*(?:\([^\s<>()]*\)[^\s<>()[\]]*)*[^\s<>()[\].,;:!?'"»”)])/
+      .source,
+    /\*\*(\S(?:[^\n]*?\S)?)\*\*/.source,
+    /~~(\S(?:[^\n]*?\S)?)~~/.source,
+    /\*([^\s*](?:[^*\n]*?[^\s*])?)\*/.source,
+  ].join('|'),
+  'g',
+);
+
+/** El texto de un enlace, sin las marcas de estilo que traiga dentro. */
+function linkText(text: string): string {
+  return text.replace(/\*\*|__|`|~~/g, '');
+}
 
 /** Divide la prosa en tramos con su estilo. */
 export function splitInline(text: string): Span[] {
   const spans: Span[] = [];
   let last = 0;
+  const plain = (value: string) => {
+    const prev = spans[spans.length - 1];
+    if (prev?.kind === 'plain') {
+      prev.text += value;
+    } else {
+      spans.push({kind: 'plain', text: value});
+    }
+  };
   for (const m of text.matchAll(INLINE)) {
     const at = m.index ?? 0;
     if (at > last) {
-      spans.push({kind: 'plain', text: text.slice(last, at)});
+      plain(text.slice(last, at));
     }
-    if (m[1] !== undefined) {
-      spans.push({kind: 'code', text: m[1]});
-    } else if (m[2] !== undefined) {
-      spans.push({kind: 'strong', text: m[2]});
+    const [, code, parenMath, dollarMath, escaped, label, href, bare, strong, strike, em] = m;
+    if (code !== undefined) {
+      spans.push({kind: 'code', text: code});
+    } else if (parenMath !== undefined || dollarMath !== undefined) {
+      const tex = (parenMath ?? dollarMath).trim();
+      spans.push({kind: 'math', tex, text: texToText(tex)});
+    } else if (escaped !== undefined) {
+      plain(escaped);
+    } else if (label !== undefined) {
+      spans.push({kind: 'link', text: linkText(label), url: href});
+    } else if (bare !== undefined) {
+      spans.push({kind: 'link', text: bare, url: bare});
+    } else if (strong !== undefined) {
+      spans.push({kind: 'strong', text: strong});
+    } else if (strike !== undefined) {
+      spans.push({kind: 'strike', text: strike});
     } else {
-      spans.push({kind: 'em', text: m[3]});
+      spans.push({kind: 'em', text: em});
     }
     last = at + m[0].length;
   }
   if (last < text.length) {
-    spans.push({kind: 'plain', text: text.slice(last)});
+    plain(text.slice(last));
   }
   return spans;
 }

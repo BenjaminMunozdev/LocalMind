@@ -91,6 +91,14 @@ describe('coordinador del turno', () => {
     expect(history().some(m => (m.content ?? '').includes('[BUSCAR:'))).toBe(false);
   });
 
+  it('si el modelo copia la consulta de ejemplo, busca lo que preguntó el usuario', async () => {
+    const engine = fakeEngine(['[BUSCAR:consulta corta]', 'listo']);
+    const {deps, turn} = setup(engine);
+    await turn.run({text: '¿cuánto cuesta el dólar?', onToken: () => {}});
+
+    expect(deps.search).toHaveBeenCalledWith('cuánto cuesta el dólar', expect.any(Object));
+  });
+
   it('no deja empezar otro turno mientras hay uno en curso', async () => {
     const {turn} = setup(fakeEngine(['uno']));
     const first = turn.run({text: 'a', onToken: () => {}});

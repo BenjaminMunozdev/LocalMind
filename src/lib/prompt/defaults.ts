@@ -35,6 +35,9 @@ export const MAX_PROMPT_CHARS = 2048;
  *
  * `{fecha}` lo rellena la app en cada mensaje (ver vars.ts).
  */
+/** La consulta de ejemplo de `[BUSCAR:…]` en los prompts de abajo. */
+export const PROMPT_EXAMPLE_QUERY = 'consulta corta';
+
 export const DEFAULT_SYSTEM_PROMPT = [
   'Eres LocalMind, un asistente en el teléfono del usuario. Hoy es {fecha}.',
   '',

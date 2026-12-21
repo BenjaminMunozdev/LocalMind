@@ -26,6 +26,7 @@ import {
   trimHistory,
 } from '../chats';
 import {readAvailableMemory} from '../deviceMemory';
+import {PROMPT_EXAMPLE_QUERY} from '../prompt/defaults';
 import {ProviderError} from '../openai/errors';
 import {buildRequest} from '../prompt';
 import {
@@ -221,7 +222,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       onToken,
       useBuiltInSearch
         ? query => {
-            pendingQuery = query;
+            // Un modelo chico copia el ejemplo del prompt tal cual: quería
+            // buscar, así que se busca lo que preguntó el usuario.
+            pendingQuery =
+              query.trim().toLowerCase() === PROMPT_EXAMPLE_QUERY ? freshQuery(text) : query;
             // Aborta la generación: la completion RESUELVE con
             // `interrupted: true`, no rechaza.
             deps.engine()?.stop().catch(() => {});

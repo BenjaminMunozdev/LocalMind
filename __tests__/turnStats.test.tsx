@@ -105,7 +105,11 @@ function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
 
 async function ask(tree: ReactTestRenderer.ReactTestRenderer, text: string) {
   await ReactTestRenderer.act(async () => {
-    tree.root.findByType(TextInput).props.onChangeText(text);
+    // El cuadro de escribir; el buscador del historial lateral también está montado.
+    tree.root
+      .findAllByType(TextInput)
+      .find(t => t.props.testID !== 'history-search')!
+      .props.onChangeText(text);
   });
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'send'}).props.onPress();

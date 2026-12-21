@@ -71,7 +71,9 @@ function textOf(tree: Tree): string {
   return walk(tree.toJSON());
 }
 
-const input = (tree: Tree) => tree.root.findByType(TextInput);
+// El cuadro de escribir; el buscador del historial lateral también está montado.
+const input = (tree: Tree) =>
+  tree.root.findAllByType(TextInput).find(t => t.props.testID !== 'history-search')!;
 
 async function ask(tree: Tree, text: string) {
   await ReactTestRenderer.act(async () => {

@@ -129,8 +129,14 @@ describe('el panel', () => {
       tree.root.findAll(n => typeof n.type === 'string' && n.props.onMoveShouldSetResponder);
     const opener = () => handlers()[0].props;
     const closer = () => handlers()[1].props;
+    /** El panel recibe toques: está abierto, no solo montado fuera. */
     const panelShown = () =>
-      tree.root.findAll(n => n.props.testID === 'drawer-panel').length > 0;
+      tree.root.findAll(
+        n =>
+          typeof n.type === 'string' &&
+          n.props.pointerEvents === 'auto' &&
+          n.findAll(c => c.props.testID === 'drawer-panel').length > 0,
+      ).length > 0;
     const open = (o: boolean) => ReactTestRenderer.act(async () => setOpen(o));
     const act = (f: () => unknown) =>
       ReactTestRenderer.act(async () => {
@@ -139,7 +145,7 @@ describe('el panel', () => {
     return {tree, changes, opener, closer, panelShown, open, act};
   }
 
-  it('cerrado no monta el panel', async () => {
+  it('cerrado, el panel queda fuera: no recibe toques', async () => {
     const {panelShown, tree} = await mount();
     expect(panelShown()).toBe(false);
     await ReactTestRenderer.act(() => tree.unmount());
@@ -194,16 +200,20 @@ describe('el panel', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('al cerrar hay una sola animación hacia la izquierda; al terminar, se desmonta', async () => {
+  it('cerrar con un toque y abrir con el robot: una animación cada vez, sin quitar el panel', async () => {
     // El driver nativo no corre en jest: se mira qué se le pide.
     const ends: ((r: {finished: boolean}) => void)[] = [];
     const timing = jest.spyOn(Animated, 'timing').mockImplementation(
       () => ({start: (cb?: any) => ends.push(cb ?? (() => {})), stop() {}, reset() {}}) as any,
     );
+    const finish = () =>
+      ReactTestRenderer.act(async () => ends.splice(0).forEach(end => end({finished: true})));
     try {
       const {open, tree, panelShown} = await mount();
+      const panel = () => tree.root.find(n => n.props.testID === 'drawer-panel' && typeof n.type === 'string');
       await open(true);
-      await ReactTestRenderer.act(async () => ends.splice(0).forEach(end => end({finished: true})));
+      await finish();
+      const before = panel();
       timing.mockClear();
 
       await ReactTestRenderer.act(async () => {
@@ -212,9 +222,16 @@ describe('el panel', () => {
       // Antes se lanzaban dos y la segunda cortaba a la primera.
       expect(timing).toHaveBeenCalledTimes(1);
       expect(timing.mock.calls[0][1]).toMatchObject({toValue: -420, useNativeDriver: true});
-      expect(panelShown()).toBe(true);
-      await ReactTestRenderer.act(async () => ends.splice(0).forEach(end => end({finished: true})));
+      await finish();
       expect(panelShown()).toBe(false);
+
+      // El robot: el mismo panel, que vuelve a entrar.
+      timing.mockClear();
+      await open(true);
+      expect(timing).toHaveBeenCalledTimes(1);
+      expect(timing.mock.calls[0][1]).toMatchObject({toValue: 0});
+      expect(panel()).toBe(before);
+      expect(panelShown()).toBe(true);
       await ReactTestRenderer.act(() => tree.unmount());
     } finally {
       timing.mockRestore();
@@ -255,7 +272,7 @@ describe('el panel', () => {
     await open(true);
     expect(hidden()).toEqual(['chat']);
     await open(false);
-    // Mientras termina de cerrarse sigue montado, pero ya no cuenta.
+    // Cerrado (o cerrándose) sigue montado, pero ya no cuenta.
     expect(hidden()).toEqual(['panel']);
     await ReactTestRenderer.act(() => tree.unmount());
   });

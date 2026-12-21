@@ -91,7 +91,11 @@ it('la respuesta que termina con el selector de modelos abierto aparece al volve
   });
 
   await ReactTestRenderer.act(async () => {
-    tree.root.findByType(TextInput).props.onChangeText('¿qué opinas del dólar?');
+    // El cuadro de escribir; el buscador del historial lateral también está montado.
+    tree.root
+      .findAllByType(TextInput)
+      .find(t => t.props.testID !== 'history-search')!
+      .props.onChangeText('¿qué opinas del dólar?');
   });
   await ReactTestRenderer.act(async () => {
     tree.root.findByProps({testID: 'send'}).props.onPress();

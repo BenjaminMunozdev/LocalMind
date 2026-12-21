@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import React, {useEffect, useMemo, useRef, type ReactNode} from 'react';
 import {
   Animated,
   Keyboard,
@@ -21,8 +21,11 @@ const SETTLE_MS = 220;
  * (o con `open`, desde el robot) y se cierra deslizando a la izquierda,
  * tocando el chat atenuado o con atrás.
  *
- * El panel solo se monta mientras se ve: el historial lee la lista al
- * abrirse y no repinta nada con el panel cerrado.
+ * El panel está siempre montado; cerrado, queda fuera de la pantalla, sin
+ * recibir toques ni leerse. Quitarlo y volver a ponerlo descoordinaba la
+ * animación nativa: al abrir con el robot, la animación arrancaba antes de
+ * que el panel existiera y este aparecía fuera de la pantalla, con la app
+ * creyéndolo abierto.
  */
 export default function SideDrawer({
   open,
@@ -43,7 +46,6 @@ export default function SideDrawer({
   const width = Math.min(screenWidth * layout.drawer.widthFraction, layout.drawer.maxWidth);
   // Posición del panel: -width cerrado, 0 abierto.
   const x = useRef(new Animated.Value(-width)).current;
-  const [mounted, setMounted] = useState(open);
 
   const live = useRef({open, enabled, width, onOpenChange});
   live.current = {open, enabled, width, onOpenChange};
@@ -51,62 +53,36 @@ export default function SideDrawer({
   const start = useRef(0);
   /**
    * Dónde está el panel, llevado a mano: lo que fija el dedo y el destino de
-   * cada animación. Un oyente del valor no sirve con el driver nativo: deja
-   * de recibir en cuanto el panel se desmonta, y el gesto siguiente creía
-   * que el panel seguía cerrado.
+   * cada animación. La animación nativa no le cuenta a JS por dónde va.
    */
   const position = useRef(-width);
-  /** La animación en curso, para el registro. */
-  const run = useRef<{t0: number} | null>(null);
   /** El arrastre en curso, para el registro. */
   const dragging = useRef<{t0: number; moves: number} | null>(null);
   /** Por qué se va a abrir o cerrar en el próximo cambio de `open`. */
   const why = useRef('botón');
-  /** Cuándo se pidió montar el panel, para medir lo que tarda. */
-  const mountAsked = useRef(0);
-  const mount = useRef(() => {
-    mountAsked.current = Date.now();
-    setMounted(true);
-  }).current;
-  useEffect(() => {
-    if (mounted && mountAsked.current) {
-      console.info(`[historial] panel montado en ${Date.now() - mountAsked.current} ms`);
-      mountAsked.current = 0;
-    }
-  }, [mounted]);
 
-  /**
-   * Lleva el panel a su sitio, con el driver nativo: desde JS, cada cuadro
-   * vuelve a confirmar el árbol de la pantalla y con el chat detrás se
-   * traba. Una sola animación a la vez (ver `settle`).
-   */
+  /** Lleva el panel a su sitio con el driver nativo: una animación a la vez. */
   const animateTo = useRef((toOpen: boolean) => {
     const {width: w} = live.current;
     const reason = why.current;
     why.current = 'botón';
-    x.stopAnimation();
     const from = position.current;
     const target = toOpen ? 0 : -w;
-    // Si la cortan a medias, lo más cercano que se sabe es su destino.
+    x.stopAnimation();
+    // Que la animación salga de donde se sabe que está el panel.
+    x.setValue(from);
     position.current = target;
-    run.current = {t0: Date.now()};
+    const t0 = Date.now();
     Animated.timing(x, {
       toValue: target,
       duration: SETTLE_MS,
       useNativeDriver: true,
     }).start(({finished}) => {
-      const r = run.current;
-      run.current = null;
-      if (r) {
-        console.info(
-          `[historial] ${toOpen ? 'abre' : 'cierra'} (${reason}) desde ${Math.round(
-            ((from + w) / w) * 100,
-          )} % · ${Date.now() - r.t0} ms · ${finished ? 'completa' : 'cortada'}`,
-        );
-      }
-      if (finished && !toOpen) {
-        setMounted(false);
-      }
+      console.info(
+        `[historial] ${toOpen ? 'abre' : 'cierra'} (${reason}) desde ${Math.round(
+          ((from + w) / w) * 100,
+        )} % · ${Date.now() - t0} ms · ${finished ? 'completa' : 'cortada'}`,
+      );
     });
   }).current;
 
@@ -124,7 +100,8 @@ export default function SideDrawer({
     }
   }).current;
 
-  // Abrir o cerrar desde fuera (el robot, atrás, elegir una conversación).
+  // Abrir o cerrar al cambiar `open`: el robot, atrás, elegir una
+  // conversación, o lo que decidió `settle`.
   const firstRun = useRef(true);
   useEffect(() => {
     // Al montar cerrado ya está en su sitio: no hay nada que animar.
@@ -134,22 +111,32 @@ export default function SideDrawer({
         return;
       }
     }
-    if (open && !mountAsked.current) {
-      mount();
-    }
     Keyboard.dismiss();
     animateTo(open);
-  }, [open, animateTo, mount]);
+  }, [open, animateTo]);
 
   // Si cambia el ancho (girar la pantalla), el panel cerrado sigue fuera.
   useEffect(() => {
     if (!live.current.open) {
+      x.stopAnimation();
       position.current = -width;
       x.setValue(-width);
     }
   }, [width, x]);
 
   const clampX = (value: number) => Math.min(0, Math.max(-live.current.width, value));
+  const move = (value: number) => {
+    if (dragging.current) {
+      dragging.current.moves++;
+    }
+    position.current = clampX(value);
+    x.setValue(position.current);
+  };
+  const grab = (from: number) => {
+    x.stopAnimation();
+    dragging.current = {t0: Date.now(), moves: 0};
+    start.current = from;
+  };
   const release = (vx: number) => {
     const {width: w} = live.current;
     const fraction = (position.current + w) / w;
@@ -165,13 +152,6 @@ export default function SideDrawer({
     }
     settle(toOpen, 'gesto');
   };
-  const move = (value: number) => {
-    if (dragging.current) {
-      dragging.current.moves++;
-    }
-    position.current = clampX(value);
-    x.setValue(position.current);
-  };
 
   /** Arrastrar a la derecha en el chat: abre. */
   const opener = useMemo(
@@ -181,10 +161,7 @@ export default function SideDrawer({
           live.current.enabled && !live.current.open && isOpenSwipe(g.dx, g.dy),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          x.stopAnimation();
-          dragging.current = {t0: Date.now(), moves: 0};
-          start.current = -live.current.width;
-          mount();
+          grab(-live.current.width);
           Keyboard.dismiss();
         },
         onPanResponderMove: (_, g) => move(start.current + g.dx),
@@ -202,11 +179,7 @@ export default function SideDrawer({
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => live.current.open && isCloseSwipe(g.dx, g.dy),
         onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          x.stopAnimation();
-          dragging.current = {t0: Date.now(), moves: 0};
-          start.current = position.current;
-        },
+        onPanResponderGrant: () => grab(position.current),
         onPanResponderMove: (_, g) => move(start.current + g.dx),
         onPanResponderRelease: (_, g) => release(g.vx),
         onPanResponderTerminate: (_, g) => release(g.vx),
@@ -227,29 +200,27 @@ export default function SideDrawer({
       <View style={s.fill} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
         {children}
       </View>
-      {mounted ? (
-        // Mientras se cierra ya no recibe toques ni lo lee el lector.
-        <View
-          style={s.layer}
-          pointerEvents={open ? 'auto' : 'none'}
-          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-          {...closer.panHandlers}>
-          <Animated.View style={[s.layer, s.scrim, {opacity: scrimOpacity}]}>
-            <Pressable
-              testID="drawer-scrim"
-              style={s.fill}
-              onPress={() => settle(false, 'toque')}
-              accessibilityRole="button"
-              accessibilityLabel="cerrar el historial"
-            />
-          </Animated.View>
-          <Animated.View
-            testID="drawer-panel"
-            style={[s.panel, {width, transform: [{translateX: x}]}]}>
-            {panel}
-          </Animated.View>
-        </View>
-      ) : null}
+      {/* Cerrado (o cerrándose), el panel no recibe toques ni se lee. */}
+      <View
+        style={s.layer}
+        pointerEvents={open ? 'auto' : 'none'}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+        {...closer.panHandlers}>
+        <Animated.View style={[s.layer, s.scrim, {opacity: scrimOpacity}]}>
+          <Pressable
+            testID="drawer-scrim"
+            style={s.fill}
+            onPress={() => settle(false, 'toque')}
+            accessibilityRole="button"
+            accessibilityLabel="cerrar el historial"
+          />
+        </Animated.View>
+        <Animated.View
+          testID="drawer-panel"
+          style={[s.panel, {width, transform: [{translateX: x}]}]}>
+          {panel}
+        </Animated.View>
+      </View>
     </View>
   );
 }

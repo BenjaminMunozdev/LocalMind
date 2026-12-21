@@ -1,5 +1,14 @@
 import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import CopyAction from './CopyAction';
 import Icon from './Icon';
 import {useStyles, useTheme} from './ThemeProvider';
@@ -172,10 +181,12 @@ function Table({
 }) {
   const s = useStyles(makeStyles);
   const plain = useMemo(() => plainTable(header, rows), [header, rows]);
+  // El texto crece con la letra del sistema; el ancho tiene que crecer igual.
+  const {fontScale} = useWindowDimensions();
   const widths = header.map((cell, c) => {
     const chars = Math.max(lengthOf(cell), ...rows.map(row => lengthOf(row[c])));
     const clamped = Math.min(md.colMaxChars, Math.max(md.colMinChars, chars));
-    return clamped * md.charWidth + 2 * md.cellPadX;
+    return clamped * md.charWidth * fontScale + 2 * md.cellPadX;
   });
   const renderRow = (cells: Span[][], head: boolean, key: number) => (
     <View key={key} style={[s.row, key > 0 ? s.rowLine : null, head ? s.headRow : null]}>

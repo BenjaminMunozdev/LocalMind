@@ -552,11 +552,12 @@ export const layout = {
     cellPadX: 10,
     cellPadY: 6,
     /**
-     * Ancho de columna: su texto más largo, en caracteres de type.secondary
-     * (unos 7.5 de ancho), entre un mínimo y un tope; lo que pasa del tope
-     * se parte en líneas.
+     * Ancho de columna: su texto más largo, en caracteres de type.secondary,
+     * entre un mínimo y un tope; lo que pasa del tope se parte en líneas.
+     * 8.5 cubre mayúsculas y la cabecera en seminegrita: con 7.5, «Neptuno»
+     * y «Curso» partían su última letra.
      */
-    charWidth: 7.5,
+    charWidth: 8.5,
     colMinChars: 3,
     colMaxChars: 26,
   },

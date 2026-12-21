@@ -221,6 +221,31 @@ describe('el panel', () => {
     }
   });
 
+  it('sabe dónde está el panel aunque la animación no avise (driver nativo)', async () => {
+    // La animación nativa no le cuenta a JS por dónde va: aquí tampoco.
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: (cb?: any) => cb?.({finished: true}), stop() {}, reset() {}}) as any,
+    );
+    try {
+      const {open, closer, opener, changes, act, tree} = await mount();
+      await open(true);
+      // Abierto, un arrastre corto y lento a la izquierda lo deja abierto.
+      await act(() => drag(closer(), [[300, 300], [280, 300], [200, 300], [199, 300]], 400));
+      expect(changes).toEqual([]);
+      // Uno largo, lo cierra.
+      await act(() => drag(closer(), [[400, 300], [380, 300], [100, 300], [99, 300]], 400));
+      expect(changes).toEqual([false]);
+      // Y después de cerrado, un arrastre lento más allá de la mitad lo abre.
+      await act(() =>
+        drag(opener(), [[50, 300], [70, 302], [200, 305], [300, 305], [301, 305]], 400),
+      );
+      expect(changes).toEqual([false, true]);
+      await ReactTestRenderer.act(() => tree.unmount());
+    } finally {
+      timing.mockRestore();
+    }
+  });
+
   it('abierto, el chat queda fuera del lector de pantalla; al cerrar, el panel', async () => {
     const {open, tree} = await mount();
     const hidden = () =>

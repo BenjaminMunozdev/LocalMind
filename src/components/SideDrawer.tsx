@@ -50,26 +50,64 @@ export default function SideDrawer({
   /** Dónde estaba el panel al empezar el arrastre. */
   const start = useRef(0);
   const position = useRef(-width);
+  /** La animación en curso, para el registro: por qué, cuándo y cuántos cuadros. */
+  const run = useRef<{why: string; t0: number; frames: number} | null>(null);
+  /** El arrastre en curso, para el registro. */
+  const dragging = useRef<{t0: number; moves: number} | null>(null);
+  /** Por qué se va a abrir o cerrar en el próximo cambio de `open`. */
+  const why = useRef('botón');
+  /** Cuándo se pidió montar el panel, para medir lo que tarda. */
+  const mountAsked = useRef(0);
   useEffect(() => {
     const id = x.addListener(({value}) => {
       position.current = value;
+      if (run.current) {
+        run.current.frames++;
+      }
     });
     return () => x.removeListener(id);
   }, [x]);
 
+  const mount = useRef(() => {
+    mountAsked.current = Date.now();
+    setMounted(true);
+  }).current;
+  useEffect(() => {
+    if (mounted && mountAsked.current) {
+      console.info(`[historial] panel montado en ${Date.now() - mountAsked.current} ms`);
+      mountAsked.current = 0;
+    }
+  }, [mounted]);
+
   /**
-   * Lleva el panel a su sitio. Sin driver nativo a propósito: el arrastre
-   * mueve el valor desde JS, y así la animación arranca siempre desde donde
-   * está el panel de verdad. Es un solo transform durante 220 ms.
+   * Lleva el panel a su sitio, con el driver nativo: desde JS, cada cuadro
+   * vuelve a confirmar el árbol de la pantalla y con el chat detrás se
+   * traba. Una sola animación a la vez (ver `settle`).
    */
   const animateTo = useRef((toOpen: boolean) => {
     const {width: w} = live.current;
+    const reason = why.current;
+    why.current = 'botón';
     x.stopAnimation();
+    const from = position.current;
+    run.current = {why: reason, t0: Date.now(), frames: 0};
     Animated.timing(x, {
       toValue: toOpen ? 0 : -w,
       duration: SETTLE_MS,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start(({finished}) => {
+      const r = run.current;
+      run.current = null;
+      if (r) {
+        const ms = Date.now() - r.t0;
+        console.info(
+          `[historial] ${toOpen ? 'abre' : 'cierra'} (${reason}) desde ${Math.round(
+            ((from + w) / w) * 100,
+          )} % · ${ms} ms · ${r.frames} cuadros (${Math.round((r.frames * 1000) / Math.max(ms, 1))} fps) · ${
+            finished ? 'completa' : 'cortada'
+          }`,
+        );
+      }
       if (finished && !toOpen) {
         setMounted(false);
       }
@@ -81,7 +119,8 @@ export default function SideDrawer({
    * el estado, lo anima el efecto de `open`: una sola animación, no dos que
    * se pisen.
    */
-  const settle = useRef((toOpen: boolean) => {
+  const settle = useRef((toOpen: boolean, reason: string) => {
+    why.current = reason;
     if (toOpen !== live.current.open) {
       live.current.onOpenChange(toOpen);
     } else {
@@ -99,12 +138,12 @@ export default function SideDrawer({
         return;
       }
     }
-    if (open) {
-      setMounted(true);
+    if (open && !mountAsked.current) {
+      mount();
     }
     Keyboard.dismiss();
     animateTo(open);
-  }, [open, animateTo]);
+  }, [open, animateTo, mount]);
 
   // Si cambia el ancho (girar la pantalla), el panel cerrado sigue fuera.
   useEffect(() => {
@@ -116,7 +155,24 @@ export default function SideDrawer({
   const clampX = (value: number) => Math.min(0, Math.max(-live.current.width, value));
   const release = (vx: number) => {
     const {width: w} = live.current;
-    settle(settlesOpen((position.current + w) / w, vx));
+    const fraction = (position.current + w) / w;
+    const toOpen = settlesOpen(fraction, vx);
+    const d = dragging.current;
+    dragging.current = null;
+    if (d) {
+      console.info(
+        `[historial] soltado al ${Math.round(fraction * 100)} % · vel ${vx.toFixed(2)} · ${d.moves} movimientos en ${
+          Date.now() - d.t0
+        } ms → ${toOpen ? 'abre' : 'cierra'}`,
+      );
+    }
+    settle(toOpen, 'gesto');
+  };
+  const move = (value: number) => {
+    if (dragging.current) {
+      dragging.current.moves++;
+    }
+    x.setValue(clampX(value));
   };
 
   /** Arrastrar a la derecha en el chat: abre. */
@@ -128,11 +184,12 @@ export default function SideDrawer({
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           x.stopAnimation();
+          dragging.current = {t0: Date.now(), moves: 0};
           start.current = -live.current.width;
-          setMounted(true);
+          mount();
           Keyboard.dismiss();
         },
-        onPanResponderMove: (_, g) => x.setValue(clampX(start.current + g.dx)),
+        onPanResponderMove: (_, g) => move(start.current + g.dx),
         onPanResponderRelease: (_, g) => release(g.vx),
         onPanResponderTerminate: (_, g) => release(g.vx),
       }),
@@ -149,9 +206,10 @@ export default function SideDrawer({
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           x.stopAnimation();
+          dragging.current = {t0: Date.now(), moves: 0};
           start.current = position.current;
         },
-        onPanResponderMove: (_, g) => x.setValue(clampX(start.current + g.dx)),
+        onPanResponderMove: (_, g) => move(start.current + g.dx),
         onPanResponderRelease: (_, g) => release(g.vx),
         onPanResponderTerminate: (_, g) => release(g.vx),
       }),
@@ -182,7 +240,7 @@ export default function SideDrawer({
             <Pressable
               testID="drawer-scrim"
               style={s.fill}
-              onPress={() => settle(false)}
+              onPress={() => settle(false, 'toque')}
               accessibilityRole="button"
               accessibilityLabel="cerrar el historial"
             />

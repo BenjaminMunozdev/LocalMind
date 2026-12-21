@@ -7,7 +7,7 @@
 
 import React, {useState} from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {StyleSheet, Text} from 'react-native';
+import {Animated, Text} from 'react-native';
 import {ThemeProvider} from '../src/components/ThemeProvider';
 import SideDrawer from '../src/components/SideDrawer';
 import {isCloseSwipe, isOpenSwipe, settlesOpen} from '../src/lib/drawerGesture';
@@ -194,39 +194,31 @@ describe('el panel', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
-  it('al cerrar se va a la izquierda hasta salir, y entonces se desmonta', async () => {
-    const {open, tree, panelShown} = await mount();
-    const panelX = () => {
-      const panel = tree.root.find(n => n.props.testID === 'drawer-panel' && typeof n.type === 'string');
-      return StyleSheet.flatten(panel.props.style).transform[0].translateX as number;
-    };
-    // Los temporizadores falsos, solo después de montar: el act asíncrono
-    // los necesita de verdad.
-    jest.useFakeTimers();
+  it('al cerrar hay una sola animación hacia la izquierda; al terminar, se desmonta', async () => {
+    // El driver nativo no corre en jest: se mira qué se le pide.
+    const ends: ((r: {finished: boolean}) => void)[] = [];
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: (cb?: any) => ends.push(cb ?? (() => {})), stop() {}, reset() {}}) as any,
+    );
     try {
+      const {open, tree, panelShown} = await mount();
       await open(true);
-      ReactTestRenderer.act(() => {
-        jest.advanceTimersByTime(1000);
-      });
-      expect(panelX()).toBe(0);
+      await ReactTestRenderer.act(async () => ends.splice(0).forEach(end => end({finished: true})));
+      timing.mockClear();
 
-      ReactTestRenderer.act(() => {
+      await ReactTestRenderer.act(async () => {
         tree.root.findByProps({testID: 'drawer-scrim'}).props.onPress();
       });
-      // A mitad de camino: ni abierto ni fuera.
-      ReactTestRenderer.act(() => {
-        jest.advanceTimersByTime(110);
-      });
-      expect(panelX()).toBeLessThan(0);
+      // Antes se lanzaban dos y la segunda cortaba a la primera.
+      expect(timing).toHaveBeenCalledTimes(1);
+      expect(timing.mock.calls[0][1]).toMatchObject({toValue: -420, useNativeDriver: true});
       expect(panelShown()).toBe(true);
-      ReactTestRenderer.act(() => {
-        jest.advanceTimersByTime(1000);
-      });
+      await ReactTestRenderer.act(async () => ends.splice(0).forEach(end => end({finished: true})));
       expect(panelShown()).toBe(false);
+      await ReactTestRenderer.act(() => tree.unmount());
     } finally {
-      jest.useRealTimers();
+      timing.mockRestore();
     }
-    await ReactTestRenderer.act(() => tree.unmount());
   });
 
   it('abierto, el chat queda fuera del lector de pantalla; al cerrar, el panel', async () => {

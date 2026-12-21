@@ -58,6 +58,7 @@ import Robot from '../components/Robot';
 import ThemeBand from '../components/ThemeBand';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {useAppearance} from '../hooks/useAppearance';
+import DecorLayer from '../components/DecorLayer';
 import {
   hairline,
   icon,
@@ -660,6 +661,8 @@ export default function Conversation({
   onOpenHistory,
   onOpenSettings,
   onOpenChess,
+  arranging = false,
+  onArrangeClose,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
@@ -667,9 +670,19 @@ export default function Conversation({
   onOpenSettings: () => void;
   /** /ajedrez o /chess: el juego escondido. Sin él, va al modelo. */
   onOpenChess?: () => void;
+  /** Acomodando las decoraciones (desde Ajustes): van encima y se arrastran. */
+  arranging?: boolean;
+  onArrangeClose?: () => void;
 }) {
   const s = useStyles(makeStyles);
   const {decor, wallpaper} = useAppearance().appearance;
+  const closeArrange = useCallback(() => onArrangeClose?.(), [onArrangeClose]);
+  // Al acomodar, el teclado se va: si no, el área de mensajes es otra.
+  useEffect(() => {
+    if (arranging) {
+      Keyboard.dismiss();
+    }
+  }, [arranging]);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -1476,16 +1489,9 @@ export default function Conversation({
 
         {/* ── Cuerpo ── */}
         <View style={s.fill}>
-          {/* Decoración: abajo a la derecha, detrás de los mensajes. */}
-          {decor ? (
-            <View style={s.decorBox} pointerEvents="none">
-              <Image
-                testID="decor"
-                source={{uri: imageUri(decor.path)}}
-                style={[s.decor, {opacity: decor.opacity}]}
-                resizeMode="contain"
-              />
-            </View>
+          {/* Decoraciones: detrás de los mensajes; al acomodarlas, encima. */}
+          {decor.length && !arranging ? (
+            <DecorLayer decor={decor} arranging={false} onClose={closeArrange} />
           ) : null}
           {showEmptyState ? (
             // Con el teclado abierto no cabe entero: desplaza en vez de
@@ -1565,6 +1571,9 @@ export default function Conversation({
               </Pressable>
             </View>
           )}
+          {arranging ? (
+            <DecorLayer decor={decor} arranging onClose={closeArrange} />
+          ) : null}
         </View>
 
         {/* ── Sugerencias para empezar ── */}
@@ -1631,7 +1640,8 @@ export default function Conversation({
           </View>
         )}
 
-        {/* ── Cuadro de texto ── */}
+        {/* ── Cuadro de texto ── (al acomodar, quieto: el área no cambia) */}
+        <View pointerEvents={arranging ? 'none' : 'auto'}>
         <Composer
           ref={composerRef}
           placeholder={getPlaceholder(llm.status)}
@@ -1653,6 +1663,7 @@ export default function Conversation({
             (keyboardUp ? 0 : insets.bottom) + layout.composer.marginBottom
           }
         />
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -1665,14 +1676,7 @@ const makeStyles = (t: Theme) =>
     root: {flex: 1, backgroundColor: t.bg.app},
     layer: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0},
     veil: {backgroundColor: t.bg.app},
-    decorBox: {
-      position: 'absolute',
-      right: space.screen,
-      bottom: space.screen,
-      width: layout.appearance.decorSize,
-      aspectRatio: 1,
-    },
-    decor: {width: '100%', height: '100%'},
+
     fill: {flex: 1},
 
     /* Cabecera */

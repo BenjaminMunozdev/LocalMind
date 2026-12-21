@@ -35,6 +35,7 @@ import {
   clampTemperature,
   CONTEXT_STEPS,
   DECOR_OPACITY,
+  MAX_DECORATIONS,
   WALLPAPER_VEIL,
   loadProviders,
   loadSearchApi,
@@ -48,7 +49,6 @@ import Icon from '../components/Icon';
 import Slider from '../components/Slider';
 import ThemePicker from '../components/ThemePicker';
 import {useAppearance} from '../hooks/useAppearance';
-import type {AppearanceKind} from '../lib/appearance';
 import {imageUri} from '../lib/images';
 import Toggle from '../components/Toggle';
 import {useStyles, useTheme} from '../components/ThemeProvider';
@@ -181,111 +181,204 @@ function percent(fraction: number): string {
   return `${Math.round(fraction * 100)} %`;
 }
 
-const IMAGE_ROWS: Record<
-  AppearanceKind,
-  {
-    label: string;
-    help: string;
-    level: string;
-    range: {min: number; max: number};
-    ends: [string, string];
-  }
-> = {
-  decor: {
-    label: 'decoración',
-    help: 'png o webp con fondo transparente, abajo a la derecha detrás de los mensajes',
-    level: 'opacidad',
-    range: DECOR_OPACITY,
-    ends: ['tenue', 'sólida'],
-  },
-  wallpaper: {
-    label: 'fondo',
-    help: 'una imagen a pantalla completa detrás de la conversación',
-    level: 'velo',
-    range: WALLPAPER_VEIL,
-    ends: ['imagen nítida', 'casi el tema'],
-  },
-};
-
 /**
- * Decoración o fondo: la miniatura, elegir o quitar, y su deslizador (la
- * opacidad de la decoración, el velo del fondo). Como la temperatura, el
+ * Un deslizador de porcentaje (opacidad, velo). Como la temperatura, el
  * arrastre se guarda aquí y el valor se fija al soltar.
  */
-function ImageRow({kind, divider}: {kind: AppearanceKind; divider?: boolean}) {
+function LevelRow({
+  testID,
+  label,
+  value,
+  range,
+  ends,
+  onCommit,
+}: {
+  testID: string;
+  label: string;
+  value: number;
+  range: {min: number; max: number};
+  ends: [string, string];
+  onCommit: (level: number) => void;
+}) {
   const s = useStyles(makeStyles);
-  const {appearance, choose, remove, setLevel} = useAppearance();
   const [draft, setDraft] = useState<number | null>(null);
-  const row = IMAGE_ROWS[kind];
-  const image = kind === 'decor' ? appearance.decor : appearance.wallpaper;
-  const value = image ? ('opacity' in image ? image.opacity : image.veil) : 0;
   const shown = draft ?? value;
-  const {min, max} = row.range;
+  const {min, max} = range;
   const toLevel = (f: number) => Math.round((min + f * (max - min)) * 20) / 20;
   return (
-    <View style={[s.row, s.tempRow, divider && s.rowDivider]}>
-      <View style={s.controlRowCenter}>
-        <View style={s.switchText}>
-          <Text style={s.controlLabel}>{row.label}</Text>
-          <Text style={s.help}>{row.help}</Text>
-        </View>
-        {image ? (
-          <Image
-            testID={`${kind}-thumb`}
-            source={{uri: imageUri(image.path)}}
-            style={s.thumb}
-            resizeMode={kind === 'decor' ? 'contain' : 'cover'}
-            resizeMethod="resize"
-          />
-        ) : null}
+    <View style={s.tempRow}>
+      <View style={s.controlRow}>
+        <Text style={s.controlLabel}>{label}</Text>
+        <Text style={s.value} testID={`${testID}-value`}>
+          {percent(shown)}
+        </Text>
       </View>
-      <View style={s.imageActions}>
-        <Pressable
-          testID={`${kind}-choose`}
-          onPress={() => choose(kind)}
-          accessibilityRole="button"
-          accessibilityLabel={`${image ? 'cambiar' : 'elegir'} ${row.label}`}
-          style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-          <Text style={s.primaryText}>{image ? 'cambiar' : 'elegir imagen'}</Text>
-        </Pressable>
-        {image ? (
+      <Slider
+        testID={`${testID}-slider`}
+        fraction={(shown - min) / (max - min)}
+        onChange={f => setDraft(toLevel(f))}
+        onCommit={f => {
+          setDraft(null);
+          onCommit(toLevel(f));
+        }}
+        onCancel={() => setDraft(null)}
+        onStep={d => onCommit(value + d * 0.05)}
+        accessibilityLabel={label}
+        accessibilityValueText={percent(shown)}
+      />
+      <View style={s.rangeRow}>
+        <Text style={s.meta}>{ends[0]}</Text>
+        <Text style={s.meta}>{ends[1]}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Miniatura de una imagen elegida. */
+function Thumb({path, fit, testID}: {path: string; fit: 'contain' | 'cover'; testID: string}) {
+  const s = useStyles(makeStyles);
+  return (
+    <Image
+      testID={testID}
+      source={{uri: imageUri(path)}}
+      style={s.thumb}
+      resizeMode={fit}
+      resizeMethod="resize"
+    />
+  );
+}
+
+/** Botón secundario con borde: «quitar», «acomodar en el chat». */
+function SecondaryButton({
+  testID,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+}) {
+  const s = useStyles(makeStyles);
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      style={({pressed}) => [s.secondary, pressed && s.pressed]}>
+      <Text style={s.secondaryText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Decoraciones: hasta ocho PNG o WebP transparentes detrás de los mensajes,
+ * cada una con su opacidad. Dónde van y su tamaño se acomodan en el chat.
+ */
+function DecorationsCard({onArrange}: {onArrange: () => void}) {
+  const s = useStyles(makeStyles);
+  const {appearance, addDecoration, removeDecoration, setDecorOpacity} = useAppearance();
+  const list = appearance.decor;
+  return (
+    <View style={s.card}>
+      <View style={[s.row, s.switchText, s.rowDivider]}>
+        <View style={s.controlRow}>
+          <Text style={s.controlLabel}>decoraciones</Text>
+          <Text style={s.meta} testID="decor-count">
+            {`${list.length}/${MAX_DECORATIONS}`}
+          </Text>
+        </View>
+        <Text style={s.help}>
+          png o webp con fondo transparente, detrás de los mensajes. dónde van y
+          su tamaño se acomodan en el chat
+        </Text>
+      </View>
+      {list.map((d, i) => (
+        <View key={d.id} testID={`decor-row-${i}`} style={[s.row, s.tempRow, s.rowDivider]}>
+          <View style={s.controlRowCenter}>
+            <Thumb path={d.path} fit="contain" testID={`decor-thumb-${i}`} />
+            <Text style={[s.controlLabel, s.grow]}>{`decoración ${i + 1}`}</Text>
+            <SecondaryButton
+              testID={`decor-remove-${i}`}
+              label="quitar"
+              accessibilityLabel={`quitar decoración ${i + 1}`}
+              onPress={() => removeDecoration(d.id)}
+            />
+          </View>
+          <LevelRow
+            testID={`decor-opacity-${i}`}
+            label="opacidad"
+            value={d.opacity}
+            range={DECOR_OPACITY}
+            ends={['tenue', 'sólida']}
+            onCommit={level => setDecorOpacity(d.id, level)}
+          />
+        </View>
+      ))}
+      <View style={[s.row, s.imageActions]}>
+        {list.length < MAX_DECORATIONS ? (
           <Pressable
-            testID={`${kind}-remove`}
-            onPress={() => remove(kind)}
+            testID="decor-add"
+            onPress={addDecoration}
             accessibilityRole="button"
-            accessibilityLabel={`quitar ${row.label}`}
-            style={({pressed}) => [s.secondary, pressed && s.pressed]}>
-            <Text style={s.secondaryText}>quitar</Text>
+            style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
+            <Text style={s.primaryText}>+ añadir decoración</Text>
           </Pressable>
         ) : null}
+        {list.length ? (
+          <SecondaryButton testID="decor-arrange" label="acomodar en el chat" onPress={onArrange} />
+        ) : null}
       </View>
-      {image ? (
-        <>
-          <View style={s.controlRow}>
-            <Text style={s.controlLabel}>{row.level}</Text>
-            <Text style={s.value} testID={`${kind}-level`}>
-              {percent(shown)}
-            </Text>
+    </View>
+  );
+}
+
+/** Fondo a pantalla completa de la conversación, con su velo. */
+function WallpaperCard() {
+  const s = useStyles(makeStyles);
+  const {appearance, chooseWallpaper, removeWallpaper, setVeil} = useAppearance();
+  const wallpaper = appearance.wallpaper;
+  return (
+    <View style={s.card}>
+      <View style={[s.row, s.tempRow]}>
+        <View style={s.controlRowCenter}>
+          <View style={s.switchText}>
+            <Text style={s.controlLabel}>fondo</Text>
+            <Text style={s.help}>una imagen a pantalla completa detrás de la conversación</Text>
           </View>
-          <Slider
-            testID={`${kind}-slider`}
-            fraction={(shown - min) / (max - min)}
-            onChange={f => setDraft(toLevel(f))}
-            onCommit={f => {
-              setDraft(null);
-              setLevel(kind, toLevel(f));
-            }}
-            onCancel={() => setDraft(null)}
-            onStep={d => setLevel(kind, value + d * 0.05)}
-            accessibilityLabel={`${row.level} de ${row.label}`}
-            accessibilityValueText={percent(shown)}
+          {wallpaper ? <Thumb path={wallpaper.path} fit="cover" testID="wallpaper-thumb" /> : null}
+        </View>
+        <View style={s.imageActions}>
+          <Pressable
+            testID="wallpaper-choose"
+            onPress={chooseWallpaper}
+            accessibilityRole="button"
+            accessibilityLabel={wallpaper ? 'cambiar fondo' : 'elegir fondo'}
+            style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
+            <Text style={s.primaryText}>{wallpaper ? 'cambiar' : 'elegir imagen'}</Text>
+          </Pressable>
+          {wallpaper ? (
+            <SecondaryButton
+              testID="wallpaper-remove"
+              label="quitar"
+              accessibilityLabel="quitar fondo"
+              onPress={removeWallpaper}
+            />
+          ) : null}
+        </View>
+        {wallpaper ? (
+          <LevelRow
+            testID="wallpaper-veil"
+            label="velo"
+            value={wallpaper.veil}
+            range={WALLPAPER_VEIL}
+            ends={['imagen nítida', 'casi el tema']}
+            onCommit={setVeil}
           />
-          <View style={s.rangeRow}>
-            <Text style={s.meta}>{row.ends[0]}</Text>
-            <Text style={s.meta}>{row.ends[1]}</Text>
-          </View>
-        </>
-      ) : null}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -522,11 +615,14 @@ export default function Settings({
   llm,
   onClose,
   onOpenProvider,
+  onArrangeDecor = () => {},
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
   /** null abre el formulario de uno nuevo. */
   onOpenProvider: (id: string | null) => void;
+  /** Lleva al chat a acomodar las decoraciones. */
+  onArrangeDecor?: () => void;
 }) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
@@ -645,10 +741,8 @@ export default function Settings({
             <ThemePicker />
           </View>
           {/* Las mismas para todos los temas. */}
-          <View style={s.card}>
-            <ImageRow kind="decor" divider />
-            <ImageRow kind="wallpaper" />
-          </View>
+          <DecorationsCard onArrange={onArrangeDecor} />
+          <WallpaperCard />
         </Section>
 
         <Section label="GENERACIÓN">
@@ -1046,7 +1140,8 @@ const makeStyles = (t: Theme) =>
       borderRadius: t.radii.pill,
     },
     secondaryText: {...type.suggestion, color: t.text.primary},
-    imageActions: {flexDirection: 'row', alignItems: 'center', gap: U.pillGap},
+    imageActions: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: U.pillGap},
+    grow: {flex: 1},
     thumb: {
       width: layout.appearance.thumb,
       height: layout.appearance.thumb,

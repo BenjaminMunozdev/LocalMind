@@ -48,6 +48,16 @@ function Shell() {
   const [providerId, setProviderId] = useState<string | null>(null);
   /** Proveedor cuya lista completa de modelos se está viendo. */
   const [catalogId, setCatalogId] = useState<string | null>(null);
+  /** Acomodando las decoraciones en el chat: al terminar se vuelve a Ajustes. */
+  const [arranging, setArranging] = useState(false);
+  const startArrange = useCallback(() => {
+    setArranging(true);
+    setScreen('conversation');
+  }, []);
+  const endArrange = useCallback(() => {
+    setArranging(false);
+    setScreen('settings');
+  }, []);
 
   const goBack = useCallback(() => setScreen('conversation'), []);
   // Ajustes solo se alcanza desde el historial, así que atrás vuelve allí.
@@ -68,6 +78,10 @@ function Shell() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'conversation') {
+        if (arranging) {
+          endArrange(); // Atrás cancela lo acomodado.
+          return true;
+        }
         return false; // Que el sistema cierre la app.
       }
       if (screen === 'settings') {
@@ -86,7 +100,7 @@ function Shell() {
       return true;
     });
     return () => sub.remove();
-  }, [screen, goBack, leaveSettings, leaveProvider, leaveCatalog]);
+  }, [screen, arranging, endArrange, goBack, leaveSettings, leaveProvider, leaveCatalog]);
 
   return (
     <View style={s.root}>
@@ -97,6 +111,8 @@ function Shell() {
           onOpenHistory={() => setScreen('history')}
           onOpenSettings={() => setScreen('settings')}
           onOpenChess={() => setScreen('chess')}
+          arranging={arranging && screen === 'conversation'}
+          onArrangeClose={endArrange}
         />
       </View>
       {screen === 'chess' && <ChessScreen llm={llm} onClose={goBack} />}
@@ -120,6 +136,7 @@ function Shell() {
           llm={llm}
           onClose={leaveSettings}
           onOpenProvider={openProvider}
+          onArrangeDecor={startArrange}
         />
       )}
       {screen === 'provider' && (

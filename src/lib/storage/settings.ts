@@ -154,20 +154,38 @@ export function saveThemeId(id: ThemeId): void {
 /* ─── Decoración y fondo ─── */
 
 /**
- * Imágenes de la conversación, las mismas para todos los temas: una
- * decoración (PNG o WebP transparente) abajo a la derecha, detrás de los
- * mensajes, y un fondo a pantalla completa con un velo del color del tema
- * encima para que el texto se siga leyendo. Las rutas son copias propias en
+ * Una decoración: una imagen (PNG o WebP transparente) detrás de los
+ * mensajes. La posición es la de su centro y el tamaño, el lado de su caja,
+ * en fracciones del área de mensajes (x e y de su ancho y alto, el tamaño de
+ * su ancho): así se adapta a cualquier pantalla.
+ */
+export interface Decoration {
+  id: string;
+  path: string;
+  x: number;
+  y: number;
+  size: number;
+  opacity: number;
+}
+
+/**
+ * Imágenes de la conversación, las mismas para todos los temas: hasta ocho
+ * decoraciones y un fondo a pantalla completa con un velo del color del tema
+ * encima, para que el texto se siga leyendo. Las rutas son copias propias en
  * lib/appearance.
  */
 export interface Appearance {
-  decor: {path: string; opacity: number} | null;
+  decor: Decoration[];
   wallpaper: {path: string; veil: number} | null;
 }
 
-export const NO_APPEARANCE: Appearance = {decor: null, wallpaper: null};
+export const MAX_DECORATIONS = 8;
+export const NO_APPEARANCE: Appearance = {decor: [], wallpaper: null};
 export const DECOR_OPACITY = {min: 0.1, max: 1, default: 0.4} as const;
+export const DECOR_SIZE = {min: 0.08, max: 1, default: 0.48} as const;
 export const WALLPAPER_VEIL = {min: 0, max: 0.95, default: 0.7} as const;
+/** Dónde quedaba la decoración única de antes: abajo a la derecha. */
+export const FIRST_DECOR_SPOT = {x: 0.72, y: 0.8} as const;
 
 /** Recorta al rango y redondea al 5 %; un valor basura cae al defecto. */
 export function clampFraction(
@@ -181,13 +199,45 @@ export function clampFraction(
   return Math.min(range.max, Math.max(range.min, stepped));
 }
 
-function readImage(value: unknown): {path: string; level: unknown} | null {
+/** Una posición dentro del área (0 a 1), sin redondear: se arrastra fino. */
+export function clampSpot(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value))
+    : fallback;
+}
+
+/** Un tamaño dentro de su rango, sin redondear: se pellizca fino. */
+export function clampSize(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(DECOR_SIZE.max, Math.max(DECOR_SIZE.min, value))
+    : DECOR_SIZE.default;
+}
+
+function readDecoration(value: unknown, index: number): Decoration | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const v = value as Record<string, unknown>;
+  if (typeof v.path !== 'string' || !v.path) {
+    return null;
+  }
+  return {
+    id: typeof v.id === 'string' && v.id ? v.id : `d${index}`,
+    path: v.path,
+    x: clampSpot(v.x, FIRST_DECOR_SPOT.x),
+    y: clampSpot(v.y, FIRST_DECOR_SPOT.y),
+    size: clampSize(v.size),
+    opacity: clampFraction(v.opacity, DECOR_OPACITY),
+  };
+}
+
+function readWallpaper(value: unknown): Appearance['wallpaper'] {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
   const v = value as Record<string, unknown>;
   return typeof v.path === 'string' && v.path
-    ? {path: v.path, level: v.opacity ?? v.veil}
+    ? {path: v.path, veil: clampFraction(v.veil, WALLPAPER_VEIL)}
     : null;
 }
 
@@ -202,15 +252,17 @@ export function loadAppearance(): Appearance {
       return NO_APPEARANCE;
     }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const decor = readImage(parsed.decor);
-    const wallpaper = readImage(parsed.wallpaper);
-    return {
-      decor: decor && {path: decor.path, opacity: clampFraction(decor.level, DECOR_OPACITY)},
-      wallpaper: wallpaper && {
-        path: wallpaper.path,
-        veil: clampFraction(wallpaper.level, WALLPAPER_VEIL),
-      },
-    };
+    // La primera versión guardaba una sola decoración, como objeto.
+    const list = Array.isArray(parsed.decor)
+      ? parsed.decor
+      : parsed.decor
+        ? [parsed.decor]
+        : [];
+    const decor = list
+      .map(readDecoration)
+      .filter((d): d is Decoration => d !== null)
+      .slice(0, MAX_DECORATIONS);
+    return {decor, wallpaper: readWallpaper(parsed.wallpaper)};
   } catch {
     return NO_APPEARANCE;
   }
@@ -222,7 +274,7 @@ export function saveAppearance(appearance: Appearance): void {
     return;
   }
   try {
-    if (!appearance.decor && !appearance.wallpaper) {
+    if (!appearance.decor.length && !appearance.wallpaper) {
       s.remove(KEYS.settingsAppearance);
     } else {
       s.set(KEYS.settingsAppearance, JSON.stringify(appearance));

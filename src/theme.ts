@@ -517,11 +517,12 @@ export const layout = {
   },
   /** Decoración y fondo de la conversación (Ajustes › apariencia). */
   appearance: {
-    /** Lado de la caja de la decoración, sobre el ancho de la pantalla. */
-    decorSize: '48%',
     /** Miniatura en Ajustes. */
     thumb: 44,
     thumbGap: 12,
+    /** Barra «acomodar» sobre el chat: relleno y separación. */
+    barPad: 12,
+    barGap: 10,
   },
   /** Markdown de las respuestas. No especificado: medido en el teléfono. */
   markdown: {

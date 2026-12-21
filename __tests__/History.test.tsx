@@ -213,6 +213,20 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('al asomar relee la lista: sale la que se está escribiendo', async () => {
+    const llm = makeLlm();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(<History llm={llm} onClose={() => {}} reveal={0} />);
+    });
+    const before = (llm.listConversations as jest.Mock).mock.calls.length;
+    await ReactTestRenderer.act(async () => {
+      tree.update(<History llm={llm} onClose={() => {}} reveal={1} />);
+    });
+    expect((llm.listConversations as jest.Mock).mock.calls.length).toBe(before + 1);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('abrir una conversación la carga y cierra la pantalla', async () => {
     const llm = makeLlm();
     const onClose = jest.fn();

@@ -99,6 +99,7 @@ describe('el panel', () => {
 
   async function mount(enabled = true) {
     const changes: boolean[] = [];
+    const reveals: number[] = [];
     let setOpen!: (open: boolean) => void;
     function Harness() {
       const [open, set] = useState(false);
@@ -111,6 +112,7 @@ describe('el panel', () => {
             changes.push(o);
             set(o);
           }}
+          onReveal={() => reveals.push(Date.now())}
           panel={<Text>lista de conversaciones</Text>}>
           <Text>el chat</Text>
         </SideDrawer>
@@ -142,7 +144,7 @@ describe('el panel', () => {
       ReactTestRenderer.act(async () => {
         f();
       });
-    return {tree, changes, opener, closer, panelShown, open, act};
+    return {tree, changes, reveals, opener, closer, panelShown, open, act};
   }
 
   it('cerrado, el panel queda fuera: no recibe toques', async () => {
@@ -158,6 +160,22 @@ describe('el panel', () => {
     );
     expect(changes).toEqual([true]);
     expect(panelShown()).toBe(true);
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('avisa que asoma al empezar a arrastrar y al abrirse con el robot', async () => {
+    const {opener, reveals, open, act, tree} = await mount();
+    let granted = false;
+    await act(() => {
+      // El dedo aún no se suelta: el aviso llega al tomar el gesto.
+      granted = drag(opener(), [[50, 300], [70, 302]], 400);
+    });
+    expect(granted).toBe(true);
+    expect(reveals).toHaveLength(1);
+
+    await open(false);
+    await open(true);
+    expect(reveals.length).toBeGreaterThanOrEqual(2);
     await ReactTestRenderer.act(() => tree.unmount());
   });
 

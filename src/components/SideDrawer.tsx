@@ -31,11 +31,17 @@ export default function SideDrawer({
   open,
   onOpenChange,
   enabled,
+  onReveal,
   panel,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * El panel empieza a asomar: con el robot o al empezar a arrastrar, antes
+   * de soltar. Como está siempre montado, es cuando se pone al día.
+   */
+  onReveal?: () => void;
   /** Sin él no se abre arrastrando (otra pantalla, o acomodando). */
   enabled: boolean;
   panel: ReactNode;
@@ -47,8 +53,8 @@ export default function SideDrawer({
   // Posición del panel: -width cerrado, 0 abierto.
   const x = useRef(new Animated.Value(-width)).current;
 
-  const live = useRef({open, enabled, width, onOpenChange});
-  live.current = {open, enabled, width, onOpenChange};
+  const live = useRef({open, enabled, width, onOpenChange, onReveal});
+  live.current = {open, enabled, width, onOpenChange, onReveal};
   /** Dónde estaba el panel al empezar el arrastre. */
   const start = useRef(0);
   /**
@@ -112,6 +118,9 @@ export default function SideDrawer({
       }
     }
     Keyboard.dismiss();
+    if (open) {
+      live.current.onReveal?.();
+    }
     animateTo(open);
   }, [open, animateTo]);
 
@@ -163,6 +172,7 @@ export default function SideDrawer({
         onPanResponderGrant: () => {
           grab(-live.current.width);
           Keyboard.dismiss();
+          live.current.onReveal?.();
         },
         onPanResponderMove: (_, g) => move(start.current + g.dx),
         onPanResponderRelease: (_, g) => release(g.vx),

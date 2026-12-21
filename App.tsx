@@ -53,6 +53,9 @@ function Shell() {
   /** El historial lateral, abierto sobre la conversación. */
   const [historyOpen, setHistoryOpen] = useState(false);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  // Cada vez que el historial asoma, relee la lista: el panel no se desmonta.
+  const [historyReveal, setHistoryReveal] = useState(0);
+  const revealHistory = useCallback(() => setHistoryReveal(n => n + 1), []);
   const startArrange = useCallback(() => {
     setArranging(true);
     setScreen('conversation');
@@ -126,7 +129,8 @@ function Shell() {
           open={historyOpen}
           onOpenChange={setHistoryOpen}
           enabled={screen === 'conversation' && !arranging}
-          panel={<History llm={llm} onClose={closeHistory} />}>
+          onReveal={revealHistory}
+          panel={<History llm={llm} onClose={closeHistory} reveal={historyReveal} />}>
           <Conversation
             llm={llm}
             onOpenModels={() => setScreen('models')}

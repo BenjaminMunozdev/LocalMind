@@ -111,9 +111,12 @@ function SessionRow({
 export default function History({
   llm,
   onClose,
+  reveal = 0,
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
+  /** Cambia cada vez que el panel asoma: entonces se relee la lista. */
+  reveal?: number;
 }) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
@@ -127,9 +130,11 @@ export default function History({
 
   const {listConversations, conversationVersion} = llm;
 
+  // El panel queda montado: además de al cambiar de conversación, la lista se
+  // relee al asomar, para que salga la que se está escribiendo.
   useEffect(() => {
     setIndex(listConversations());
-  }, [listConversations, conversationVersion]);
+  }, [listConversations, conversationVersion, reveal]);
 
   const handlePick = useCallback(
     (session: SessionMeta) => {

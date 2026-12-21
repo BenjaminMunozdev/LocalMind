@@ -194,6 +194,41 @@ describe('lectura durante la generación', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('la inercia de la animación hacia el fondo no suelta el seguimiento', async () => {
+    const tree = await mount();
+    await loadModel();
+    const view = tree.root.findByType(ScrollView);
+
+    // Android: el scrollToEnd animado llega con su propia inercia, sin dedo.
+    await ReactTestRenderer.act(async () => {
+      view.props.onMomentumScrollBegin();
+      scrollBy(tree, 34, false);
+      view.props.onMomentumScrollEnd();
+    });
+    await ask(tree, 'qué tal');
+    expect(textOf(tree)).not.toContain('Hay contenido nuevo abajo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('la inercia que deja un lanzamiento del dedo sí es del usuario', async () => {
+    const tree = await mount();
+    await loadModel();
+    const view = tree.root.findByType(ScrollView);
+
+    await ReactTestRenderer.act(async () => {
+      view.props.onScrollBeginDrag();
+      view.props.onScrollEndDrag();
+      view.props.onMomentumScrollBegin();
+      scrollBy(tree, 1400, false);
+      view.props.onMomentumScrollEnd();
+    });
+    await ask(tree, 'qué tal');
+    expect(textOf(tree)).toContain('Hay contenido nuevo abajo');
+
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('volver al fondo por desplazamiento también cierra el aviso', async () => {
     const tree = await mount();
     await loadModel();

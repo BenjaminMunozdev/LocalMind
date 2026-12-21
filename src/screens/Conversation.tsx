@@ -71,6 +71,11 @@ import {
 
 /** Margen para que el desplazamiento cierre antes de medir el fondo. */
 const SETTLE_MS = 60;
+/**
+ * La inercia es del usuario si empieza justo al soltar el dedo. En Android el
+ * scrollToEnd animado también trae su inercia, y esa no es de nadie.
+ */
+const FLING_AFTER_DRAG_MS = 100;
 
 /** El contador de contexto solo aparece a partir de esta ocupación. */
 const CONTEXT_WARN = 0.7;
@@ -802,8 +807,16 @@ export default function Conversation({
   );
 
   // El arrastre y la inercia que deja son del usuario; lo demás, no.
+  const dragEndedAtRef = useRef(0);
   const onUserScrollStart = useCallback(() => {
     draggingRef.current = true;
+  }, []);
+  const onUserDragEnd = useCallback(() => {
+    draggingRef.current = false;
+    dragEndedAtRef.current = Date.now();
+  }, []);
+  const onMomentumStart = useCallback(() => {
+    draggingRef.current = Date.now() - dragEndedAtRef.current < FLING_AFTER_DRAG_MS;
   }, []);
   const onUserScrollEnd = useCallback(() => {
     draggingRef.current = false;
@@ -1529,8 +1542,8 @@ export default function Conversation({
               keyboardShouldPersistTaps="handled"
               onScroll={onScroll}
               onScrollBeginDrag={onUserScrollStart}
-              onScrollEndDrag={onUserScrollEnd}
-              onMomentumScrollBegin={onUserScrollStart}
+              onScrollEndDrag={onUserDragEnd}
+              onMomentumScrollBegin={onMomentumStart}
               onMomentumScrollEnd={onUserScrollEnd}
               scrollEventThrottle={SETTLE_MS}
               showsVerticalScrollIndicator={false}>

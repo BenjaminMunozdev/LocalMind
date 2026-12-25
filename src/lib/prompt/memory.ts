@@ -14,11 +14,16 @@ export interface MemoryForTurn {
   canSave: boolean;
 }
 
+/**
+ * Con ejemplo: Gemma 4 E2B solo guardaba si se le pedía «recuerda…»; un dato
+ * dicho al pasar («me llamo…») lo contestaba sin guardarlo.
+ */
 export const REMEMBER_INSTRUCTION =
-  'Si el usuario te cuenta un dato duradero sobre él que servirá en otras ' +
-  'conversaciones (su nombre, a qué se dedica, cómo quiere que le respondas) ' +
-  'o te pide que recuerdes algo, escribe [RECORDAR: el dato] en una línea ' +
-  'aparte, una vez por dato. No guardes claves, contraseñas ni datos de otras personas.';
+  'Cuando el usuario diga su nombre, dónde vive, a qué se dedica o cómo quiere ' +
+  'que le respondas, o te pida recordar algo, guárdalo escribiendo en una línea ' +
+  'aparte [RECORDAR: el dato]. Ejemplo: si dice «me llamo Ana y soy médica», ' +
+  'escribe [RECORDAR: se llama Ana] y [RECORDAR: es médica], y después responde. ' +
+  'No guardes lo que ya está en la memoria, ni claves, contraseñas o datos de otras personas.';
 
 /**
  * La memoria para un turno, o null si no va: apagada, o un remoto sin

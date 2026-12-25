@@ -659,6 +659,21 @@ export const layout = {
     noteIconTop: 2,
     bottom: 32,
   },
+  /** Registro: filtros en una fila y las líneas en tarjetas. */
+  logUi: {
+    chipsTop: 14,
+    chipGap: 8,
+    chipPadX: 14,
+    chipHeight: 34,
+    listTop: 12,
+    rowGap: 6,
+    rowPadY: 10,
+    rowPadX: 12,
+    rowLineGap: 4,
+    textLineHeight: 18,
+    collapsedLines: 4,
+    bottom: 24,
+  },
   /** Interruptor: pista de 48×28 y perilla de 22. */
   toggle: {width: 48, height: 28, knob: 22, pad: 3},
   /**

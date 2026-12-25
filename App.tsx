@@ -11,6 +11,7 @@ import Catalog from './src/screens/Catalog';
 import ChessScreen from './src/screens/Chess';
 import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
+import Log from './src/screens/Log';
 import SideDrawer from './src/components/SideDrawer';
 import Models from './src/screens/Models';
 import Provider from './src/screens/Provider';
@@ -25,6 +26,7 @@ export type Screen =
   | 'catalog'
   | 'settings'
   | 'provider'
+  | 'log'
   | 'chess';
 
 /**
@@ -68,8 +70,9 @@ function Shell() {
   const goBack = useCallback(() => setScreen('conversation'), []);
   // Ajustes solo se alcanza desde el historial, así que atrás vuelve allí.
   const leaveSettings = useCallback(() => setScreen('conversation'), []);
-  // Y un proveedor solo desde Ajustes.
+  // Un proveedor y el registro, solo desde Ajustes.
   const leaveProvider = useCallback(() => setScreen('settings'), []);
+  const openLog = useCallback(() => setScreen('log'), []);
   const openProvider = useCallback((id: string | null) => {
     setProviderId(id);
     setScreen('provider');
@@ -98,7 +101,7 @@ function Shell() {
         leaveSettings();
         return true;
       }
-      if (screen === 'provider') {
+      if (screen === 'provider' || screen === 'log') {
         leaveProvider();
         return true;
       }
@@ -161,8 +164,10 @@ function Shell() {
           onClose={leaveSettings}
           onOpenProvider={openProvider}
           onArrangeDecor={startArrange}
+          onOpenLog={openLog}
         />
       )}
+      {screen === 'log' && <Log onClose={leaveProvider} />}
       {screen === 'provider' && (
         // La key fuerza un formulario limpio al pasar de un proveedor a otro.
         <Provider

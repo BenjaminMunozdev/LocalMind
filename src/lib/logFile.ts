@@ -17,6 +17,7 @@ import {AppState} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import DeviceInfo from 'react-native-device-info';
 import {readLastExit, type LastExit} from './lifecycle/exitReason';
+import {addLogLine} from './logBuffer';
 
 export const LOG_FILE_NAME = 'LocalMind-registro.md';
 const PREVIOUS_FILE_NAME = 'LocalMind-registro-anterior.md';
@@ -120,6 +121,7 @@ export function installLogFile(): void {
   };
 
   const push = (line: string) => {
+    addLogLine(line);
     pending.push(line);
     if (pending.length > MAX_PENDING) {
       pending.splice(0, pending.length - MAX_PENDING);

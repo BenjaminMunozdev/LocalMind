@@ -616,6 +616,7 @@ export default function Settings({
   onClose,
   onOpenProvider,
   onArrangeDecor = () => {},
+  onOpenLog = () => {},
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
@@ -623,6 +624,8 @@ export default function Settings({
   onOpenProvider: (id: string | null) => void;
   /** Lleva al chat a acomodar las decoraciones. */
   onArrangeDecor?: () => void;
+  /** Abre el registro de lo que hizo la app. */
+  onOpenLog?: () => void;
 }) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
@@ -899,6 +902,24 @@ export default function Settings({
                 )}
               </View>
             )}
+          </View>
+        </Section>
+
+        <Section label="REGISTRO">
+          <View style={s.card}>
+            <Pressable
+              testID="open-log"
+              onPress={onOpenLog}
+              accessibilityRole="button"
+              style={({pressed}) => [s.row, pressed && s.pressed]}>
+              <View style={s.controlRow}>
+                <Text style={s.controlLabel}>lo que hizo la app</Text>
+                <Text style={s.actionText}>ver</Text>
+              </View>
+              <Text style={s.help}>
+                búsquedas, cargas de modelo, respuestas y avisos de esta sesión
+              </Text>
+            </Pressable>
           </View>
         </Section>
 

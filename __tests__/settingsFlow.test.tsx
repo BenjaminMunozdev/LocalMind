@@ -85,7 +85,7 @@ import {pick} from '@react-native-documents/picker';
 import DeviceInfo from 'react-native-device-info';
 import {NativeModules} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import {resetAll, saveSettings} from '../src/lib/storage';
+import {resetAll, saveMemorySwitches, saveSettings} from '../src/lib/storage';
 
 /* ─── Harness ─── */
 
@@ -125,6 +125,8 @@ const initParams = () =>
 
 beforeEach(() => {
   resetAll();
+  // Estas pruebas miden el prompt tal cual: la memoria se prueba en memory.test.
+  saveMemorySwitches({enabled: false});
   mockCompletionCalls.length = 0;
   mockParams.length = 0;
   mockResult = {};

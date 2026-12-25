@@ -16,23 +16,31 @@
  *     UI añada por su cuenta entran aquí, así que `[BUSCAR:…]` nunca puede
  *     acabar en el contexto del LLM.
  *
+ * Con `onRemember`, también intercepta [RECORDAR:dato]: el dato va a la
+ * memoria y en su lugar la UI recibe el aviso que devuelva (no el historial).
+ *
  * Con `interceptCommands: false` el patrón se trata como texto normal. La
  * completion de seguimiento del flujo RAG no lo usa: intercepta y descarta,
  * para que un segundo comando ni dispare otra búsqueda ni se vea.
  */
 
 const COMMAND_PREFIX = '[BUSCAR:';
+const REMEMBER_PREFIX = '[RECORDAR:';
 
 type State = 'normal' | 'matching' | 'capturing';
 
 export interface CommandInterceptorOptions {
   /** Si es false, [BUSCAR:…] pasa como texto literal. Por defecto true. */
   interceptCommands?: boolean;
+  /** Guarda un [RECORDAR:…]; devuelve el aviso para la UI, o '' si nada. */
+  onRemember?: (fact: string) => string;
 }
 
 export class CommandInterceptor {
   private state: State = 'normal';
   private commandBuffer = '';
+  /** El comando que se está capturando. */
+  private prefix = COMMAND_PREFIX;
   private normalBuffer = '';
   private emitted = '';
   private history = '';
@@ -40,6 +48,8 @@ export class CommandInterceptor {
   private readonly onToken: (text: string) => void;
   private readonly onSearchCommand: (query: string) => void;
   private readonly interceptCommands: boolean;
+  private readonly onRemember?: (fact: string) => string;
+  private readonly prefixes: string[];
 
   constructor(
     onToken: (text: string) => void,
@@ -49,6 +59,8 @@ export class CommandInterceptor {
     this.onToken = onToken;
     this.onSearchCommand = onSearchCommand;
     this.interceptCommands = options.interceptCommands ?? true;
+    this.onRemember = options.onRemember;
+    this.prefixes = this.onRemember ? [COMMAND_PREFIX, REMEMBER_PREFIX] : [COMMAND_PREFIX];
   }
 
   /** Alimenta un fragmento de token crudo de llama.rn. */
@@ -69,7 +81,7 @@ export class CommandInterceptor {
       this.normalBuffer += this.commandBuffer;
     } else if (this.state === 'capturing') {
       // Comando incompleto: se emite como texto literal.
-      this.normalBuffer += COMMAND_PREFIX + this.commandBuffer;
+      this.normalBuffer += this.prefix + this.commandBuffer;
     }
     this.commandBuffer = '';
     this.state = 'normal';
@@ -122,10 +134,11 @@ export class CommandInterceptor {
       case 'matching':
         this.commandBuffer += char;
 
-        if (COMMAND_PREFIX.startsWith(this.commandBuffer)) {
+        if (this.prefixes.some(p => p.startsWith(this.commandBuffer))) {
           // Sigue siendo un prefijo válido.
-          if (this.commandBuffer === COMMAND_PREFIX) {
+          if (this.prefixes.includes(this.commandBuffer)) {
             // Prefijo completo → a capturar la consulta.
+            this.prefix = this.commandBuffer;
             this.state = 'capturing';
             this.commandBuffer = '';
           }
@@ -150,7 +163,15 @@ export class CommandInterceptor {
 
           // El comando no va ni a la UI ni al historial: se descarta entero.
           // El feedback visual lo decide quien llama, no el interceptor.
-          this.onSearchCommand(query);
+          if (this.prefix === REMEMBER_PREFIX && this.onRemember) {
+            const notice = this.onRemember(query.trim());
+            if (notice) {
+              this.emitted += notice;
+              this.onToken(notice);
+            }
+          } else {
+            this.onSearchCommand(query);
+          }
         } else {
           this.commandBuffer += char;
         }

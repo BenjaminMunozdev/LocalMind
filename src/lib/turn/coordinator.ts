@@ -28,7 +28,7 @@ import {
 import {readAvailableMemory} from '../deviceMemory';
 import {PROMPT_EXAMPLE_QUERY} from '../prompt/defaults';
 import {ProviderError, type ProviderErrorKind} from '../openai/errors';
-import {buildRequest} from '../prompt';
+import {buildRequest, type MemoryForTurn} from '../prompt';
 import {
   CommandInterceptor,
   failedFeedback,
@@ -87,6 +87,10 @@ export interface TurnDeps {
   fallbacks?(): ChatEngine[];
   /** "groq · llama-3.3-70b", para el aviso del cambio. */
   engineLabel?(engine: ChatEngine): string;
+  /** La memoria del usuario para un turno de `engine`, o null si no va. */
+  memory?(engine: ChatEngine): MemoryForTurn | null;
+  /** Guarda un dato que pidió el modelo y devuelve el aviso para la UI. */
+  remember?(fact: string): string;
   /** Mensajes que salieron de la ventana. */
   onDropped(count: number): void;
   /** Métricas de la respuesta que el usuario tiene delante; null si no valen. */
@@ -179,8 +183,11 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
      * búsqueda ya lleva los resultados, y un ajuste cambiado entretanto vale
      * desde la siguiente completion.
      */
+    const memory = deps.memory?.(turnEngine) ?? null;
+    // Un respaldo es remoto como el del turno: le vale el mismo permiso.
+    const onRemember = memory?.canSave ? deps.remember : undefined;
     const request = (): ChatRequest =>
-      buildRequest(deps.history.get(), deps.requestOptions());
+      buildRequest(deps.history.get(), {...deps.requestOptions(), memory: memory?.prompt});
 
     /**
      * Lo que escribe el modelo va al interceptor; el razonamiento, directo a
@@ -317,6 +324,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
             active.stop().catch(() => {});
           }
         : onSearchCommand,
+      {onRemember},
     );
 
     const searchOptions = searchOptionsFor(turnEngine);
@@ -330,9 +338,13 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
      */
     const answerWithResults = async (uiPrefix: string): Promise<string> => {
       let searchedAgain = false;
-      const followUp = new CommandInterceptor(onToken, () => {
-        searchedAgain = true;
-      });
+      const followUp = new CommandInterceptor(
+        onToken,
+        () => {
+          searchedAgain = true;
+        },
+        {onRemember},
+      );
       const {result: followResult, notice} = await complete(followUp);
       let uiText = uiPrefix + notice;
       followUp.flush();

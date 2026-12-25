@@ -11,3 +11,9 @@ export {
 } from './defaults';
 export {fechaLarga, fillPromptVars} from './vars';
 export {buildRequest, replaceSystemPrompt, seedHistory, systemMessage} from './build';
+export {
+  memoryForTurn,
+  rememberNotice,
+  REMEMBER_INSTRUCTION,
+  type MemoryForTurn,
+} from './memory';

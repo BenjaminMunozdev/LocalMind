@@ -695,6 +695,7 @@ export default function Settings({
   onOpenProvider,
   onArrangeDecor = () => {},
   onOpenLog = () => {},
+  onOpenMemory = () => {},
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
@@ -704,6 +705,8 @@ export default function Settings({
   onArrangeDecor?: () => void;
   /** Abre el registro de lo que hizo la app. */
   onOpenLog?: () => void;
+  /** Abre la memoria del usuario. */
+  onOpenMemory?: () => void;
 }) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
@@ -944,6 +947,24 @@ export default function Settings({
                 <Text style={s.editText}>{editing ? 'listo' : 'editar'}</Text>
               </Pressable>
             </View>
+          </View>
+        </Section>
+
+        <Section label="MEMORIA">
+          <View style={s.card}>
+            <Pressable
+              testID="open-memory"
+              onPress={onOpenMemory}
+              accessibilityRole="button"
+              style={({pressed}) => [s.row, pressed && s.pressed]}>
+              <View style={s.controlRow}>
+                <Text style={s.controlLabel}>lo que los modelos saben de ti</Text>
+                <Text style={s.actionText}>ver</Text>
+              </View>
+              <Text style={s.help}>
+                datos que reciben en cada conversación. puedes editarlos y borrarlos
+              </Text>
+            </Pressable>
           </View>
         </Section>
 

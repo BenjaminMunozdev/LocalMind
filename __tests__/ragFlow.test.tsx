@@ -88,7 +88,7 @@ jest.mock('../src/lib/search/service', () => ({
 import {useLlamaModel, type UseLlamaModel} from '../src/hooks/useLlamaModel';
 import {ejecutarBusqueda} from '../src/lib/search/service';
 import {pick} from '@react-native-documents/picker';
-import {resetAll} from '../src/lib/storage';
+import {resetAll, saveMemorySwitches} from '../src/lib/storage';
 
 /* ─── Harness ─── */
 
@@ -123,6 +123,8 @@ function collector() {
 
 beforeEach(() => {
   resetAll();
+  // Estas pruebas miden el prompt tal cual: la memoria se prueba en memory.test.
+  saveMemorySwitches({enabled: false});
   mockCompletionCalls.length = 0;
   mockScripts = [];
   mockStopped = false;

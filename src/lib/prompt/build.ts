@@ -38,19 +38,21 @@ function forEngine(message: ChatMessage): ChatMessage {
 }
 
 /**
- * La petición al motor. Los huecos del prompt ({fecha}) se rellenan solo en
+ * La petición al motor. Los huecos del prompt ({fecha}) y la memoria van solo en
  * lo que viaja: el historial guarda el texto con el hueco. La marca de turno
  * no viaja: un proveedor estricto rechazaría el campo.
  */
 export function buildRequest(
   history: ChatMessage[],
-  options: {temperature: number; enableThinking: boolean},
+  options: {temperature: number; enableThinking: boolean; memory?: string | null},
   now: Date = new Date(),
 ): ChatRequest {
+  // La memoria va al final del prompt y, como {fecha}, solo en lo que viaja.
+  const tail = options.memory ? `\n\n${options.memory}` : '';
   return {
     messages: history.map((m, i) =>
       i === 0 && m.role === 'system' && typeof m.content === 'string'
-        ? {...m, content: fillPromptVars(m.content, now)}
+        ? {...m, content: fillPromptVars(m.content, now) + tail}
         : forEngine(m),
     ),
     temperature: options.temperature,

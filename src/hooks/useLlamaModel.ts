@@ -88,6 +88,8 @@ import {
 } from '../lib/search';
 import {
   DEFAULT_SYSTEM_PROMPT,
+  memoryForTurn,
+  rememberNotice,
   replaceSystemPrompt,
   seedHistory,
 } from '../lib/prompt';
@@ -114,6 +116,8 @@ import {
   hasGpuFailed,
   loadBackendChoice,
   loadActiveModel,
+  loadMemory,
+  addMemoryItem,
   loadProvider,
   loadModelRef,
   loadSettings,
@@ -384,6 +388,12 @@ export function useLlamaModel(): UseLlamaModel {
       modelName: () => modelNameRef.current,
       fallbacks: () => fallbackEnginesFor(engineRef.current),
       engineLabel: remoteLabel,
+      memory: engine => memoryForTurn(loadMemory(), engine.kind === 'remote'),
+      remember: fact => {
+        const refusal = addMemoryItem(fact, 'ia');
+        console.info(`[recordar] ${refusal ?? 'guardado'}: ${fact}`);
+        return rememberNotice(refusal, fact);
+      },
       onDropped: count => {
         // La UI lo anuncia: perder turnos en silencio es lo que hacía que
         // el modelo olvidara el código que acababa de escribir.

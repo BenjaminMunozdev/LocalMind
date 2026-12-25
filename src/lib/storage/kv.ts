@@ -50,6 +50,8 @@ export const KEYS = {
   litertBackendChoice: 'litert.backendChoice',
   /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */
   searchApi: 'search.api',
+  /** Memoria del usuario: los datos y sus interruptores, como un solo JSON. */
+  memory: 'memory',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */

@@ -7,7 +7,7 @@
  *
  * - kv: el almacén y sus claves.
  * - schema: abrirlo migrado (`ready`).
- * - models, settings, providers, search: lo de cada área.
+ * - models, settings, providers, search, memory: lo de cada área.
  */
 
 export {SCHEMA_VERSION} from './kv';
@@ -16,3 +16,4 @@ export * from './models';
 export * from './settings';
 export * from './providers';
 export * from './search';
+export * from './memory';

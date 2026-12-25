@@ -275,3 +275,32 @@ it('hostOf saca el host de la URL base', () => {
   expect(hostOf('https://openrouter.ai/api/v1')).toBe('openrouter.ai');
   expect(hostOf('https://pc.tail1234.ts.net/v1')).toBe('pc.tail1234.ts.net');
 });
+
+describe('cadena de respaldo', () => {
+  const {loadFallbacks, setFallback, MAX_FALLBACKS} = require('../src/lib/storage');
+
+  it('guarda en orden, sin repetidos y hasta el tope', () => {
+    setFallback('a', 'm1', true);
+    setFallback('b', 'm2', true);
+    setFallback('a', 'm1', true);
+    for (let i = 0; i < MAX_FALLBACKS + 2; i++) {
+      setFallback('c', `x${i}`, true);
+    }
+    const chain = loadFallbacks();
+    expect(chain).toHaveLength(MAX_FALLBACKS);
+    expect(chain.slice(0, 2)).toEqual([
+      {providerId: 'b', modelId: 'm2'},
+      {providerId: 'a', modelId: 'm1'},
+    ]);
+    setFallback('b', 'm2', false);
+    expect(loadFallbacks()[0]).toEqual({providerId: 'a', modelId: 'm1'});
+  });
+
+  it('borrar un proveedor lo saca de la cadena', async () => {
+    const p = await saveProvider(newDraft());
+    setFallback(p.id, 'llama', true);
+    setFallback('otro', 'm', true);
+    await deleteProvider(p.id);
+    expect(loadFallbacks()).toEqual([{providerId: 'otro', modelId: 'm'}]);
+  });
+});

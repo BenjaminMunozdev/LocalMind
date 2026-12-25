@@ -131,6 +131,7 @@ export function removeProvider(id: string): void {
     const active = loadActiveModel();
     s.set(KEYS.providers, JSON.stringify(providers));
     s.set(KEYS.favorites, JSON.stringify(favorites));
+    s.set(KEYS.fallbacks, JSON.stringify(loadFallbacks().filter(f => f.providerId !== id)));
     s.remove(KEYS.catalog + id);
     if (active?.kind === 'remote' && active.providerId === id) {
       s.remove(KEYS.modelActive);
@@ -176,6 +177,39 @@ export function setFavorite(
       KEYS.favorites,
       JSON.stringify(favorite ? [...rest, {providerId, modelId}] : rest),
     );
+  } catch {
+    // Nada que hacer.
+  }
+}
+
+/* ─── Respaldo ─── */
+
+/** Cuántos modelos de respaldo se prueban como mucho en un turno. */
+export const MAX_FALLBACKS = 3;
+
+/** En el orden en que se prueban. Nunca lanza. */
+export function loadFallbacks(): FavoriteModel[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  return readJsonArray(s, KEYS.fallbacks, isFavorite).slice(0, MAX_FALLBACKS);
+}
+
+/** Lo agrega al final de la cadena, o lo quita. Pasado el tope, no agrega. */
+export function setFallback(providerId: string, modelId: string, on: boolean): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    const rest = loadFallbacks().filter(
+      f => !(f.providerId === providerId && f.modelId === modelId),
+    );
+    if (on && rest.length >= MAX_FALLBACKS) {
+      return;
+    }
+    s.set(KEYS.fallbacks, JSON.stringify(on ? [...rest, {providerId, modelId}] : rest));
   } catch {
     // Nada que hacer.
   }

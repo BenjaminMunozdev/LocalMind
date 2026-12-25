@@ -24,6 +24,8 @@ export const KEYS = {
   providers: 'remote.providers',
   /** Modelos remotos marcados como favoritos. */
   favorites: 'remote.favorites',
+  /** Modelos remotos de respaldo, en el orden en que se prueban. */
+  fallbacks: 'remote.fallbacks',
   /** Prefijo; la clave completa lleva el id del proveedor. */
   catalog: 'remote.catalog.',
   chatIndex: 'chat.index',

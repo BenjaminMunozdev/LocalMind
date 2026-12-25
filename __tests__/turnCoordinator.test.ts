@@ -146,3 +146,107 @@ describe('coordinador del turno', () => {
     expect(engine.stop).not.toHaveBeenCalled();
   });
 });
+
+describe('respaldo de proveedores', () => {
+  const { ProviderError } = require('../src/lib/openai/errors');
+
+  /** Un remoto que falla con `kind` antes de escribir, o a mitad si `after`. */
+  function failing(kind: string, after = '') {
+    return {
+      kind: 'remote' as const,
+      acceptsImages: false,
+      calls: 0,
+      async complete(
+        _req: unknown,
+        onDelta: (d: { content?: string }) => void,
+      ) {
+        this.calls++;
+        if (after) {
+          onDelta({ content: after });
+        }
+        throw new ProviderError(kind, `falló ${kind}`);
+      },
+      stop: jest.fn(async () => {}),
+      whenIdle: async () => {},
+      release: async () => {},
+    };
+  }
+  // El mismo objeto: el contador de llamadas vive en él.
+  const remote = (answers: string[]) =>
+    Object.assign(fakeEngine(answers), {
+      kind: 'remote',
+    }) as unknown as ChatEngine & {
+      calls: number;
+    };
+
+  function withChain(primary: ChatEngine, chain: ChatEngine[]) {
+    const ctx = setup(primary);
+    const names = new Map<ChatEngine, string>([
+      [primary, 'groq'],
+      ...chain.map((e, i) => [e, `respaldo${i + 1}`] as [ChatEngine, string]),
+    ]);
+    const deps: TurnDeps = {
+      ...ctx.deps,
+      fallbacks: jest.fn(() => [...chain]),
+      engineLabel: (e: ChatEngine) => names.get(e) ?? '?',
+    };
+    return { ...ctx, deps, turn: createTurnCoordinator(deps) };
+  }
+
+  it('si el del turno falla antes de escribir, sigue con el siguiente y lo avisa', async () => {
+    const backup = remote(['hola desde el respaldo']);
+    const { turn, history } = withChain(failing('credits'), [backup]);
+    const tokens: string[] = [];
+    const shown = await turn.run({
+      text: 'hola',
+      onToken: t => tokens.push(t),
+    });
+
+    const notice = '\n> [groq falló (sin saldo) · sigue con respaldo1]\n';
+    expect(shown).toBe(notice + 'hola desde el respaldo');
+    expect(tokens.join('')).toBe(shown);
+    // El aviso es de la app: no entra en lo que lee el modelo.
+    expect(history().at(-1)).toEqual({
+      role: 'assistant',
+      content: 'hola desde el respaldo',
+    });
+  });
+
+  it('recorre la cadena en orden y, si todos fallan, deja el último error', async () => {
+    const second = failing('rateLimit');
+    const third = failing('server');
+    const { turn } = withChain(failing('network'), [second, third]);
+    await expect(turn.run({ text: 'hola', onToken: () => {} })).rejects.toThrow(
+      'falló server',
+    );
+    expect(second.calls).toBe(1);
+    expect(third.calls).toBe(1);
+  });
+
+  it('no cambia si el fallo llega con la respuesta a medias', async () => {
+    const backup = remote(['no debería']);
+    const { turn } = withChain(failing('network', 'empezó a '), [backup]);
+    await expect(turn.run({ text: 'hola', onToken: () => {} })).rejects.toThrow(
+      'falló network',
+    );
+    expect(backup.calls).toBe(0);
+  });
+
+  it('una petición mal formada no salta al siguiente', async () => {
+    const backup = remote(['no debería']);
+    const { turn, deps } = withChain(failing('badRequest'), [backup]);
+    await expect(turn.run({ text: 'hola', onToken: () => {} })).rejects.toThrow(
+      'falló badRequest',
+    );
+    expect(deps.fallbacks).not.toHaveBeenCalled();
+  });
+
+  it('tras una búsqueda responde el respaldo que funcionó', async () => {
+    const backup = remote(['[BUSCAR:clima]', 'hace sol']);
+    const { turn } = withChain(failing('timeout'), [backup]);
+    const shown = await turn.run({ text: 'hola', onToken: () => {} });
+    expect(backup.calls).toBe(2);
+    expect(shown).toContain('no respondió');
+    expect(shown).toContain('hace sol');
+  });
+});

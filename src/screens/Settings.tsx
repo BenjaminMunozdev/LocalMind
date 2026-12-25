@@ -25,6 +25,7 @@ import {
 } from '../lib/secrets';
 import {SEARCH_API_SECRET} from '../lib/search';
 import {
+  displayModelId,
   hostOf,
   keyNeedsAttention,
   keyStateLabel,
@@ -37,8 +38,14 @@ import {
   DECOR_OPACITY,
   MAX_DECORATIONS,
   WALLPAPER_VEIL,
+  loadFallbacks,
+  loadFavorites,
+  loadProvider,
   loadProviders,
   loadSearchApi,
+  MAX_FALLBACKS,
+  setFallback,
+  type FavoriteModel,
   MAX_PROVIDERS,
   saveSearchApi,
   TEMPERATURE_MAX,
@@ -414,6 +421,77 @@ function ProviderRow({
         {keyState !== undefined ? ` · ${keyStateLabel(keyState)}` : ''}
       </Text>
     </Pressable>
+  );
+}
+
+/* ─── Respaldo ─── */
+
+function modelLabel(m: FavoriteModel): string {
+  return `${loadProvider(m.providerId)?.name ?? '?'} · ${displayModelId(m.modelId)}`;
+}
+
+const sameModel = (a: FavoriteModel) => (b: FavoriteModel) =>
+  a.providerId === b.providerId && a.modelId === b.modelId;
+
+/**
+ * La cadena de respaldo: remotos que siguen la respuesta si el elegido falla
+ * antes de escribir. Se eligen entre los favoritos y se prueban en el orden
+ * en que se agregaron.
+ */
+function FallbackSection() {
+  const s = useStyles(makeStyles);
+  const [chain, setChain] = useState<FavoriteModel[]>(() => loadFallbacks());
+  const candidates = loadFavorites().filter(f => !chain.some(sameModel(f)));
+  const toggle = (m: FavoriteModel, on: boolean) => {
+    setFallback(m.providerId, m.modelId, on);
+    setChain(loadFallbacks());
+  };
+  return (
+    <View style={s.card}>
+      <View style={[s.cardPad, s.rowDivider]}>
+        <Text style={s.help}>
+          si el modelo remoto falla antes de responder (sin saldo, límite de
+          peticiones, servidor caído, sin red o clave inválida), la respuesta
+          sigue con estos, en orden. vale solo para ese mensaje
+        </Text>
+      </View>
+      {chain.map((m, i) => (
+        <View key={`${m.providerId}/${m.modelId}`} style={[s.row, s.rowDivider]}>
+          <View style={s.controlRow}>
+            <Text style={s.controlLabel} numberOfLines={1}>
+              {`${i + 1}. ${modelLabel(m)}`}
+            </Text>
+            <Pressable
+              testID={`fallback-remove-${i}`}
+              onPress={() => toggle(m, false)}
+              accessibilityRole="button"
+              hitSlop={space.unit * 3}>
+              <Text style={s.actionText}>quitar</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+      {chain.length < MAX_FALLBACKS &&
+        candidates.map(m => (
+          <Pressable
+            key={`${m.providerId}/${m.modelId}`}
+            testID={`fallback-add-${m.providerId}/${m.modelId}`}
+            onPress={() => toggle(m, true)}
+            accessibilityRole="button"
+            style={({pressed}) => [s.row, s.rowDivider, pressed && s.pressed]}>
+            <Text style={s.actionText} numberOfLines={1}>
+              {`+ ${modelLabel(m)}`}
+            </Text>
+          </Pressable>
+        ))}
+      {chain.length === 0 && candidates.length === 0 && (
+        <View style={s.cardPad}>
+          <Text style={s.providerEmpty}>
+            marca modelos remotos como favoritos en el selector para elegirlos aquí
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -904,6 +982,12 @@ export default function Settings({
             )}
           </View>
         </Section>
+
+        {providers.length > 0 && (
+          <Section label="RESPALDO">
+            <FallbackSection />
+          </Section>
+        )}
 
         <Section label="REGISTRO">
           <View style={s.card}>

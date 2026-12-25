@@ -18,6 +18,7 @@ const FILTERS: {id: LogFilter; label: string}[] = [
   {id: 'todo', label: 'todo'},
   {id: 'busqueda', label: 'búsquedas'},
   {id: 'modelo', label: 'modelo'},
+  {id: 'proveedor', label: 'proveedor'},
   {id: 'turno', label: 'respuestas'},
   {id: 'memoria', label: 'memoria'},
   {id: 'errores', label: 'errores'},

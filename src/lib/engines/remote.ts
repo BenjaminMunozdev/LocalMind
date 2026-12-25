@@ -9,7 +9,8 @@
 import type {ChatEngine, ChatRequest, ChatResult} from '../chat/types';
 import {streamChat, type ClientOptions, type ProviderConfig, type StreamCall} from '../openai/client';
 import {ProviderError} from '../openai/errors';
-import {resolveProviderConfig} from '../providers';
+import {displayModelId, resolveProviderConfig} from '../providers';
+import {loadFallbacks, loadProvider} from '../storage';
 
 export interface RemoteEngine extends ChatEngine {
   readonly kind: 'remote';
@@ -132,4 +133,25 @@ export function remoteEngineFor(providerId: string, model: string): ChatEngine {
     model,
     resolveConfig: () => resolveProviderConfig(providerId),
   });
+}
+
+/** "groq · llama-3.3-70b", para el aviso de un cambio de proveedor. */
+export function remoteLabel(engine: ChatEngine): string {
+  if (engine.kind !== 'remote') {
+    return 'el modelo';
+  }
+  const {providerId, model} = engine as RemoteEngine;
+  return `${loadProvider(providerId)?.name ?? 'el proveedor'} · ${displayModelId(model)}`;
+}
+
+/**
+ * Los motores de respaldo para un turno de `current`, en el orden de la
+ * cadena, sin repetirlo y sin los de un proveedor que ya no existe.
+ */
+export function fallbackEnginesFor(current: ChatEngine | null): ChatEngine[] {
+  const now = current?.kind === 'remote' ? (current as RemoteEngine) : null;
+  return loadFallbacks()
+    .filter(f => !(now && f.providerId === now.providerId && f.modelId === now.model))
+    .filter(f => loadProvider(f.providerId) !== null)
+    .map(f => remoteEngineFor(f.providerId, f.modelId));
 }

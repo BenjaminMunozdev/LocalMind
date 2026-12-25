@@ -478,3 +478,54 @@ describe('Ajustes', () => {
     });
   });
 });
+
+describe('respaldo', () => {
+  const storage = require('../src/lib/storage');
+
+  beforeEach(() => storage.resetAll());
+
+  it('elige el respaldo entre los favoritos, en orden, y lo quita', async () => {
+    const at = Date.now();
+    storage.upsertProvider({
+      id: 'g',
+      name: 'groq',
+      baseUrl: 'https://g.example/v1',
+      hasKey: false,
+      createdAt: at,
+    });
+    storage.upsertProvider({
+      id: 'o',
+      name: 'openrouter',
+      baseUrl: 'https://o.example/v1',
+      hasKey: false,
+      createdAt: at,
+    });
+    storage.setFavorite('g', 'llama', true);
+    storage.setFavorite('o', 'models/gemini', true);
+    const tree = await mount(makeLlm());
+
+    expect(textOf(tree)).toContain('+ groq · llama');
+    await ReactTestRenderer.act(async () => {
+      tree.root
+        .findByProps({ testID: 'fallback-add-o/models/gemini' })
+        .props.onPress();
+    });
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({ testID: 'fallback-add-g/llama' }).props.onPress();
+    });
+    expect(textOf(tree)).toContain('1. openrouter · gemini');
+    expect(textOf(tree)).toContain('2. groq · llama');
+    expect(storage.loadFallbacks()).toEqual([
+      { providerId: 'o', modelId: 'models/gemini' },
+      { providerId: 'g', modelId: 'llama' },
+    ]);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({ testID: 'fallback-remove-0' }).props.onPress();
+    });
+    expect(storage.loadFallbacks()).toEqual([
+      { providerId: 'g', modelId: 'llama' },
+    ]);
+    expect(textOf(tree)).toContain('+ openrouter · gemini');
+  });
+});

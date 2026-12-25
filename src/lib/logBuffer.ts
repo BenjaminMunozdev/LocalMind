@@ -19,7 +19,14 @@ export interface LogEntry {
   text: string;
 }
 
-export type LogFilter = 'todo' | 'busqueda' | 'modelo' | 'turno' | 'memoria' | 'errores';
+export type LogFilter =
+  | 'todo'
+  | 'busqueda'
+  | 'modelo'
+  | 'proveedor'
+  | 'turno'
+  | 'memoria'
+  | 'errores';
 
 /** Ruido de diagnóstico: está en el archivo, pero no le dice nada al usuario. */
 const HIDDEN = new Set(['historial', 'memoria-diag', 'bench', 'app']);

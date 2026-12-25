@@ -79,7 +79,7 @@ import {
   planLoad,
   usableTotalBytes,
 } from '../lib/engines/loadPlan';
-import {remoteEngineFor} from '../lib/engines/remote';
+import {fallbackEnginesFor, remoteEngineFor, remoteLabel} from '../lib/engines/remote';
 import {deleteImages, sweepImages} from '../lib/images';
 import {catalogContextOf, displayModelId, providerTagOf} from '../lib/providers';
 import {
@@ -382,6 +382,8 @@ export function useLlamaModel(): UseLlamaModel {
       requestOptions: () => settingsRef.current,
       search: (query, options) => ejecutarBusqueda(query, options, keepSources),
       modelName: () => modelNameRef.current,
+      fallbacks: () => fallbackEnginesFor(engineRef.current),
+      engineLabel: remoteLabel,
       onDropped: count => {
         // La UI lo anuncia: perder turnos en silencio es lo que hacía que
         // el modelo olvidara el código que acababa de escribir.

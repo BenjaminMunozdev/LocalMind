@@ -27,7 +27,7 @@ import {
 } from '../chats';
 import {readAvailableMemory} from '../deviceMemory';
 import {PROMPT_EXAMPLE_QUERY} from '../prompt/defaults';
-import {ProviderError} from '../openai/errors';
+import {ProviderError, type ProviderErrorKind} from '../openai/errors';
 import {buildRequest} from '../prompt';
 import {
   CommandInterceptor,
@@ -46,6 +46,25 @@ import {toStats, type GenerationStats} from './stats';
 /** Cada cuánto el registro anota la memoria libre mientras genera. */
 const TURN_MEMORY_LOG_MS = 10_000;
 
+/**
+ * Fallos de un proveedor que dejan probar con el siguiente de la cadena de
+ * respaldo, con lo que dice el aviso. La ventana llena tiene su propio
+ * recorte, y una petición mal formada fallaría igual en otro.
+ */
+const FALLBACK_REASONS: Partial<Record<ProviderErrorKind, string>> = {
+  auth: 'clave inválida',
+  credits: 'sin saldo',
+  rateLimit: 'demasiadas peticiones',
+  server: 'error del servidor',
+  network: 'sin conexión',
+  timeout: 'no respondió',
+};
+
+/** El aviso del cambio de proveedor; lo escribe la app, como los de búsqueda. */
+export function fallbackNotice(from: string, reason: string, to: string): string {
+  return `\n> [${from} falló (${reason}) · sigue con ${to}]\n`;
+}
+
 /** Qué ocupa al motor: un turno de la conversación o una completion aparte. */
 export type TurnKind = 'turn' | 'aside';
 
@@ -61,6 +80,13 @@ export interface TurnDeps {
   search(query: string, options: SearchOptions): Promise<string>;
   /** Para el registro. */
   modelName(): string | null;
+  /**
+   * Remotos de respaldo, en orden, para cuando el del turno falla antes de
+   * escribir. Solo se piden con un remoto, y al primer fallo.
+   */
+  fallbacks?(): ChatEngine[];
+  /** "groq · llama-3.3-70b", para el aviso del cambio. */
+  engineLabel?(engine: ChatEngine): string;
   /** Mensajes que salieron de la ventana. */
   onDropped(count: number): void;
   /** Métricas de la respuesta que el usuario tiene delante; null si no valen. */
@@ -97,6 +123,8 @@ export interface TurnCoordinator {
 
 export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
   let busy = false;
+  /** El motor que responde ahora: el del turno, o uno de respaldo. */
+  let running: ChatEngine | null = null;
 
   const run = async ({
     text,
@@ -120,6 +148,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     const local = origin === 'local';
 
     busy = true;
+    running = turnEngine;
     deps.onStart(turnEngine, 'turn');
 
     /** Trozos que entregó el motor en el turno, para el registro. */
@@ -212,6 +241,48 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       }
     };
 
+    /** El que responde en este turno; cambia si el del turno falla. */
+    let active = turnEngine;
+    let chain: ChatEngine[] | null = null;
+    const label = (engine: ChatEngine) => deps.engineLabel?.(engine) ?? 'el proveedor';
+
+    /**
+     * Una completion que, si el proveedor falla antes de escribir nada,
+     * sigue con el siguiente de la cadena de respaldo. El cambio vale para
+     * el resto del turno (la respuesta tras una búsqueda) y no para el
+     * siguiente. Devuelve también los avisos que escribió.
+     */
+    const complete = async (
+      target: CommandInterceptor,
+    ): Promise<{result: ChatResult; notice: string}> => {
+      let notice = '';
+      for (;;) {
+        try {
+          return {result: await completeFitting(active, target), notice};
+        } catch (err) {
+          const reason =
+            err instanceof ProviderError ? FALLBACK_REASONS[err.kind] : undefined;
+          if (!reason || local || target.getEmittedText() !== '') {
+            throw err;
+          }
+          chain ??= deps.fallbacks?.() ?? [];
+          const next = chain.shift();
+          if (!next) {
+            throw err;
+          }
+          console.info(
+            `[proveedor] ${label(active)} falló (${reason}: ${(err as Error).message}) · ` +
+              `sigue con ${label(next)}`,
+          );
+          const line = fallbackNotice(label(active), reason, label(next));
+          onToken(line);
+          notice += line;
+          active = next;
+          running = next;
+        }
+      }
+    };
+
     // Una sola búsqueda por turno: en cuanto se captura una consulta,
     // esta referencia queda puesta y la completion de seguimiento corre
     // con la intercepción desactivada.
@@ -228,7 +299,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
               query.trim().toLowerCase() === PROMPT_EXAMPLE_QUERY ? freshQuery(text) : query;
             // Aborta la generación: la completion RESUELVE con
             // `interrupted: true`, no rechaza.
-            deps.engine()?.stop().catch(() => {});
+            active.stop().catch(() => {});
           }
         : onSearchCommand,
     );
@@ -242,16 +313,13 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
      * literal, y Gemma 4 E2B reincide justo cuando la búsqueda no trajo
      * nada, que es cuando menos se entiende.
      */
-    const answerWithResults = async (
-      engine: ChatEngine,
-      uiPrefix: string,
-    ): Promise<string> => {
-      let uiText = uiPrefix;
+    const answerWithResults = async (uiPrefix: string): Promise<string> => {
       let searchedAgain = false;
       const followUp = new CommandInterceptor(onToken, () => {
         searchedAgain = true;
       });
-      const followResult = await completeFitting(engine, followUp);
+      const {result: followResult, notice} = await complete(followUp);
+      let uiText = uiPrefix + notice;
       followUp.flush();
       if (searchedAgain && followUp.getEmittedText().trim() === '') {
         // Sin nada más que el comando, la respuesta quedaría en blanco.
@@ -333,10 +401,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         if (failed) {
           onToken(failed);
         }
-        return await answerWithResults(engine, SEARCH_FEEDBACK + failed);
+        return await answerWithResults(SEARCH_FEEDBACK + failed);
       }
 
-      const result = await completeFitting(turnEngine, interceptor);
+      const {result, notice} = await complete(interceptor);
       interceptor.flush();
 
       // `interrupted` sin consulta pendiente = el usuario pulsó detener.
@@ -352,7 +420,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
           toStats(result, origin, result.interrupted, stoppedByUser),
           result.contextTokens,
         );
-        return interceptor.getEmittedText();
+        return notice + interceptor.getEmittedText();
       }
 
       /* ── Rama RAG ── */
@@ -360,7 +428,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       // El feedback visual lo emite quien llama, no el interceptor,
       // para que no aparezca en la completion de seguimiento.
       onToken(SEARCH_FEEDBACK);
-      const uiText = interceptor.getEmittedText() + SEARCH_FEEDBACK;
+      const uiText = notice + interceptor.getEmittedText() + SEARCH_FEEDBACK;
 
       const searchResult = await deps.search(
         pendingQuery,
@@ -385,7 +453,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       if (failed) {
         onToken(failed);
       }
-      return await answerWithResults(engine, uiText + failed);
+      return await answerWithResults(uiText + failed);
     } catch (err: any) {
       // Solo errores reales: la interrupción ya no pasa por aquí.
       // Una generación fallida no deja métrica válida que mostrar.
@@ -398,6 +466,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         clearInterval(memoryLog);
       }
       busy = false;
+      running = null;
       deps.onEnd(turnEngine, 'turn');
     }
   };
@@ -424,7 +493,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     run,
     aside,
     async stop() {
-      const engine = deps.engine();
+      const engine = running ?? deps.engine();
       if (engine && busy) {
         await engine.stop();
       }
@@ -434,6 +503,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     },
     forceIdle() {
       busy = false;
+      running = null;
     },
   };
 }

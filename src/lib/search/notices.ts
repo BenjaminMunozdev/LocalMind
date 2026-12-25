@@ -22,6 +22,13 @@ export const SEARCH_AGAIN_FEEDBACK =
 export const RELEASED_FEEDBACK =
   '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
 
+/** Mientras la app lee el enlace que mandó el usuario. */
+export function linkFeedback(host: string): string {
+  return `\n> [Leyendo ${host}...]\n`;
+}
+
+export const LINK_FAILED_FEEDBACK = '\n> [No pude leer la página. La respuesta no trae su contenido.]\n';
+
 export const FAILED_FEEDBACK_LEAD = '\n> [La búsqueda falló: ';
 
 /**

@@ -189,26 +189,94 @@ export async function readPage(
   if (maxChars <= 0 || !/^https?:\/\//i.test(url)) {
     return null;
   }
+  const page = await firstMarkdown(url, trace);
+  if (!page) {
+    return null;
+  }
+  const text = pickPassages(page.md, query, maxChars);
+  trace?.push(
+    text
+      ? `página ${page.via} ${text.length} car. de ${page.md.length}`
+      : `página ${page.via} sin párrafos del tema`,
+  );
+  // Leída pero sin el tema: otra fuente traería la misma página.
+  return text ? {url, via: page.via, text} : null;
+}
+
+/** La página en markdown, de la primera fuente que la lea. Nunca lanza. */
+async function firstMarkdown(
+  url: string,
+  trace?: string[],
+): Promise<{via: PageExcerpt['via']; md: string} | null> {
   try {
     for (const [via, read] of [
       ['you', viaYou],
       ['jina', viaJina],
     ] as const) {
       const md = await read(url, trace);
-      if (md === null) {
-        continue;
+      if (md !== null) {
+        return {via, md};
       }
-      const text = pickPassages(md, query, maxChars);
-      trace?.push(
-        text
-          ? `página ${via} ${text.length} car. de ${md.length}`
-          : `página ${via} sin párrafos del tema`,
-      );
-      // Leída pero sin el tema: otra fuente traería la misma página.
-      return text ? {url, via, text} : null;
     }
   } catch {
     trace?.push('página falló: error inesperado');
   }
   return null;
+}
+
+/** Un párrafo más corto suele ser menú, pie o botón, no el contenido. */
+const MIN_BODY_PARAGRAPH = 40;
+
+/**
+ * El comienzo del contenido de la página, hasta `maxChars`: para resumir un
+ * enlace no hay consulta con qué elegir párrafos, y lo principal va arriba.
+ */
+export function headOf(markdown: string, maxChars: number): string {
+  const chosen: string[] = [];
+  let used = 0;
+  for (const raw of plain(markdown).split(/\n\s*\n/)) {
+    const p = raw.replace(/\s*\n\s*/g, ' ').trim();
+    if (p.length < MIN_BODY_PARAGRAPH) {
+      continue;
+    }
+    if (used + p.length > maxChars) {
+      chosen.push(cutAt(p, maxChars - used));
+      break;
+    }
+    chosen.push(p);
+    used += p.length + 1;
+  }
+  return chosen.filter(Boolean).join('\n');
+}
+
+function cutAt(text: string, max: number): string {
+  if (max < MIN_BODY_PARAGRAPH) {
+    return '';
+  }
+  const head = text.slice(0, max);
+  const space = head.lastIndexOf(' ');
+  return `${(space > max * 0.6 ? head.slice(0, space) : head).trim()}…`;
+}
+
+/**
+ * Lee el enlace que mandó el usuario y devuelve el comienzo de su contenido,
+ * o null si no se pudo leer o no trae texto. Nunca lanza.
+ */
+export async function readLink(
+  url: string,
+  maxChars: number,
+  trace?: string[],
+): Promise<PageExcerpt | null> {
+  if (maxChars <= 0 || !/^https?:\/\//i.test(url)) {
+    return null;
+  }
+  const page = await firstMarkdown(url, trace);
+  if (!page) {
+    return null;
+  }
+  const text = headOf(page.md, maxChars);
+  trace?.push(
+    text ? `enlace ${page.via} ${text.length} car. de ${page.md.length}` : `enlace ${page.via} sin texto`,
+  );
+  return text ? {url, via: page.via, text} : null;
 }

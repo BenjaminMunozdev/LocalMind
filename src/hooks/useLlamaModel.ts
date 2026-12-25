@@ -84,6 +84,7 @@ import {deleteImages, sweepImages} from '../lib/images';
 import {catalogContextOf, displayModelId, providerTagOf} from '../lib/providers';
 import {
   ejecutarBusqueda,
+  leerEnlace,
   type SearchSource,
 } from '../lib/search';
 import {
@@ -385,6 +386,7 @@ export function useLlamaModel(): UseLlamaModel {
       lowMemory: () => lowMemoryRef.current,
       requestOptions: () => settingsRef.current,
       search: (query, options) => ejecutarBusqueda(query, options, keepSources),
+      readLink: leerEnlace,
       modelName: () => modelNameRef.current,
       fallbacks: () => fallbackEnginesFor(engineRef.current),
       engineLabel: remoteLabel,

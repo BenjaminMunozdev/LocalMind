@@ -23,7 +23,7 @@
 import {fetchText} from '../http';
 import {readSecret} from '../secrets';
 import {loadSearchApi, type SearchApi} from '../storage';
-import {readPage, type PageExcerpt} from './webPage';
+import {readLink, readPage, type PageExcerpt} from './webPage';
 import {callYou} from './youcom';
 
 export interface SearchItem {
@@ -579,9 +579,19 @@ export const PAGE_CHARS_FAST = 2400;
 export const SNIPPET_CHARS_SLOW = 160;
 export const SNIPPET_CHARS_FAST = MAX_SNIPPET;
 
+/**
+ * Un enlace que mandó el usuario se lee más que la página de un resultado:
+ * la pregunta es sobre él. En CPU, 2000 caracteres son unos 600 tokens,
+ * más de un minuto de lectura en un 4B.
+ */
+export const LINK_CHARS_SLOW = 2000;
+export const LINK_CHARS_FAST = 8000;
+
 export interface SearchOptions {
   /** Tope del trozo de página; 0 no la lee. */
   pageChars?: number;
+  /** Tope de lo que se lee de un enlace del usuario. */
+  linkChars?: number;
   /** Tope de cada resumen. */
   snippetChars?: number;
 }
@@ -660,4 +670,32 @@ function logOutcome(
       `fuentes: ${trace.join(' · ')} ` +
       `al modelo: ${message.split('\n').join(' ⏎ ')}`,
   );
+}
+
+/**
+ * Lee el enlace del usuario y devuelve el mensaje para el modelo, y si se
+ * pudo leer. Nunca lanza.
+ */
+export async function leerEnlace(
+  url: string,
+  options: SearchOptions = {},
+): Promise<{message: string; ok: boolean}> {
+  const started = Date.now();
+  const trace: string[] = [];
+  const page = await readLink(url, options.linkChars ?? LINK_CHARS_SLOW, trace);
+  trace.push(`${((Date.now() - started) / 1000).toFixed(1)} s`);
+  console.info(`[busqueda] enlace ${page ? 'leído' : 'falló'} url="${url}" fuentes: ${trace.join(' · ')}`);
+  return page
+    ? {
+        ok: true,
+        message:
+          `Contenido de la página ${url} (el comienzo, leído por la app):\n${page.text}\n\n` +
+          'Responde al mensaje del usuario con este contenido.',
+      }
+    : {
+        ok: false,
+        message:
+          `No se pudo leer la página ${url}. Dile al usuario que no pudiste abrirla ` +
+          'y que pegue el texto si quiere que lo leas. No inventes lo que dice.',
+      };
 }

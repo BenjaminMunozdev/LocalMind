@@ -33,6 +33,10 @@ import {
   CommandInterceptor,
   failedFeedback,
   freshQuery,
+  LINK_FAILED_FEEDBACK,
+  linkFeedback,
+  linkHost,
+  linkIn,
   RELEASED_FEEDBACK,
   SEARCH_AGAIN_FEEDBACK,
   SEARCH_FEEDBACK,
@@ -78,6 +82,8 @@ export interface TurnDeps {
   requestOptions(): {temperature: number; enableThinking: boolean};
   /** Busca y devuelve el texto para el modelo. Las fuentes las guarda quien busca. */
   search(query: string, options: SearchOptions): Promise<string>;
+  /** Lee un enlace del usuario: el mensaje para el modelo y si se leyó. */
+  readLink?(url: string, options: SearchOptions): Promise<{message: string; ok: boolean}>;
   /** Para el registro. */
   modelName(): string | null;
   /**
@@ -393,6 +399,30 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       : null;
 
     try {
+      /* ── Enlace del usuario: la app lo lee antes de preguntar ── */
+
+      const link = useBuiltInSearch && !images?.length ? linkIn(text) : null;
+      if (link && deps.readLink) {
+        const reading = linkFeedback(linkHost(link));
+        onToken(reading);
+        const page = await deps.readLink(link, searchOptions);
+        if (deps.engine() !== turnEngine) {
+          onToken(RELEASED_FEEDBACK);
+          return reading + RELEASED_FEEDBACK;
+        }
+        const merged = withResultsInQuestion(deps.history.get(), text, page.message);
+        if (merged) {
+          deps.history.set(merged);
+        } else {
+          pushMessage({role: 'user', content: page.message});
+        }
+        const failed = page.ok ? '' : LINK_FAILED_FEEDBACK;
+        if (failed) {
+          onToken(failed);
+        }
+        return await answerWithResults(reading + failed);
+      }
+
       /* ── Búsqueda antes de preguntar ── */
 
       if (

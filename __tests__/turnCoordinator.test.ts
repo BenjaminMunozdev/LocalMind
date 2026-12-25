@@ -250,3 +250,33 @@ describe('respaldo de proveedores', () => {
     expect(shown).toContain('hace sol');
   });
 });
+
+describe('enlace del usuario', () => {
+  it('lee la página antes de preguntar y la pone junto a la pregunta', async () => {
+    const engine = fakeEngine(['resumen listo']);
+    const {deps, history} = setup(engine);
+    const readLink = jest.fn(async () => ({message: 'contenido de la página', ok: true}));
+    const linked = createTurnCoordinator({...deps, readLink});
+    const shown = await linked.run({
+      text: 'resume esto https://www.ejemplo.cl/nota?x=1.',
+      onToken: () => {},
+    });
+
+    expect(readLink).toHaveBeenCalledWith('https://www.ejemplo.cl/nota?x=1', expect.any(Object));
+    expect(deps.search).not.toHaveBeenCalled();
+    expect(shown).toContain('[Leyendo ejemplo.cl...]');
+    expect(shown).toContain('resumen listo');
+    expect(history().find(m => m.role === 'user')?.content).toContain('contenido de la página');
+  });
+
+  it('si no pudo leerla, lo avisa y el modelo responde igual', async () => {
+    const {deps} = setup(fakeEngine(['no pude abrirla']));
+    const readLink = jest.fn(async () => ({message: 'no se pudo', ok: false}));
+    const shown = await createTurnCoordinator({...deps, readLink}).run({
+      text: 'https://ejemplo.cl',
+      onToken: () => {},
+    });
+    expect(shown).toContain('No pude leer la página');
+    expect(shown).toContain('no pude abrirla');
+  });
+});

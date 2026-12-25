@@ -507,24 +507,24 @@ describe('respaldo', () => {
     expect(textOf(tree)).toContain('+ groq · llama');
     await ReactTestRenderer.act(async () => {
       tree.root
-        .findByProps({ testID: 'fallback-add-o/models/gemini' })
+        .findByProps({testID: 'fallback-add-o/models/gemini'})
         .props.onPress();
     });
     await ReactTestRenderer.act(async () => {
-      tree.root.findByProps({ testID: 'fallback-add-g/llama' }).props.onPress();
+      tree.root.findByProps({testID: 'fallback-add-g/llama'}).props.onPress();
     });
     expect(textOf(tree)).toContain('1. openrouter · gemini');
     expect(textOf(tree)).toContain('2. groq · llama');
     expect(storage.loadFallbacks()).toEqual([
-      { providerId: 'o', modelId: 'models/gemini' },
-      { providerId: 'g', modelId: 'llama' },
+      {providerId: 'o', modelId: 'models/gemini'},
+      {providerId: 'g', modelId: 'llama'},
     ]);
 
     await ReactTestRenderer.act(async () => {
-      tree.root.findByProps({ testID: 'fallback-remove-0' }).props.onPress();
+      tree.root.findByProps({testID: 'fallback-remove-0'}).props.onPress();
     });
     expect(storage.loadFallbacks()).toEqual([
-      { providerId: 'g', modelId: 'llama' },
+      {providerId: 'g', modelId: 'llama'},
     ]);
     expect(textOf(tree)).toContain('+ openrouter · gemini');
   });

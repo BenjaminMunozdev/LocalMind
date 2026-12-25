@@ -256,6 +256,20 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       target: CommandInterceptor,
     ): Promise<{result: ChatResult; notice: string}> => {
       let notice = '';
+      const tried: string[] = [];
+      /**
+       * Si falla el último, el error reemplaza lo escrito en pantalla, avisos
+       * incluidos: el mensaje dice entonces qué se probó.
+       */
+      const giveUp = (err: unknown): unknown => {
+        if (tried.length === 0 || !(err instanceof Error)) {
+          return err;
+        }
+        const message = `probé ${[...tried, label(active)].join(', ')} y fallaron todos. el último: ${err.message}`;
+        return err instanceof ProviderError
+          ? new ProviderError(err.kind, message, {status: err.status})
+          : new Error(message);
+      };
       for (;;) {
         try {
           return {result: await completeFitting(active, target), notice};
@@ -263,13 +277,14 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
           const reason =
             err instanceof ProviderError ? FALLBACK_REASONS[err.kind] : undefined;
           if (!reason || local || target.getEmittedText() !== '') {
-            throw err;
+            throw giveUp(err);
           }
           chain ??= deps.fallbacks?.() ?? [];
           const next = chain.shift();
           if (!next) {
-            throw err;
+            throw giveUp(err);
           }
+          tried.push(label(active));
           console.info(
             `[proveedor] ${label(active)} falló (${reason}: ${(err as Error).message}) · ` +
               `sigue con ${label(next)}`,

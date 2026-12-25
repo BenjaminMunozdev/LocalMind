@@ -458,7 +458,7 @@ function FallbackSection() {
       {chain.map((m, i) => (
         <View key={`${m.providerId}/${m.modelId}`} style={[s.row, s.rowDivider]}>
           <View style={s.controlRow}>
-            <Text style={s.controlLabel} numberOfLines={1}>
+            <Text style={[s.controlLabel, s.shrink]} numberOfLines={1}>
               {`${i + 1}. ${modelLabel(m)}`}
             </Text>
             <Pressable
@@ -1174,6 +1174,8 @@ const makeStyles = (t: Theme) =>
     },
     editText: {...type.secondary, color: t.text.primary},
     actionText: {...type.label, color: t.text.secondary},
+    /** Un nombre largo se corta y no empuja lo que tiene al lado. */
+    shrink: {flexShrink: 1, marginRight: U.rowGap},
 
     searchRow: {flexDirection: 'row', alignItems: 'center', gap: U.rowGap},
     searchValue: {

@@ -668,6 +668,7 @@ export default function Conversation({
   onOpenChess,
   arranging = false,
   onArrangeClose,
+  shared = null,
 }: {
   llm: UseLlamaModel;
   onOpenModels: () => void;
@@ -678,6 +679,8 @@ export default function Conversation({
   /** Acomodando las decoraciones (desde Ajustes): van encima y se arrastran. */
   arranging?: boolean;
   onArrangeClose?: () => void;
+  /** Texto compartido desde otra app: se suma a lo escrito, sin enviarse. */
+  shared?: {text: string; n: number} | null;
 }) {
   const s = useStyles(makeStyles);
   const {decor, wallpaper} = useAppearance().appearance;
@@ -1389,6 +1392,16 @@ export default function Conversation({
     }
   }, [llm.acceptsImages]);
   const composerRef = useRef<ComposerHandle>(null);
+  useEffect(() => {
+    if (!shared) {
+      return;
+    }
+    // Lo que ya estaba escrito se queda: lo compartido va debajo.
+    composerRef.current?.setText(current =>
+      current.trim() ? `${current.trimEnd()}\n\n${shared.text}` : shared.text,
+    );
+    composerRef.current?.focus();
+  }, [shared]);
 
   /* ─── Derived ─── */
 

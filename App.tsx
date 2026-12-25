@@ -3,7 +3,7 @@
  * @format
  */
 
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {BackHandler, View, StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {useLlamaModel} from './src/hooks/useLlamaModel';
@@ -19,6 +19,8 @@ import Provider from './src/screens/Provider';
 import Settings from './src/screens/Settings';
 import {ThemeProvider, useStyles} from './src/components/ThemeProvider';
 import {AppearanceProvider} from './src/hooks/useAppearance';
+import {subscribeShare} from './src/lib/share';
+import {loadShareToNew} from './src/lib/storage';
 import type {Theme} from './src/theme';
 
 export type Screen =
@@ -68,6 +70,30 @@ function Shell() {
     setArranging(false);
     setScreen('settings');
   }, []);
+
+  /**
+   * Texto compartido desde otra app: va al cuadro de la conversación, la
+   * abierta o una nueva según el ajuste. `n` cambia con cada uno, para que
+   * el mismo texto compartido dos veces vuelva a llegar.
+   */
+  const [shared, setShared] = useState<{text: string; n: number} | null>(null);
+  const llmRef = useRef(llm);
+  llmRef.current = llm;
+  useEffect(
+    () =>
+      subscribeShare(text => {
+        const model = llmRef.current;
+        setHistoryOpen(false);
+        setArranging(false);
+        setScreen('conversation');
+        // Con una respuesta en curso no se abre otra: queda en la abierta.
+        if (loadShareToNew() && model.hasConversation() && model.status !== 'generating') {
+          model.newConversation();
+        }
+        setShared(prev => ({text, n: (prev?.n ?? 0) + 1}));
+      }),
+    [],
+  );
 
   const goBack = useCallback(() => setScreen('conversation'), []);
   // Ajustes solo se alcanza desde el historial, así que atrás vuelve allí.
@@ -143,6 +169,7 @@ function Shell() {
             onOpenHistory={() => setHistoryOpen(true)}
             onOpenSettings={() => setScreen('settings')}
             onOpenChess={() => setScreen('chess')}
+            shared={shared}
             arranging={arranging && screen === 'conversation'}
             onArrangeClose={endArrange}
           />

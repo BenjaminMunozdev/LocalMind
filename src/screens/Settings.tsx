@@ -43,6 +43,8 @@ import {
   loadProvider,
   loadProviders,
   loadSearchApi,
+  loadShareToNew,
+  saveShareToNew,
   MAX_FALLBACKS,
   setFallback,
   type FavoriteModel,
@@ -718,6 +720,7 @@ export default function Settings({
   // La lista se lee al montar: se vuelve de editar uno a esta pantalla, que
   // se monta de nuevo. El estado de cada clave llega después, del nativo.
   const [providers] = useState<StoredProvider[]>(() => loadProviders());
+  const [shareToNew, setShareToNew] = useState(() => loadShareToNew());
   const [keyStates, setKeyStates] = useState<Record<string, KeyState>>({});
   useEffect(() => {
     let cancelled = false;
@@ -1009,6 +1012,25 @@ export default function Settings({
             <FallbackSection />
           </Section>
         )}
+
+        <Section label="COMPARTIR">
+          <View style={s.card}>
+            <SwitchRow
+              testID="share-new-chat"
+              label="abrir en una conversación nueva"
+              help={
+                shareToNew
+                  ? 'lo que compartas desde otra app empieza una conversación nueva, escrito en el cuadro'
+                  : 'lo que compartas desde otra app queda escrito en el cuadro de la conversación abierta'
+              }
+              on={shareToNew}
+              onToggle={() => {
+                saveShareToNew(!shareToNew);
+                setShareToNew(!shareToNew);
+              }}
+            />
+          </View>
+        </Section>
 
         <Section label="REGISTRO">
           <View style={s.card}>

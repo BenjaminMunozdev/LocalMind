@@ -52,6 +52,8 @@ export const KEYS = {
   searchApi: 'search.api',
   /** Memoria del usuario: los datos y sus interruptores, como un solo JSON. */
   memory: 'memory',
+  /** Lo compartido desde otra app abre una conversación nueva. */
+  shareNewChat: 'settings.shareNewChat',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */

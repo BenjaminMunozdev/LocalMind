@@ -17,8 +17,8 @@ import {
 const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
 
 export interface ComposerHandle {
-  /** Sustituye el texto del cuadro, p. ej. al tocar una sugerencia. */
-  setText: (text: string) => void;
+  /** Sustituye el texto del cuadro (una sugerencia) o lo deriva del que hay (lo compartido). */
+  setText: (text: string | ((current: string) => string)) => void;
   /** Abre el teclado en el cuadro. */
   focus: () => void;
 }

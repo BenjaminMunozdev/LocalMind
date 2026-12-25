@@ -21,6 +21,7 @@ class MainApplication : Application(), ReactApplication {
           add(LiteRtPackage())
           add(SecretStorePackage())
           add(SystemBarsPackage())
+          add(SharePackage())
         },
     )
   }

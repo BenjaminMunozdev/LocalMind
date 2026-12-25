@@ -283,3 +283,30 @@ export function saveAppearance(appearance: Appearance): void {
     // Nada que hacer.
   }
 }
+
+/* ─── Compartir ─── */
+
+/** Si lo compartido desde otra app abre una conversación nueva. De fábrica no. */
+export function loadShareToNew(): boolean {
+  const s = ready();
+  if (!s) {
+    return false;
+  }
+  try {
+    return s.getBoolean(KEYS.shareNewChat) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+export function saveShareToNew(on: boolean): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.set(KEYS.shareNewChat, on);
+  } catch {
+    // Sin guardar, sigue en la conversación abierta.
+  }
+}

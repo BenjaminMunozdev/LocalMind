@@ -73,6 +73,11 @@ NativeModules.LocalMindSystemBars = {
   setNavigationBar: jest.fn(),
 };
 
+// Texto compartido desde otra app: de fábrica, ninguno.
+NativeModules.LocalMindShare = {
+  getInitialShare: jest.fn(async () => null),
+};
+
 // Tamaños de tensores de un .gguf. Por defecto, un modelo sin tablas que se
 // lean por filas: la estimación de memoria cuenta el archivo entero.
 NativeModules.LocalMindGguf = {

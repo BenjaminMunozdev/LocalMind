@@ -599,6 +599,8 @@ export const layout = {
   },
   /** Imagen adjunta: miniatura en el cuadro de texto y en el mensaje. */
   attachment: {thumb: 56, image: 180},
+  /** Tarjeta de un documento adjunto, en el cuadro de texto y en el mensaje. */
+  fileCard: {padY: 8, padX: 12},
   /**
    * El robot del menú: dibujado en una grilla de 16 (como los iconos pixel),
    * de 44 en una zona táctil de 48.

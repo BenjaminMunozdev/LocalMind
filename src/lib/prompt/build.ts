@@ -6,7 +6,7 @@
  * conversaciones guardadas y vale desde la siguiente generación.
  */
 
-import type {ChatMessage, ChatRequest} from '../chat/types';
+import type {ChatMessage, ChatRequest, FileRef} from '../chat/types';
 import {fillPromptVars} from './vars';
 
 /** El mensaje de sistema, con el hueco {fecha} todavía sin rellenar. */
@@ -27,14 +27,37 @@ export function replaceSystemPrompt(history: ChatMessage[] | null, prompt: strin
   }
 }
 
-/** El mensaje como viaja: sin la marca de turno, que es de la app. */
-function forEngine(message: ChatMessage): ChatMessage {
-  if (!('turn' in message)) {
+/**
+ * El mensaje como viaja: sin la marca de turno, que es de la app, y con el
+ * texto de sus documentos delante.
+ */
+function forEngine(message: ChatMessage, fileText?: (path: string) => string | undefined): ChatMessage {
+  const files = message.role === 'user' ? message.files : undefined;
+  if (!('turn' in message) && !files) {
     return message;
   }
-  const copy = {...message};
+  const copy = {...message} as ChatMessage & {turn?: string};
   delete copy.turn;
+  if (copy.role === 'user' && files) {
+    delete copy.files;
+    copy.content = withFiles(files, copy.content, fileText);
+  }
   return copy;
+}
+
+/** El texto de los documentos, cada uno marcado, y después el mensaje. */
+export function withFiles(
+  files: FileRef[],
+  content: string,
+  fileText?: (path: string) => string | undefined,
+): string {
+  const parts = files.map(f => {
+    const text = fileText?.(f.path);
+    return text === undefined
+      ? `[archivo adjunto: ${f.name} · no se pudo leer; dile al usuario que lo vuelva a adjuntar]`
+      : `[archivo adjunto: ${f.name}${f.truncated ? ' · recortado' : ''}]\n${text}\n[fin de ${f.name}]`;
+  });
+  return `${parts.join('\n\n')}\n\n${content}`;
 }
 
 /**
@@ -44,7 +67,13 @@ function forEngine(message: ChatMessage): ChatMessage {
  */
 export function buildRequest(
   history: ChatMessage[],
-  options: {temperature: number; enableThinking: boolean; memory?: string | null},
+  options: {
+    temperature: number;
+    enableThinking: boolean;
+    memory?: string | null;
+    /** El texto de un documento adjunto, por su ruta. */
+    fileText?: (path: string) => string | undefined;
+  },
   now: Date = new Date(),
 ): ChatRequest {
   // La memoria va al final del prompt y, como {fecha}, solo en lo que viaja.
@@ -53,7 +82,7 @@ export function buildRequest(
     messages: history.map((m, i) =>
       i === 0 && m.role === 'system' && typeof m.content === 'string'
         ? {...m, content: fillPromptVars(m.content, now) + tail}
-        : forEngine(m),
+        : forEngine(m, options.fileText),
     ),
     temperature: options.temperature,
     enableThinking: options.enableThinking,

@@ -30,6 +30,7 @@ import type {
   ChatMessage,
   ChatRequest,
   ChatResult,
+  FileRef,
   StopReason,
 } from '../lib/chat/types';
 import {readAvailableMemory, readMemoryInfo} from '../lib/deviceMemory';
@@ -81,6 +82,7 @@ import {
 } from '../lib/engines/loadPlan';
 import {fallbackEnginesFor, remoteEngineFor, remoteLabel} from '../lib/engines/remote';
 import {deleteImages, sweepImages} from '../lib/images';
+import {deleteAttachments, fileTexts, sweepAttachments} from '../lib/attachments';
 import {catalogContextOf, displayModelId, providerTagOf} from '../lib/providers';
 import {
   ejecutarBusqueda,
@@ -387,6 +389,7 @@ export function useLlamaModel(): UseLlamaModel {
       requestOptions: () => settingsRef.current,
       search: (query, options) => ejecutarBusqueda(query, options, keepSources),
       readLink: leerEnlace,
+      fileTexts: paths => fileTexts(paths),
       modelName: () => modelNameRef.current,
       fallbacks: () => fallbackEnginesFor(engineRef.current),
       engineLabel: remoteLabel,
@@ -1187,6 +1190,11 @@ export function useLlamaModel(): UseLlamaModel {
             console.info(`[imagenes] ${n} sin conversación, borradas`);
           }
         });
+        sweepAttachments(inUse).then(n => {
+          if (n > 0) {
+            console.info(`[adjunto] ${n} sin conversación, borrados`);
+          }
+        });
       }
     }, 5000);
     return () => clearTimeout(timer);
@@ -1209,10 +1217,11 @@ export function useLlamaModel(): UseLlamaModel {
   const deleteConversation = useCallback(
     (id: string) => {
       const wasOpen = id === currentSessionId();
-      // Las imágenes adjuntas son copias propias: se van con la conversación.
+      // Las imágenes y los documentos adjuntos son copias propias: se van con la conversación.
       const images = imagesOf(loadSession(id)?.blocks ?? []);
       deleteSession(id);
       deleteImages(images);
+      deleteAttachments(images);
       if (wasOpen) {
         // deleteSession ya dejó una conversación en blanco como la abierta.
         adopt([], []);
@@ -1245,8 +1254,9 @@ export function useLlamaModel(): UseLlamaModel {
       onReasoning?: (accumulated: string) => void,
       images?: string[],
       turnId?: string,
+      files?: FileRef[],
     ): Promise<string> =>
-      turn.run({text, onToken, onSearchCommand, onReasoning, images, turnId}),
+      turn.run({text, onToken, onSearchCommand, onReasoning, images, turnId, files}),
     [turn],
   );
 

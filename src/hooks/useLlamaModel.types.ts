@@ -4,7 +4,7 @@
  * lib/engines…) no lo cambió.
  */
 
-import type {ChatRequest, ChatResult} from '../lib/chat/types';
+import type {ChatRequest, ChatResult, FileRef} from '../lib/chat/types';
 import type {ChatIndex, ProviderTag, StoredBlock, TurnRef} from '../lib/chats';
 import type {GpuStrain} from '../lib/engines/litert';
 import type {InstalledModel} from '../lib/models';
@@ -129,6 +129,8 @@ export interface UseLlamaModel {
     images?: string[],
     /** El id del bloque del usuario: marca los mensajes del turno. */
     turnId?: string,
+    /** Documentos adjuntos (ver lib/attachments). */
+    files?: FileRef[],
   ) => Promise<string>;
   /**
    * Quita del historial del modelo un turno y todo lo que vino después, para

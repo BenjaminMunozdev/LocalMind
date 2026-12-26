@@ -53,6 +53,22 @@ export interface ToolCall {
  */
 type InTurn = {turn?: string};
 
+/**
+ * Un documento adjunto: su texto quedó en `path` (ver lib/attachments). El
+ * mensaje guarda solo la referencia; `buildRequest` pone el texto al viajar.
+ */
+export interface FileRef {
+  name: string;
+  path: string;
+  /** Bytes del archivo original. */
+  size: number;
+  kind: 'docx' | 'xlsx';
+  /** Caracteres del texto extraído. */
+  chars: number;
+  /** El texto pasaba el tope y se cortó. */
+  truncated?: boolean;
+}
+
 export type ChatMessage =
   | {role: 'system'; content: string}
   | (InTurn & {
@@ -63,6 +79,8 @@ export type ChatMessage =
        * `acceptsImages`; los demás las ignoran.
        */
       images?: string[];
+      /** Documentos adjuntos: su texto va delante del mensaje al viajar. */
+      files?: FileRef[];
     })
   | (InTurn & {
       role: 'assistant';

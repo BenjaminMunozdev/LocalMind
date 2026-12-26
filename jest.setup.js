@@ -31,7 +31,12 @@ jest.mock('@react-native-documents/picker', () => ({
     UNABLE_TO_OPEN_FILE_TYPE: 'UNABLE_TO_OPEN_FILE_TYPE',
     NULL_PRESENTER: 'NULL_PRESENTER',
   },
-  types: {allFiles: '*/*', images: 'image/*'},
+  types: {
+    allFiles: '*/*',
+    images: 'image/*',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  },
 }));
 
 // El portapapeles es un TurboModule: getEnforcing revienta fuera del binario.
@@ -76,6 +81,11 @@ NativeModules.LocalMindSystemBars = {
 // Texto compartido desde otra app: de fábrica, ninguno.
 NativeModules.LocalMindShare = {
   getInitialShare: jest.fn(async () => null),
+};
+
+// El texto de un .docx o .xlsx adjunto.
+NativeModules.LocalMindDocuments = {
+  extractText: jest.fn(async () => ({text: '# Informe\n\nVentas de enero: 120.', truncated: false})),
 };
 
 // Tamaños de tensores de un .gguf. Por defecto, un modelo sin tablas que se
@@ -161,6 +171,9 @@ jest.mock('react-native-blob-util', () => ({
       mkdir: jest.fn(async () => {}),
       cp: jest.fn(async () => {}),
       writeFile: jest.fn(async () => {}),
+      readFile: jest.fn(async () => {
+        throw new Error('no existe');
+      }),
       stat: jest.fn(async () => ({size: 0})),
     },
   },

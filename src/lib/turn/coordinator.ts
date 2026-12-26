@@ -18,6 +18,7 @@ import type {
   ChatMessage,
   ChatRequest,
   ChatResult,
+  FileRef,
 } from '../chat/types';
 import {
   getMaxInteractions,
@@ -82,6 +83,8 @@ export interface TurnDeps {
   requestOptions(): {temperature: number; enableThinking: boolean};
   /** Busca y devuelve el texto para el modelo. Las fuentes las guarda quien busca. */
   search(query: string, options: SearchOptions): Promise<string>;
+  /** El texto de los documentos adjuntos, por ruta (ver lib/attachments). */
+  fileTexts?(paths: string[]): Promise<Map<string, string>>;
   /** Lee un enlace del usuario: el mensaje para el modelo y si se leyó. */
   readLink?(url: string, options: SearchOptions): Promise<{message: string; ok: boolean}>;
   /** Para el registro. */
@@ -115,6 +118,8 @@ export interface TurnInput {
   /** El razonamiento acumulado, si el modelo lo emite. */
   onReasoning?: (accumulated: string) => void;
   images?: string[];
+  /** Documentos adjuntos: su texto va con el mensaje y queda en la conversación. */
+  files?: FileRef[];
   /** El id del bloque del usuario: marca los mensajes del turno. */
   turnId?: string;
 }
@@ -142,6 +147,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     onSearchCommand,
     onReasoning,
     images,
+    files,
     turnId,
   }: TurnInput): Promise<string> => {
     const turnEngine = deps.engine();
@@ -192,8 +198,14 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     const memory = deps.memory?.(turnEngine) ?? null;
     // Un respaldo es remoto como el del turno: le vale el mismo permiso.
     const onRemember = memory?.canSave ? deps.remember : undefined;
+    /** El texto de los documentos de la conversación, leído antes de la primera completion. */
+    let texts = new Map<string, string>();
     const request = (): ChatRequest =>
-      buildRequest(deps.history.get(), {...deps.requestOptions(), memory: memory?.prompt});
+      buildRequest(deps.history.get(), {
+        ...deps.requestOptions(),
+        memory: memory?.prompt,
+        fileText: path => texts.get(path),
+      });
 
     /**
      * Lo que escribe el modelo va al interceptor; el razonamiento, directo a
@@ -375,7 +387,15 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       role: 'user',
       content: text,
       ...(images?.length ? {images} : {}),
+      ...(files?.length ? {files} : {}),
     });
+    // Los de este mensaje y los de antes: la conversación los sigue llevando.
+    const filePaths = deps.history
+      .get()
+      .flatMap(m => (m.role === 'user' ? m.files?.map(f => f.path) ?? [] : []));
+    if (filePaths.length > 0 && deps.fileTexts) {
+      texts = await deps.fileTexts(filePaths);
+    }
 
     // Para el registro (lib/logFile): cuándo empezó el turno y, con un
     // modelo local, la memoria libre mientras genera. Un cuelgue a mitad
@@ -383,7 +403,8 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     console.info(
       `[turno] empieza · ${deps.modelName() ?? 'sin modelo'} · ` +
         `${text.length} car. · historial ${deps.history.get().length} mensajes` +
-        (images?.length ? ` · ${images.length} imagen` : ''),
+        (images?.length ? ` · ${images.length} imagen` : '') +
+        (files?.length ? ` · ${files.map(f => `${f.name} (${f.chars} car.)`).join(', ')}` : ''),
     );
     const turnStarted = Date.now();
     const memoryLog = local
@@ -401,7 +422,9 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     try {
       /* ── Enlace del usuario: la app lo lee antes de preguntar ── */
 
-      const link = useBuiltInSearch && !images?.length ? linkIn(text) : null;
+      // Con un documento, la pregunta es sobre él: ni enlaces ni búsqueda previa.
+      const attached = (images?.length ?? 0) > 0 || (files?.length ?? 0) > 0;
+      const link = useBuiltInSearch && !attached ? linkIn(text) : null;
       if (link && deps.readLink) {
         const reading = linkFeedback(linkHost(link));
         onToken(reading);
@@ -429,7 +452,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         shouldSearchFirst(text, {
           local,
           builtInSearch: useBuiltInSearch,
-          hasImages: (images?.length ?? 0) > 0,
+          hasImages: attached,
         })
       ) {
         onToken(SEARCH_FEEDBACK);

@@ -6,7 +6,7 @@
  * lo que necesita lo recibe.
  */
 
-import type {ChatMessage} from '../chat/types';
+import type {ChatMessage, FileRef} from '../chat/types';
 import type {GenerationStats} from '../turn/stats';
 import {KEYS, type Store} from '../storage/kv';
 
@@ -36,6 +36,8 @@ export interface StoredBlock {
   text: string;
   /** Imágenes que el usuario adjuntó a su mensaje (rutas de archivo). */
   images?: string[];
+  /** Documentos que el usuario adjuntó: la tarjeta y la ruta de su texto. */
+  files?: FileRef[];
   level?: 'info' | 'error' | 'success';
   /**
    * El turno quedó a medias: el sistema mató el proceso mientras el modelo
@@ -153,7 +155,8 @@ export function endsCut(blocks: readonly StoredBlock[]): boolean {
 
 /** Rutas de las imágenes adjuntas en estos bloques. */
 export function imagesOf(blocks: readonly StoredBlock[]): string[] {
-  return blocks.flatMap(b => b.images ?? []);
+  // También los textos de los documentos: se limpian por el mismo camino.
+  return blocks.flatMap(b => [...(b.images ?? []), ...(b.files?.map(f => f.path) ?? [])]);
 }
 
 /* ─── Validación ─── */

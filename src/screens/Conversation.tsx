@@ -49,6 +49,8 @@ import {splitSegments} from '../lib/segments';
 import {splitBlocks} from '../lib/markdown/blocks';
 import Markdown from '../components/Markdown';
 import {imageUri, pickImage} from '../lib/images';
+import {pickDocument, sizeLabel} from '../lib/attachments';
+import type {FileRef} from '../lib/chat/types';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
@@ -97,7 +99,7 @@ const PILL_SLOP = (space.touch - layout.pill.height) / 2;
 /* ─── Block types ─── */
 
 type Block =
-  | {id: string; kind: 'user'; text: string; images?: string[]}
+  | {id: string; kind: 'user'; text: string; images?: string[]; files?: FileRef[]}
   // `partial`: el proceso murió mientras el modelo escribía esto.
   // `stats`: lectura y escritura del turno que la produjo.
   // `sources`: resultados de búsqueda que el modelo tuvo delante.
@@ -172,21 +174,37 @@ function modelLabel(name: string | null): string {
 
 /** Pregunta que va con una imagen enviada sin texto. */
 const IMAGE_ONLY_PROMPT = 'describe esta imagen';
+/** Pregunta que va con un documento enviado sin texto. */
+const FILE_ONLY_PROMPT = 'resume este documento';
+
+/** «informe.docx · 84 KB»: la tarjeta de un documento. */
+export function fileLabel(file: Pick<FileRef, 'name' | 'size' | 'truncated'>): string {
+  return `▤ ${file.name} · ${sizeLabel(file.size)}${file.truncated ? ' · recortado' : ''}`;
+}
 
 /** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
 function UserBlock({
   id,
   text,
   images,
+  files,
 }: {
   id: string;
   text: string;
   images?: string[];
+  files?: FileRef[];
 }) {
   const s = useStyles(makeStyles);
   const {onUserOptions} = useContext(TurnActionsContext);
   return (
     <View style={[s.turn, s.userRow]}>
+      {files?.map(file => (
+        <View key={file.path} style={s.fileCard} testID="user-file">
+          <Text style={s.fileCardText} numberOfLines={1} ellipsizeMode="middle">
+            {fileLabel(file)}
+          </Text>
+        </View>
+      ))}
       {images?.map(path => (
         <Image
           key={path}
@@ -593,7 +611,7 @@ const RenderBlock = memo(function RenderBlockInner({
 }) {
   switch (block.kind) {
     case 'user':
-      return <UserBlock id={block.id} text={block.text} images={block.images} />;
+      return <UserBlock id={block.id} text={block.text} images={block.images} files={block.files} />;
     case 'text':
       return (
         <ModelBlock
@@ -778,6 +796,7 @@ export default function Conversation({
   const [isStreaming, setIsStreaming] = useState(false);
   /** Imagen elegida para el próximo mensaje (ruta de la copia). */
   const [attachment, setAttachment] = useState<string | null>(null);
+  const [doc, setDoc] = useState<FileRef | null>(null);
   const [tokenCount, setTokenCount] = useState(0);
   // Cronómetro del turno: el diseño muestra tok/s y segundos mientras genera,
   // y esos datos solo llegan del hook cuando la completion ya terminó.
@@ -1148,13 +1167,14 @@ export default function Conversation({
    * motor y lo que vaya llegando. Lo usan enviar, editar y regenerar.
    */
   const startTurn = useCallback(
-    (base: Block[], text: string, images?: string[]) => {
+    (base: Block[], text: string, images?: string[], files?: FileRef[]) => {
     const userId = nextId('u');
     const asked: Block[] = [
       ...base,
-      {id: userId, kind: 'user', text, ...(images ? {images} : {})},
+      {id: userId, kind: 'user', text, ...(images ? {images} : {}), ...(files ? {files} : {})},
     ];
     setAttachment(null);
+    setDoc(null);
     setBlocks(asked);
     setStreamText('');
     setStreamReasoning('');
@@ -1203,6 +1223,7 @@ export default function Conversation({
       },
       images,
       userId,
+      files,
     );
 
     // La pregunta se guarda ya, sin esperar al primer token: evaluar el
@@ -1309,10 +1330,11 @@ export default function Conversation({
         : undefined;
       const images =
         target?.images ?? (attachment ? [attachment] : undefined);
-      if (!typed && !images) {
+      const files = target?.files ?? (doc ? [doc] : undefined);
+      if (!typed && !images && !files) {
         return false;
       }
-      const text = typed || IMAGE_ONLY_PROMPT;
+      const text = typed || (files ? FILE_ONLY_PROMPT : IMAGE_ONLY_PROMPT);
 
       // /model command → open picker
       if (text.toLowerCase() === '/model') {
@@ -1332,14 +1354,14 @@ export default function Conversation({
 
       if (target) {
         setEditing(null);
-        startTurn(rewindFrom(blocks.indexOf(target)), text, images);
+        startTurn(rewindFrom(blocks.indexOf(target)), text, images, files);
         return true;
       }
       setEditing(null);
-      startTurn(blocks, text, images);
+      startTurn(blocks, text, images, files);
       return true;
     },
-    [blocks, llm, onOpenChess, attachment, editing, startTurn, rewindFrom],
+    [blocks, llm, onOpenChess, attachment, doc, editing, startTurn, rewindFrom],
   );
 
   /** Vuelve a pedir la última respuesta, con el mismo mensaje y el modelo de ahora. */
@@ -1358,7 +1380,7 @@ export default function Conversation({
       return;
     }
     setEditing(null);
-    startTurn(rewindFrom(index), target.text, target.images);
+    startTurn(rewindFrom(index), target.text, target.images, target.files);
   }, [blocks, llm, startTurn, rewindFrom]);
 
   /** Mantener pulsado un mensaje del usuario: editar o copiar. */
@@ -1433,26 +1455,53 @@ export default function Conversation({
     const last = [...blocks].reverse().find(b => b.kind === 'user' || b.kind === 'text');
     return last?.kind === 'text' && !last.partial ? last.id : null;
   }, [blocks]);
-  const handleAttach = useCallback(() => {
+  const attachFailed = useCallback(
+    (what: string, err: unknown) =>
+      setBlocks(prev => [
+        ...prev,
+        {
+          id: nextId('sys'),
+          kind: 'system',
+          text: `no se pudo abrir ${what}: ${(err as Error)?.message ?? err}`,
+          level: 'error',
+        },
+      ]),
+    [],
+  );
+  const attachImage = useCallback(() => {
     pickImage()
       .then(path => {
         if (path) {
+          setDoc(null);
           setAttachment(path);
         }
       })
-      .catch(err =>
-        setBlocks(prev => [
-          ...prev,
-          {
-            id: nextId('sys'),
-            kind: 'system',
-            text: `no se pudo abrir la imagen: ${err?.message ?? err}`,
-            level: 'error',
-          },
-        ]),
-      );
-  }, []);
+      .catch(err => attachFailed('la imagen', err));
+  }, [attachFailed]);
+  const attachDocument = useCallback(() => {
+    pickDocument()
+      .then(file => {
+        if (file) {
+          setAttachment(null);
+          setDoc(file);
+        }
+      })
+      .catch(err => attachFailed('el documento', err));
+  }, [attachFailed]);
+  // Un adjunto por mensaje. Con un modelo que no lee imágenes, solo documentos.
+  const handleAttach = useCallback(() => {
+    if (!llm.acceptsImages) {
+      attachDocument();
+      return;
+    }
+    Alert.alert('adjuntar', undefined, [
+      {text: 'cancelar', style: 'cancel'},
+      {text: 'documento', onPress: attachDocument},
+      {text: 'imagen', onPress: attachImage},
+    ]);
+  }, [llm.acceptsImages, attachDocument, attachImage]);
   const clearAttachment = useCallback(() => setAttachment(null), []);
+  const clearDoc = useCallback(() => setDoc(null), []);
   // Un modelo que no lee imágenes no puede recibir la que quedó elegida.
   useEffect(() => {
     if (!llm.acceptsImages) {
@@ -1749,12 +1798,14 @@ export default function Conversation({
           onSend={handleSend}
           onStop={handleStop}
           contextLabel={contextLabel}
-          canAttach={llm.acceptsImages}
+          canAttach
           modelLabel={modelLabel(llm.modelName)}
           onOpenModels={onOpenModels}
           attachment={attachment}
           onAttach={handleAttach}
           onClearAttachment={clearAttachment}
+          document={doc ? fileLabel(doc) : null}
+          onClearDocument={clearDoc}
           editing={editing !== null}
           onCancelEdit={handleCancelEdit}
           bottomPad={
@@ -1820,6 +1871,16 @@ const makeStyles = (t: Theme) =>
       paddingHorizontal: layout.bubble.padX,
     },
     bubbleText: {...type.input, color: t.bubbleText},
+    fileCard: {
+      marginBottom: layout.composer.rowGap,
+      maxWidth: layout.bubble.maxWidth,
+      borderRadius: t.radii.userBubble,
+      borderWidth: hairline,
+      borderColor: t.bg.userBubble,
+      paddingVertical: layout.fileCard.padY,
+      paddingHorizontal: layout.fileCard.padX,
+    },
+    fileCardText: {...type.label, color: t.text.secondary},
     userImage: {
       marginBottom: layout.composer.rowGap,
       width: layout.attachment.image,

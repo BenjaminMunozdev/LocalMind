@@ -46,6 +46,9 @@ interface Props {
   attachment?: string | null;
   onAttach?: () => void;
   onClearAttachment?: () => void;
+  /** La tarjeta del documento adjunto («▤ informe.docx · 84 KB»), o null. */
+  document?: string | null;
+  onClearDocument?: () => void;
   /** Nombre del modelo, en el selector junto a «+». */
   modelLabel?: string;
   onOpenModels?: () => void;
@@ -75,6 +78,8 @@ function Composer({
   attachment = null,
   onAttach,
   onClearAttachment,
+  document = null,
+  onClearDocument,
   modelLabel,
   onOpenModels,
   editing = false,
@@ -97,7 +102,7 @@ function Composer({
   }, [onCancelEdit]);
 
   // Una imagen sola también se puede mandar: la pantalla pone la pregunta.
-  const canSend = ready && (text.trim().length > 0 || attachment !== null);
+  const canSend = ready && (text.trim().length > 0 || attachment !== null || document !== null);
 
   const send = useCallback(() => {
     if (onSend(text)) {
@@ -138,6 +143,23 @@ function Composer({
             </Pressable>
           </View>
         )}
+        {document !== null && (
+          <View style={s.attachmentRow} testID="document">
+            <Text style={s.fileCard} numberOfLines={1} ellipsizeMode="middle">
+              {document}
+            </Text>
+            <Pressable
+              testID="clear-document"
+              onPress={onClearDocument}
+              hitSlop={BUTTON_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Quitar el documento">
+              {({pressed}) => (
+                <Text style={[s.attach, pressed && s.attachPressed]}>quitar</Text>
+              )}
+            </Pressable>
+          </View>
+        )}
         {/*
           Crece hacia arriba hasta cinco líneas y a partir de ahí desplaza.
           `submitBehavior='submit'` mantiene el retorno como envío pese al
@@ -160,13 +182,13 @@ function Composer({
         />
         <View style={s.controls}>
           <View style={s.left}>
-            {canAttach && attachment === null && !streaming && (
+            {canAttach && attachment === null && document === null && !streaming && (
               <Pressable
                 testID="attach"
                 onPress={onAttach}
                 hitSlop={BUTTON_SLOP}
                 accessibilityRole="button"
-                accessibilityLabel="Adjuntar una imagen"
+                accessibilityLabel="Adjuntar una imagen o un documento"
                 style={({pressed}) => [s.round, s.roundOutline, pressed && s.pressed]}>
                 <Icon name="plus" size={icon.send} tint={theme.text.secondary} />
               </Pressable>
@@ -258,6 +280,16 @@ const makeStyles = (t: Theme) =>
     },
     context: {...type.label, color: t.text.tertiary},
     attachmentRow: {flexDirection: 'row', alignItems: 'center', gap: layout.composer.controlGap},
+    fileCard: {
+      ...type.label,
+      flexShrink: 1,
+      color: t.text.secondary,
+      borderRadius: radius.pill,
+      borderWidth: hairline,
+      borderColor: t.text.tertiary,
+      paddingVertical: layout.fileCard.padY,
+      paddingHorizontal: layout.fileCard.padX,
+    },
     thumb: {
       width: layout.attachment.thumb,
       height: layout.attachment.thumb,

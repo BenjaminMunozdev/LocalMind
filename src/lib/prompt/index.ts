@@ -10,7 +10,7 @@ export {
   readStoredPrompt,
 } from './defaults';
 export {fechaLarga, fillPromptVars} from './vars';
-export {buildRequest, replaceSystemPrompt, seedHistory, systemMessage} from './build';
+export {buildRequest, replaceSystemPrompt, seedHistory, systemMessage, withFiles} from './build';
 export {
   memoryForTurn,
   rememberNotice,

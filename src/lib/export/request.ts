@@ -26,6 +26,9 @@ const NOTES: Record<AnswerFormat, string> = {
     'La app convierte las tablas de tu respuesta en una planilla Excel que el usuario guarda. ' +
     'Pon los datos en tablas markdown, con encabezados, una tabla por hoja. ' +
     'Si el usuario no dio los datos, usa cifras de ejemplo realistas, nunca marcadores como $X,XXX. ' +
+    // Así cada cifra queda como número en Excel: «1.300» es ambiguo y queda como texto.
+    'Escribe los números sin separador de miles ni símbolo de moneda, con punto decimal (1300, 45.5), ' +
+    'y pon la moneda en el encabezado de la columna. ' +
     'No expliques cómo copiarlo a Excel ni digas que no puedes crear archivos.',
 };
 

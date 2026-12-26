@@ -1,6 +1,10 @@
 package com.localmind
 
+import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfRendererPreV
 import android.net.Uri
+import android.os.Build
+import android.os.ext.SdkExtensions
 import android.util.Log
 import android.util.Xml
 import com.facebook.react.bridge.Arguments
@@ -22,6 +26,10 @@ import java.util.zip.ZipInputStream
  *   (w:delText) no se lee: queda el texto final.
  * - .xlsx: cada hoja como una tabla markdown, con su nombre de título y un
  *   tope de filas.
+ * - .pdf: el texto de cada página, con el lector de PDF de Android (API 35,
+ *   o la versión para Android 12-14 con la extensión S 13). Sin biblioteca:
+ *   el APK no crece, y un Android más viejo no lee PDF. Un PDF escaneado no
+ *   trae texto (haría falta OCR).
  *
  * Corre en un hilo aparte: un documento grande tarda en leerse.
  */
@@ -34,13 +42,13 @@ class DocumentsModule(reactContext: ReactApplicationContext) :
     fun extractText(uri: String, kind: String, maxChars: Double, promise: Promise) {
         Thread {
             try {
-                val entries = readZip(uri, kind)
+                val max = maxChars.toInt()
                 val text = when (kind) {
-                    "docx" -> docxText(entries["word/document.xml"] ?: throw IllegalArgumentException("no es un documento de Word"))
-                    "xlsx" -> xlsxText(entries)
+                    "pdf" -> pdfText(uri, max)
+                    "docx" -> docxText(readZip(uri, kind)["word/document.xml"] ?: throw IllegalArgumentException("no es un documento de Word"))
+                    "xlsx" -> xlsxText(readZip(uri, kind))
                     else -> throw IllegalArgumentException("tipo no soportado: $kind")
                 }.trim()
-                val max = maxChars.toInt()
                 val result = Arguments.createMap()
                 result.putString("text", if (text.length > max) text.substring(0, max) else text)
                 result.putBoolean("truncated", text.length > max)
@@ -50,6 +58,45 @@ class DocumentsModule(reactContext: ReactApplicationContext) :
                 promise.reject("E_DOCUMENT", e.message ?: "no se pudo leer el archivo", e)
             }
         }.start()
+    }
+
+    /** Página a página; deja de leer cuando ya pasó el tope. */
+    private fun pdfText(uri: String, max: Int): String {
+        val fd = reactApplicationContext.contentResolver.openFileDescriptor(Uri.parse(uri), "r")
+            ?: throw IllegalArgumentException("no se pudo abrir el archivo")
+        val pages = StringBuilder()
+        val add = { i: Int, texts: List<String> ->
+            val page = texts.joinToString("\n").trim()
+            if (page.isNotEmpty()) {
+                pages.append("[página ${i + 1}]\n").append(page).append("\n\n")
+            }
+        }
+        try {
+            // El renderer se queda con el descriptor y lo cierra al cerrarse.
+            if (Build.VERSION.SDK_INT >= 35) {
+                PdfRenderer(fd).use { r ->
+                    for (i in 0 until r.pageCount) {
+                        if (pages.length > max) break
+                        r.openPage(i).use { p -> add(i, p.textContents.map { it.text }) }
+                    }
+                }
+            } else if (Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13) {
+                // shortcut: sin probar en un teléfono con Android 12-14; el de pruebas tiene Android 16.
+                PdfRendererPreV(fd).use { r ->
+                    for (i in 0 until r.pageCount) {
+                        if (pages.length > max) break
+                        r.openPage(i).use { p -> add(i, p.textContents.map { it.text }) }
+                    }
+                }
+            } else {
+                fd.close()
+                throw IllegalArgumentException("esta versión de Android no lee PDF")
+            }
+        } catch (e: SecurityException) {
+            throw IllegalArgumentException("el PDF tiene contraseña")
+        }
+        Log.i(TAG, "pdf leído · ${pages.length} car.")
+        return pages.toString()
     }
 
     /** Solo las partes que hacen falta, por nombre: el resto del zip se salta. */

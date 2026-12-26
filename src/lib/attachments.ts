@@ -1,7 +1,7 @@
 /**
  * attachments
  *
- * Documentos adjuntos a un mensaje: .docx y .xlsx. El módulo nativo
+ * Documentos adjuntos a un mensaje: .docx, .xlsx y .pdf. El módulo nativo
  * LocalMindDocuments saca su texto en markdown, y el texto se guarda en
  * DocumentDir/attachments. La conversación lleva solo la referencia
  * (`FileRef`): una conversación guardada tiene un tope de 256 KB, y un
@@ -31,7 +31,7 @@ const native = (NativeModules.LocalMindDocuments as DocumentsNative | undefined)
 const cache = new Map<string, string>();
 
 export function kindOf(name: string | null): FileRef['kind'] | null {
-  const ext = /\.(docx|xlsx)$/i.exec(name ?? '')?.[1];
+  const ext = /\.(docx|xlsx|pdf)$/i.exec(name ?? '')?.[1];
   return ext ? (ext.toLowerCase() as FileRef['kind']) : null;
 }
 
@@ -50,7 +50,7 @@ export function sizeLabel(bytes: number): string {
 export async function pickDocument(): Promise<FileRef | null> {
   let result;
   try {
-    [result] = await pick({type: [types.docx, types.xlsx]});
+    [result] = await pick({type: [types.docx, types.xlsx, types.pdf]});
   } catch {
     return null;
   }
@@ -60,7 +60,7 @@ export async function pickDocument(): Promise<FileRef | null> {
   const name = result.name ?? 'documento';
   const kind = kindOf(name);
   if (!kind) {
-    throw new Error(`${name}: solo se leen .docx y .xlsx por ahora`);
+    throw new Error(`${name}: solo se leen .docx, .xlsx y .pdf`);
   }
   const size = result.size ?? 0;
   if (size > MAX_FILE_BYTES) {
@@ -71,7 +71,8 @@ export async function pickDocument(): Promise<FileRef | null> {
   }
   const {text, truncated} = await native.extractText(result.uri, kind, MAX_TEXT_CHARS);
   if (!text.trim()) {
-    throw new Error(`${name} no trae texto`);
+    // Un PDF escaneado es una imagen por página: sin OCR no hay texto.
+    throw new Error(kind === 'pdf' ? `${name} no trae texto: puede ser un PDF escaneado` : `${name} no trae texto`);
   }
   await fs.mkdir(ATTACHMENTS_DIR).catch(() => {});
   const path = `${ATTACHMENTS_DIR}/${Date.now()}.txt`;

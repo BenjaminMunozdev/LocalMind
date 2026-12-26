@@ -81,12 +81,17 @@ describe('elegir un documento', () => {
     extract.mockResolvedValueOnce({text: '  ', truncated: false});
     await expect(pickDocument()).rejects.toThrow('no trae texto');
 
-    pickMock.mockResolvedValueOnce([{uri: 'content://x', name: 'a.pdf', size: 10}]);
-    await expect(pickDocument()).rejects.toThrow('solo se leen .docx y .xlsx');
+    pickMock.mockResolvedValueOnce([{uri: 'content://x', name: 'escaneado.pdf', size: 10}]);
+    extract.mockResolvedValueOnce({text: '', truncated: false});
+    await expect(pickDocument()).rejects.toThrow('puede ser un PDF escaneado');
+
+    pickMock.mockResolvedValueOnce([{uri: 'content://x', name: 'a.doc', size: 10}]);
+    await expect(pickDocument()).rejects.toThrow('solo se leen .docx, .xlsx y .pdf');
   });
 
   it('nombres y tamaños', () => {
     expect(kindOf('a.XLSX')).toBe('xlsx');
+    expect(kindOf('informe.pdf')).toBe('pdf');
     expect(kindOf('a.doc')).toBeNull();
     expect(sizeLabel(84_000)).toBe('82 KB');
     expect(sizeLabel(2_500_000)).toBe('2,4 MB');

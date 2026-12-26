@@ -62,7 +62,7 @@ export interface FileRef {
   path: string;
   /** Bytes del archivo original. */
   size: number;
-  kind: 'docx' | 'xlsx';
+  kind: 'docx' | 'xlsx' | 'pdf';
   /** Caracteres del texto que viajan: todo, o el comienzo si no cabía. */
   chars: number;
   /** Viaja recortado: pasaba el tope, o el usuario eligió solo el comienzo. */

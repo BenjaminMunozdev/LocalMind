@@ -36,6 +36,7 @@ jest.mock('@react-native-documents/picker', () => ({
     images: 'image/*',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pdf: 'application/pdf',
   },
 }));
 

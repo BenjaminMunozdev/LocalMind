@@ -12,7 +12,7 @@ import {
   type,
   type Theme,
 } from '../theme';
-import {tr} from '../lib/i18n';
+import {tr, useLanguage} from '../lib/i18n';
 
 /** De un botón redondo de 36 a los 44 de zona táctil mínima. */
 const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
@@ -88,6 +88,7 @@ function Composer({
 }: Props) {
   const s = useStyles(makeStyles);
   const theme = useTheme();
+  useLanguage();
   const [text, setText] = useState('');
   const inputRef = useRef<TextInput>(null);
 

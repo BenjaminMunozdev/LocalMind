@@ -74,7 +74,7 @@ import {
   type,
   type Theme,
 } from '../theme';
-import {tr} from '../lib/i18n';
+import {LANGUAGE_IDS, LANGUAGES, setLanguage, tr, useLanguage} from '../lib/i18n';
 
 const STEPS: readonly number[] = CONTEXT_STEPS;
 /** Paso del lector de pantalla en el deslizador. */
@@ -258,6 +258,46 @@ function Thumb({path, fit, testID}: {path: string; fit: 'contain' | 'cover'; tes
       resizeMode={fit}
       resizeMethod="resize"
     />
+  );
+}
+
+/** El idioma de la app: cada uno con su nombre en su propia escritura. */
+function LanguageCard() {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const current = useLanguage();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={s.card}>
+      <Pressable
+        testID="language-toggle"
+        onPress={() => setOpen(o => !o)}
+        accessibilityRole="button"
+        accessibilityState={{expanded: open}}
+        style={({pressed}) => [s.row, s.searchRow, pressed && s.pressed]}>
+        <Text style={[s.controlLabel, s.grow]}>{tr('ajustes.idioma')}</Text>
+        <Text style={s.searchValue}>{LANGUAGES[current].name}</Text>
+        <Icon name="chevronRight" size={icon.inline} tint={theme.text.tertiary} />
+      </Pressable>
+      {open &&
+        LANGUAGE_IDS.map(id => (
+          <Pressable
+            key={id}
+            testID={`language-${id}`}
+            onPress={() => {
+              setLanguage(id);
+              setOpen(false);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{selected: id === current}}
+            style={({pressed}) => [s.row, s.searchRow, pressed && s.pressed]}>
+            <Text style={[s.controlLabel, s.grow]}>{LANGUAGES[id].name}</Text>
+            {id === current && (
+              <Icon name="check" size={icon.inline} tint={theme.text.primary} />
+            )}
+          </Pressable>
+        ))}
+    </View>
   );
 }
 
@@ -945,6 +985,10 @@ export default function Settings({
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
+          <Section label={tr('ajustes.idioma_seccion')}>
+            <LanguageCard />
+          </Section>
+
           <Section label={tr('ajustes.apariencia')}>
             <View style={[s.card, s.themeCard]}>
               <ThemePicker />
@@ -1020,7 +1064,9 @@ export default function Settings({
                   </Text>
                 ) : (
                   <Text style={s.help}>
-                    {tr('ajustes.tokens_se_aplica_al_cargar', {hasta: isAuto ? 'hasta ' : '', n: contextTokens, auto: isAuto ? tr('ajustes.automatico_baja_si_falta_memoria') : ''})}
+                    {isAuto
+                      ? tr('ajustes.automatico_baja_si_falta_memoria', {n: contextTokens})
+                      : tr('ajustes.tokens_se_aplica_al_cargar', {n: contextTokens})}
                   </Text>
                 )}
               </View>

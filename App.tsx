@@ -20,6 +20,7 @@ import Provider from './src/screens/Provider';
 import Settings from './src/screens/Settings';
 import {ThemeProvider, useStyles} from './src/components/ThemeProvider';
 import {AppearanceProvider} from './src/hooks/useAppearance';
+import {useLanguage} from './src/lib/i18n';
 import {subscribeShare} from './src/lib/share';
 import {loadShareToNew} from './src/lib/storage';
 import type {Theme} from './src/theme';
@@ -51,6 +52,8 @@ export type Screen =
 function Shell() {
   const s = useStyles(makeStyles);
   const llm = useLlamaModel();
+  // Vuelve a dibujar todas las pantallas al cambiar de idioma, sin desmontarlas.
+  useLanguage();
   const [screen, setScreen] = useState<Screen>('conversation');
   /** Proveedor que se edita; null es uno nuevo. */
   const [providerId, setProviderId] = useState<string | null>(null);

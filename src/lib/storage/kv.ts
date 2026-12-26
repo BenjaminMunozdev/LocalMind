@@ -39,6 +39,8 @@ export const KEYS = {
   settingsKeepAlive: 'settings.keepAlive',
   /** Tema elegido en Ajustes; sin valor, el café. */
   settingsTheme: 'settings.theme',
+  /** Idioma elegido en Ajustes; sin valor, el del teléfono. */
+  settingsLanguage: 'settings.language',
   /** Decoración y fondo de la conversación, como un solo JSON. */
   settingsAppearance: 'settings.appearance',
   /** Carga local que empezó y no terminó: ver `beginModelLoad`. */

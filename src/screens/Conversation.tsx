@@ -82,7 +82,7 @@ import {
   type,
   type Theme,
 } from '../theme';
-import {tr} from '../lib/i18n';
+import {tr, useLanguage} from '../lib/i18n';
 
 /** Margen para que el desplazamiento cierre antes de medir el fondo. */
 const SETTLE_MS = 60;
@@ -681,6 +681,7 @@ const RenderBlock = memo(function RenderBlockInner({
   /** La última respuesta: lleva «regenerar». */
   last?: boolean;
 }) {
+  useLanguage();
   switch (block.kind) {
     case 'user':
       return <UserBlock id={block.id} text={block.text} images={block.images} files={block.files} />;

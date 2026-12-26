@@ -337,3 +337,23 @@ export function saveDocsRemote(on: boolean): void {
     // Sin guardar, se vuelve a preguntar.
   }
 }
+
+/* ─── Idioma ─── */
+
+/** El idioma elegido, o null si nunca se eligió. Lo valida `lib/i18n`. */
+export function loadLanguage(): string | null {
+  try {
+    return ready()?.getString(KEYS.settingsLanguage) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda el idioma elegido. Nunca lanza. */
+export function saveLanguage(id: string): void {
+  try {
+    ready()?.set(KEYS.settingsLanguage, id);
+  } catch {
+    // Nada que hacer: sigue aplicado hasta el próximo arranque.
+  }
+}

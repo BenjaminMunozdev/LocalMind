@@ -53,6 +53,8 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
 // en la tabla de módulos nativos en vez de mockear `src/lib/lifecycle/keepAlive`, para
 // que los tests recorran el envoltorio de verdad.
 const {NativeModules} = require('react-native');
+// Las pruebas leen la interfaz en español, el idioma en que se escribe.
+NativeModules.I18nManager = {...NativeModules.I18nManager, localeIdentifier: 'es_CL'};
 NativeModules.LocalMindKeepAlive = {
   start: jest.fn(),
   update: jest.fn(),

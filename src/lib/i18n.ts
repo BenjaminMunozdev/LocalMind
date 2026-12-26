@@ -1,14 +1,82 @@
 /**
- * Los textos de la interfaz. Se escriben en español en `src/locales/es.json`
- * y el código los pide por su clave: `tr('chat.un_proveedor')`.
+ * Los textos de la interfaz y el idioma en que salen. Se escriben en español
+ * en `src/locales/es.json` y el código los pide por su clave:
+ * `tr('chat.un_proveedor')`. Sirve igual dentro y fuera de React.
  *
  * Los datos van entre llaves («pesa {tamano}.») y se pasan aparte, para que
- * cada idioma los ponga donde le toque.
+ * cada idioma los ponga donde le toque. Lo que un idioma no traiga sale en
+ * inglés.
  */
 
+import {useSyncExternalStore} from 'react';
+import {NativeModules} from 'react-native';
+import en from '../locales/en.json';
 import es from '../locales/es.json';
+import {loadLanguage, saveLanguage} from './storage';
 
 export type TextKey = keyof typeof es;
+type Texts = Partial<Record<TextKey, string>>;
+
+/** Cada idioma con su nombre en su propia escritura, y sus textos. */
+export const LANGUAGES = {
+  es: {name: 'Español', texts: es as Texts},
+  en: {name: 'English', texts: en as Texts},
+};
+
+export type LanguageId = keyof typeof LANGUAGES;
+export const LANGUAGE_IDS = Object.keys(LANGUAGES) as LanguageId[];
+
+function isLanguage(id: string | null): id is LanguageId {
+  return id !== null && Object.hasOwn(LANGUAGES, id);
+}
+
+/** Códigos que Android usa y no coinciden con los de aquí. */
+const ALIASES: Record<string, string> = {fil: 'tl', in: 'id', zh: 'zh-Hant'};
+
+/** El idioma del teléfono («es_CL» es español), o inglés si no está. */
+export function deviceLanguage(): LanguageId {
+  const native = NativeModules.I18nManager;
+  const locale: string =
+    native?.localeIdentifier ?? native?.getConstants?.()?.localeIdentifier ?? '';
+  const code = locale.split(/[_-]/)[0].toLowerCase();
+  const id = ALIASES[code] ?? code;
+  return isLanguage(id) ? id : 'en';
+}
+
+/* ─── El idioma en uso ─── */
+
+let current: LanguageId | null = null;
+const listeners = new Set<() => void>();
+
+/** El elegido en ajustes; si no se eligió ninguno, el del teléfono. */
+export function language(): LanguageId {
+  if (current === null) {
+    const saved = loadLanguage();
+    current = isLanguage(saved) ? saved : deviceLanguage();
+  }
+  return current;
+}
+
+export function setLanguage(id: LanguageId): void {
+  current = id;
+  saveLanguage(id);
+  listeners.forEach(listener => listener());
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * El idioma, y volver a dibujar cuando cambie. Hace falta en la raíz de la app
+ * y en cada componente con `memo`, que no se entera de lo que cambia arriba.
+ */
+export function useLanguage(): LanguageId {
+  return useSyncExternalStore(subscribe, language);
+}
+
+/* ─── Textos ─── */
 
 type Vars = Record<string, string | number | null | undefined>;
 
@@ -19,7 +87,7 @@ function fill(text: string, vars?: Vars): string {
 }
 
 export function tr(key: TextKey, vars?: Vars): string {
-  return fill(es[key], vars);
+  return fill(LANGUAGES[language()].texts[key] ?? LANGUAGES.en.texts[key] ?? es[key], vars);
 }
 
 /**
@@ -38,7 +106,7 @@ export function decimal(n: number): string {
   return n.toFixed(1).replace('.', tr('numero.decimal'));
 }
 
-/** Con los miles separados: «32.768». */
+/** Con los miles separados como en el idioma, en cifras latinas: «32.768». */
 export function grouped(n: number): string {
-  return n.toLocaleString('es-ES');
+  return n.toLocaleString(`${language()}-u-nu-latn`);
 }

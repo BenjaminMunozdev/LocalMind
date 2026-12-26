@@ -19,6 +19,16 @@ export const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
 export const SEARCH_AGAIN_FEEDBACK =
   '\n> [El modelo pidió otra búsqueda: se hace una por turno.]\n';
 
+/** Con un documento en la conversación, la búsqueda que pide el modelo no se hace. */
+export const DOC_NO_SEARCH_FEEDBACK =
+  '\n> [No busqué en internet: con un documento en la conversación respondo con él. ' +
+  'Para buscar, quítalo o abre una conversación nueva.]\n';
+
+/** Lo que recibe el modelo en lugar de los resultados. */
+export const DOC_NO_SEARCH_MESSAGE =
+  'No se hizo la búsqueda: responde solo con el documento adjunto. ' +
+  'Si la respuesta no está en él, dilo.';
+
 /** Los resultados no cupieron en la ventana junto con la conversación. */
 export const WINDOW_FULL_FEEDBACK =
   '\n> [Los resultados de la búsqueda no cupieron en la ventana del modelo: no hay respuesta. ' +
@@ -59,6 +69,7 @@ export function isSearchNotice(token: string): boolean {
     token === SEARCH_AGAIN_FEEDBACK ||
     token === RELEASED_FEEDBACK ||
     token === WINDOW_FULL_FEEDBACK ||
+    token === DOC_NO_SEARCH_FEEDBACK ||
     token.startsWith(FAILED_FEEDBACK_LEAD)
   );
 }

@@ -103,6 +103,21 @@ describe('coordinador del turno', () => {
     expect(shown).toContain('no cupieron en la ventana');
   });
 
+  it('con un documento en la conversación no sigue la búsqueda que pide el modelo', async () => {
+    const engine = fakeEngine(['[BUSCAR:ventas de la cooperativa]', 'según el documento, Maule']);
+    const {deps, turn, history} = setup(engine);
+    const file = {name: 'informe.docx', path: '/a/1.txt', size: 2000, kind: 'docx' as const, chars: 10};
+    const shown = await turn.run({
+      text: 'qué región vendió más',
+      files: [file],
+      onToken: () => {},
+    });
+    expect(deps.search).not.toHaveBeenCalled();
+    expect(shown).toContain('No busqué en internet');
+    expect(shown).toContain('según el documento, Maule');
+    expect(history().at(-2)?.content).toContain('responde solo con el documento');
+  });
+
   it('si el modelo copia la consulta de ejemplo, busca lo que preguntó el usuario', async () => {
     const engine = fakeEngine(['[BUSCAR:consulta corta]', 'listo']);
     const {deps, turn} = setup(engine);

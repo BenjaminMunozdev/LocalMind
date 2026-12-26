@@ -32,6 +32,8 @@ import {ProviderError, type ProviderErrorKind} from '../openai/errors';
 import {buildRequest, type MemoryForTurn} from '../prompt';
 import {
   CommandInterceptor,
+  DOC_NO_SEARCH_FEEDBACK,
+  DOC_NO_SEARCH_MESSAGE,
   failedFeedback,
   freshQuery,
   LINK_FAILED_FEEDBACK,
@@ -507,6 +509,16 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
           result.contextTokens,
         );
         return notice + interceptor.getEmittedText();
+      }
+
+      // Con un documento, los resultados confundían al modelo chico (gemma
+      // E2B mezcló otra empresa del mismo nombre): responde con el documento.
+      if (filePaths.length > 0) {
+        onToken(DOC_NO_SEARCH_FEEDBACK);
+        pushMessage({role: 'user', content: DOC_NO_SEARCH_MESSAGE});
+        return await answerWithResults(
+          notice + interceptor.getEmittedText() + DOC_NO_SEARCH_FEEDBACK,
+        );
       }
 
       /* ── Rama RAG ── */

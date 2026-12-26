@@ -231,7 +231,7 @@ function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
     }
   }, []);
 
-  const save = async (format: ExportFormat) => {
+  const save = async (format: Exclude<ExportFormat, 'docx'>) => {
     const result = await saveTable(table, format);
     if (result === 'cancelled') {
       return;

@@ -52,6 +52,8 @@ import {imageUri, pickImage} from '../lib/images';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
+import {saveAnswer, type SaveResult} from '../lib/export/save';
+import {tablesIn} from '../lib/export/docx';
 import {copyText} from '../lib/clipboard';
 import Icon from '../components/Icon';
 import Robot from '../components/Robot';
@@ -224,6 +226,71 @@ function RegenerateAction() {
   );
 }
 
+const SAVE_STATUS_MS = 2500;
+
+/**
+ * Guardar la respuesta como documento (.docx) o, si trae tablas, como
+ * planilla (.xlsx) con una hoja por tabla. La app arma el archivo desde el
+ * markdown: el modelo nunca lo escribe.
+ */
+function SaveAnswerAction({text}: {text: string}) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const [status, setStatus] = useState<Exclude<SaveResult, 'cancelled'> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+  }, []);
+
+  const save = async (format: 'docx' | 'xlsx') => {
+    const result = await saveAnswer(text, format);
+    if (result === 'cancelled') {
+      return;
+    }
+    setStatus(result);
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setStatus(null), SAVE_STATUS_MS);
+  };
+
+  const ask = () => {
+    const tables = tablesIn(text).length;
+    Alert.alert(
+      'guardar respuesta',
+      tables > 0
+        ? `documento: el texto con su formato. planilla: ${tables === 1 ? 'la tabla' : `las ${tables} tablas, una por hoja`}.`
+        : 'como documento de Word, con títulos, listas, tablas y código.',
+      [
+        {text: 'cancelar', style: 'cancel'},
+        ...(tables > 0 ? [{text: 'planilla .xlsx', onPress: () => save('xlsx')}] : []),
+        {text: 'documento .docx', onPress: () => save('docx')},
+      ],
+    );
+  };
+
+  return (
+    <>
+      <Pressable
+        testID="save-answer"
+        onPress={ask}
+        hitSlop={(space.touch - layout.action.hit) / 2}
+        accessibilityRole="button"
+        accessibilityLabel="guardar respuesta como archivo"
+        style={s.actionHit}>
+        <Icon name="download" size={icon.action} tint={theme.text.tertiary} />
+      </Pressable>
+      {status ? (
+        <Text style={s.note} testID="save-answer-status">
+          {status === 'saved' ? 'guardada' : 'no se pudo guardar'}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Respuesta del modelo: prosa a todo el ancho, sin burbuja, y debajo la fila
  * de acciones con copiar a la izquierda y las métricas a la derecha.
@@ -305,6 +372,7 @@ function ModelBlock({
             <View style={s.actionGroup}>
               <CopyAction text={text} testID="copy-answer" />
               {last && canAct ? <RegenerateAction /> : null}
+              {text.trim() ? <SaveAnswerAction text={text} /> : null}
             </View>
           ) : null}
           {cursor && metrics ? <Text style={s.metrics}>{metrics}</Text> : null}

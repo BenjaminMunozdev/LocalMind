@@ -53,7 +53,7 @@ const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 const THOUSANDS = /^-?\d{1,3}\.\d{3}$/;
 const isNumber = (value: string) => NUMBER.test(value) && !THOUSANDS.test(value);
 
-function escapeXml(text: string): string {
+export function escapeXml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -76,7 +76,8 @@ export function columnName(index: number): string {
   return name;
 }
 
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+export const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+const HEAD = XML_HEAD;
 
 function sheetXml(table: PlainTable): string {
   const width = table.header.length;
@@ -116,8 +117,13 @@ function sheetXml(table: PlainTable): string {
   );
 }
 
-/** Un libro de una hoja, «tabla», con la cabecera en negrita y fija. */
-export function toXlsx(table: PlainTable): Uint8Array {
+/**
+ * Un libro con una hoja por tabla, con la cabecera en negrita y fija. Una
+ * sola tabla va en la hoja «tabla»; varias, en «tabla 1», «tabla 2»…
+ */
+export function toXlsx(tables: PlainTable | PlainTable[]): Uint8Array {
+  const list = Array.isArray(tables) ? tables : [tables];
+  const sheetName = (i: number) => (list.length === 1 ? 'tabla' : `tabla ${i + 1}`);
   const encoder = new TextEncoder();
   const files: Record<string, string> = {
     '[Content_Types].xml':
@@ -126,7 +132,12 @@ export function toXlsx(table: PlainTable): Uint8Array {
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
       '<Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      list
+        .map(
+          (_, i) =>
+            `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+        )
+        .join('') +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       '</Types>',
     '_rels/.rels':
@@ -137,12 +148,19 @@ export function toXlsx(table: PlainTable): Uint8Array {
     'xl/workbook.xml':
       HEAD +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="tabla" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      '<sheets>' +
+      list.map((_, i) => `<sheet name="${sheetName(i)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+      '</sheets></workbook>',
     'xl/_rels/workbook.xml.rels':
       HEAD +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      list
+        .map(
+          (_, i) =>
+            `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
+        )
+        .join('') +
+      `<Relationship Id="rId${list.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
       '</Relationships>',
     'xl/styles.xml':
       HEAD +
@@ -154,8 +172,10 @@ export function toXlsx(table: PlainTable): Uint8Array {
       '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
       '</styleSheet>',
-    'xl/worksheets/sheet1.xml': sheetXml(table),
   };
+  list.forEach((table, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(table);
+  });
   return zipStore(
     Object.entries(files).map(([name, xml]) => ({name, data: encoder.encode(xml)})),
   );

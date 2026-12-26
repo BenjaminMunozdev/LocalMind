@@ -137,8 +137,12 @@ export async function sweepAttachments(inUse: ReadonlySet<string>): Promise<numb
 
 /** Sin cuenta del motor: unos cuatro caracteres por token, como en litert. */
 export const CHARS_PER_TOKEN = 4;
-/** Lo que queda libre para el prompt, la pregunta y la respuesta. */
-export const RESERVE_TOKENS = 1024;
+/**
+ * Lo que queda libre para el prompt, la pregunta, una búsqueda que pida el
+ * modelo (~900 tokens con los resultados) y la respuesta. Con 1024, en una
+ * ventana de 4096 la búsqueda no cabía y la respuesta salía en blanco.
+ */
+export const RESERVE_TOKENS = 2048;
 
 export function tokensOf(chars: number): number {
   return Math.ceil(chars / CHARS_PER_TOKEN);

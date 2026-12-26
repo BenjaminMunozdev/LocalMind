@@ -91,6 +91,18 @@ describe('coordinador del turno', () => {
     expect(history().some(m => (m.content ?? '').includes('[BUSCAR:'))).toBe(false);
   });
 
+  it('si los resultados no caben en la ventana, lo dice en vez de quedar en blanco', async () => {
+    const engine = fakeEngine(['[BUSCAR:ventas por región]', '']);
+    const complete = engine.complete.bind(engine);
+    engine.complete = async (req, onDelta) => {
+      const r = await complete(req, onDelta);
+      return engine.calls === 2 ? {...r, stopReason: 'contextFull' as const} : r;
+    };
+    const {turn} = setup(engine);
+    const shown = await turn.run({text: 'qué región vendió más', onToken: () => {}});
+    expect(shown).toContain('no cupieron en la ventana');
+  });
+
   it('si el modelo copia la consulta de ejemplo, busca lo que preguntó el usuario', async () => {
     const engine = fakeEngine(['[BUSCAR:consulta corta]', 'listo']);
     const {deps, turn} = setup(engine);

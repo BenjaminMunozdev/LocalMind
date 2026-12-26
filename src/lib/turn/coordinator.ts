@@ -42,6 +42,7 @@ import {
   SEARCH_AGAIN_FEEDBACK,
   SEARCH_FEEDBACK,
   searchOptionsFor,
+  WINDOW_FULL_FEEDBACK,
   shouldSearchFirst,
   withResultsInQuestion,
   type SearchOptions,
@@ -370,6 +371,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         // Sin nada más que el comando, la respuesta quedaría en blanco.
         onToken(SEARCH_AGAIN_FEEDBACK);
         uiText += SEARCH_AGAIN_FEEDBACK;
+      } else if (followResult.stopReason === 'contextFull' && followUp.getEmittedText().trim() === '') {
+        // Sin esto quedaba una respuesta en blanco, sin decir por qué.
+        onToken(WINDOW_FULL_FEEDBACK);
+        uiText += WINDOW_FULL_FEEDBACK;
       }
 
       // Los timings son los de esta completion: es la respuesta que el

@@ -210,8 +210,8 @@ describe('si no cabe', () => {
 
   it('cabe, no cabe, o no se sabe la ventana', () => {
     expect(misfit(DOC, 4096, 500)).toBeNull();
-    // 40.000 car. son ~10.000 tokens; quedan 4096 - 1000 - 1024 = 2072.
-    expect(misfit(BIG, 4096, 1000)).toEqual({need: 10_000, room: 2072, parts: 7});
+    // 40.000 car. son ~10.000 tokens; quedan 8192 - 1000 - 2048 = 5144.
+    expect(misfit(BIG, 8192, 1000)).toEqual({need: 10_000, room: 5144, parts: 3});
     expect(misfit(BIG, 0, 0)).toBeNull();
   });
 

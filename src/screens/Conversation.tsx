@@ -1353,6 +1353,13 @@ export default function Conversation({
         ]);
       composerRef.current?.setText('');
       setDoc(null);
+      // El cronómetro cuenta desde aquí: con sentAtRef en 0 mostraba los
+      // segundos desde 1970 («leyendo · 1800000000 s»).
+      setStreamText('');
+      setTokenCount(0);
+      setWaiting(0);
+      startedAtRef.current = 0;
+      sentAtRef.current = Date.now();
       streamingRef.current = true;
       setIsStreaming(true);
       try {

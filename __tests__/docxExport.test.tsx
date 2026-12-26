@@ -5,13 +5,14 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, NativeModules} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {saveDocuments} from '@react-native-documents/picker';
 import {tablesIn, toDocx} from '../src/lib/export/docx';
 import {toXlsx} from '../src/lib/export/table';
 import {crc32} from '../src/lib/export/zip';
 import {saveAnswer} from '../src/lib/export/save';
+import {toHtml} from '../src/lib/export/html';
 import {fileRequest, titleSlug, withFileNote} from '../src/lib/export/request';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
@@ -182,11 +183,11 @@ describe('el botón de la respuesta', () => {
     const options = (i: number) => alert.mock.calls[i][2] as {text: string; onPress?: () => void}[];
 
     await ReactTestRenderer.act(async () => buttons[0].props.onPress());
-    expect(options(0).map(b => b.text)).toEqual(['cancelar', 'documento .docx']);
+    expect(options(0).map(b => b.text)).toEqual(['pdf', 'documento .docx']);
 
     await ReactTestRenderer.act(async () => buttons[1].props.onPress());
-    expect(options(1).map(b => b.text)).toEqual(['cancelar', 'planilla .xlsx', 'documento .docx']);
-    await ReactTestRenderer.act(async () => options(1)[1].onPress!());
+    expect(options(1).map(b => b.text)).toEqual(['planilla .xlsx', 'pdf', 'documento .docx']);
+    await ReactTestRenderer.act(async () => options(1)[0].onPress!());
     expect(tree.root.findByProps({testID: 'save-answer-status'}).props.children).toBe('guardada');
 
     alert.mockRestore();
@@ -195,12 +196,17 @@ describe('el botón de la respuesta', () => {
 });
 
 describe('pedir un archivo', () => {
-  it('reconoce Word y Excel, pero no «documento» solo', () => {
+  it('reconoce Word, Excel y PDF pedidos, no los que nombran un adjunto', () => {
     expect(fileRequest('hazme un Word con un informe')).toBe('docx');
     expect(fileRequest('pásalo a .docx')).toBe('docx');
+    expect(fileRequest('un documento de word sobre el agua')).toBe('docx');
     expect(fileRequest('una planilla con los gastos')).toBe('xlsx');
     expect(fileRequest('arma una hoja de cálculo')).toBe('xlsx');
     expect(fileRequest('en excel o en word')).toBe('docx');
+    expect(fileRequest('hazme un pdf con el informe')).toBe('pdf');
+    expect(fileRequest('guárdalo como PDF')).toBe('pdf');
+    expect(fileRequest('resume este pdf')).toBeNull();
+    expect(fileRequest('qué dice esta planilla')).toBeNull();
     expect(fileRequest('resume este documento')).toBeNull();
     expect(fileRequest('una palabra: wordle')).toBeNull();
   });
@@ -237,10 +243,12 @@ describe('la tarjeta de guardar', () => {
         {id: 't-1', kind: 'text', text: '# Informe\n\ntexto'},
         {id: 'u-2', kind: 'user', text: 'una planilla de gastos'},
         {id: 't-2', kind: 'text', text: 'no tengo datos'},
-        {id: 'u-3', kind: 'user', text: 'otra planilla'},
+        {id: 'u-3', kind: 'user', text: 'hazme una planilla nueva'},
         {id: 't-3', kind: 'text', text: '| a |\n|---|\n| 1 |'},
         {id: 'u-4', kind: 'user', text: 'gracias'},
         {id: 't-4', kind: 'text', text: 'de nada'},
+        {id: 'u-5', kind: 'user', text: 'ahora en pdf'},
+        {id: 't-5', kind: 'text', text: '# Reporte final\n\nlisto'},
       ],
       [{role: 'user', content: 'pregunta'}],
     );
@@ -254,11 +262,33 @@ describe('la tarjeta de guardar', () => {
     expect(cards.map(c => c.props.accessibilityLabel)).toEqual([
       'guardar como documento word',
       'guardar como planilla excel',
+      'guardar como pdf',
     ]);
     jest.clearAllMocks();
     await ReactTestRenderer.act(async () => cards[0].props.onPress());
     expect(fs.writeFile.mock.calls[0][0]).toMatch(/\/informe\.docx$/);
     expect(tree.root.findByProps({testID: 'export-status'}).props.children).toBe('guardado');
+
+    // El pdf abre la impresión de Android con el nombre del título.
+    await ReactTestRenderer.act(async () => cards[2].props.onPress());
+    expect(NativeModules.LocalMindPrint.printHtml).toHaveBeenCalledWith(
+      expect.stringContaining('<h1>Reporte final</h1>'),
+      'reporte-final',
+    );
     await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('pdf', () => {
+  it('la página trae el formato, escapado, y sin los avisos de la app', () => {
+    const html = toHtml(ANSWER, 'informe <1>');
+    expect(html).toContain('<title>informe &lt;1&gt;</title>');
+    expect(html).toContain('<h1>Informe de <b>ventas</b></h1>');
+    expect(html).toContain('<i>cursiva</i>');
+    expect(html).toContain('<a href="https://ejemplo.cl/a?b=1&amp;c=2">enlace</a>');
+    expect(html).toContain('dos &lt;con&gt; &amp; signos');
+    expect(html).toContain('<pre>const x = 1 &lt; 2;');
+    expect(html).toContain('<table><thead><tr><th');
+    expect(html).not.toContain('Buscando información');
   });
 });

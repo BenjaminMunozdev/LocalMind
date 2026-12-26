@@ -23,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
           add(SystemBarsPackage())
           add(SharePackage())
           add(DocumentsPackage())
+          add(PrintPackage())
         },
     )
   }

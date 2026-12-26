@@ -5,15 +5,19 @@
 
 import type {ChatMessage} from '../chat/types';
 
-export type AnswerFormat = 'docx' | 'xlsx';
+export type AnswerFormat = 'docx' | 'xlsx' | 'pdf';
 
-// «documento» solo no cuenta: se confundiría con los documentos adjuntos.
-const DOCX = /\b(word|docx)\b/i;
-const XLSX = /\b(excel|xlsx|planilla|hoja de c[aá]lculo)\b/i;
+// Con artículo o preposición delante («un word», «en excel», «a pdf»): así
+// «resume este pdf» o «esta planilla», sobre un adjunto, no cuentan. Y
+// «documento» solo tampoco: se confundiría con los documentos adjuntos.
+const ASK = String.raw`\b(?:un|una|en|a|como)\s+(?:(?:archivo|documento)\s+(?:de\s+|en\s+)?)?\.?`;
+const PDF = new RegExp(`${ASK}pdf\\b`, 'i');
+const DOCX = new RegExp(`${ASK}(?:word|docx)\\b`, 'i');
+const XLSX = new RegExp(`${ASK}(?:excel|xlsx|planilla|hoja de c[aá]lculo)\\b`, 'i');
 
-/** El formato que pide el mensaje, o null. Si nombra los dos, gana Word. */
+/** El formato que pide el mensaje, o null. Si nombra varios: pdf, Word, Excel. */
 export function fileRequest(text: string): AnswerFormat | null {
-  return DOCX.test(text) ? 'docx' : XLSX.test(text) ? 'xlsx' : null;
+  return PDF.test(text) ? 'pdf' : DOCX.test(text) ? 'docx' : XLSX.test(text) ? 'xlsx' : null;
 }
 
 const NOTES: Record<AnswerFormat, string> = {
@@ -22,6 +26,11 @@ const NOTES: Record<AnswerFormat, string> = {
     'Escribe solo el contenido del documento, empezando por un título con #, ' +
     'y usa subtítulos, listas y tablas en markdown. ' +
     'No expliques cómo copiarlo a Word ni digas que no puedes crear archivos.',
+  pdf:
+    'La app convierte tu respuesta en un archivo PDF que el usuario guarda. ' +
+    'Escribe solo el contenido del documento, empezando por un título con #, ' +
+    'y usa subtítulos, listas y tablas en markdown. ' +
+    'No expliques cómo convertirlo a PDF ni digas que no puedes crear archivos.',
   xlsx:
     'La app convierte las tablas de tu respuesta en una planilla Excel que el usuario guarda. ' +
     'Pon los datos en tablas markdown, con encabezados, una tabla por hoja. ' +

@@ -45,12 +45,15 @@ export function saveTable(table: PlainTable, format: Exclude<ExportFormat, 'docx
  * Una respuesta entera: .docx con su texto, o .xlsx con todas sus tablas
  * (una hoja por tabla).
  */
+/** Con título, el archivo se llama como él; sin título, por la fecha. Sin extensión. */
+export function answerName(text: string, now = new Date()): string {
+  return titleSlug(text) ?? exportFileName('docx', now, 'respuesta').replace(/\.docx$/, '');
+}
+
 export function saveAnswer(text: string, format: 'docx' | 'xlsx'): Promise<SaveResult> {
   const tables = format === 'xlsx' ? tablesIn(text) : [];
-  // Con título, el archivo se llama como él; sin título, por la fecha.
-  const slug = titleSlug(text);
   return saveFile(
-    slug ? `${slug}.${format}` : exportFileName(format, new Date(), 'respuesta'),
+    `${answerName(text)}.${format}`,
     format,
     () => (format === 'docx' ? toDocx(text) : toXlsx(tables)),
     format === 'docx' ? `${text.length} car.` : `${tables.length} tablas`,

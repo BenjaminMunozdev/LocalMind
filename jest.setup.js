@@ -84,6 +84,11 @@ NativeModules.LocalMindShare = {
   getInitialShare: jest.fn(async () => null),
 };
 
+// Imprimir o guardar como PDF con el diálogo de Android.
+NativeModules.LocalMindPrint = {
+  printHtml: jest.fn(async () => true),
+};
+
 // El texto de un .docx o .xlsx adjunto.
 NativeModules.LocalMindDocuments = {
   extractText: jest.fn(async () => ({text: '# Informe\n\nVentas de enero: 120.', truncated: false})),

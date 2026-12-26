@@ -8,6 +8,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+import {printAnswer} from '../lib/export/html';
 import {fileRequest, type AnswerFormat} from '../lib/export/request';
 import {
   Alert,
@@ -63,7 +64,7 @@ import type {FileRef} from '../lib/chat/types';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
 import CopyAction from '../components/CopyAction';
-import {saveAnswer, type SaveResult} from '../lib/export/save';
+import {answerName, saveAnswer, type SaveResult} from '../lib/export/save';
 import {tablesIn} from '../lib/export/docx';
 import {copyText} from '../lib/clipboard';
 import Icon from '../components/Icon';
@@ -278,7 +279,11 @@ function useSaveAnswer(text: string) {
   }, []);
 
   const save = async (format: AnswerFormat) => {
-    const result = await saveAnswer(text, format);
+    // El PDF lo guarda el diálogo de impresión de Android: aquí solo se sabe si abrió.
+    const result =
+      format === 'pdf'
+        ? (await printAnswer(text, answerName(text))) ? 'cancelled' : 'failed'
+        : await saveAnswer(text, format);
     if (result === 'cancelled') {
       return;
     }
@@ -298,11 +303,15 @@ function useSaveAnswer(text: string) {
 function ExportCard({text, format}: {text: string; format: AnswerFormat}) {
   const s = useStyles(makeStyles);
   const {status, save} = useSaveAnswer(text);
-  const hasTables = useMemo(() => format === 'docx' || tablesIn(text).length > 0, [text, format]);
+  const hasTables = useMemo(() => format !== 'xlsx' || tablesIn(text).length > 0, [text, format]);
   if (!text.trim() || !hasTables) {
     return null;
   }
-  const label = format === 'docx' ? '▤ guardar como documento word' : '▦ guardar como planilla excel';
+  const label = {
+    docx: '▤ guardar como documento word',
+    pdf: '▤ guardar como pdf',
+    xlsx: '▦ guardar como planilla excel',
+  }[format];
   return (
     <View style={s.gutter}>
       <Pressable
@@ -332,13 +341,15 @@ function SaveAnswerAction({text}: {text: string}) {
     Alert.alert(
       'guardar respuesta',
       tables > 0
-        ? `documento: el texto con su formato. planilla: ${tables === 1 ? 'la tabla' : `las ${tables} tablas, una por hoja`}.`
-        : 'como documento de Word, con títulos, listas, tablas y código.',
+        ? `documento o pdf: el texto con su formato. planilla: ${tables === 1 ? 'la tabla' : `las ${tables} tablas, una por hoja`}.`
+        : 'como documento de Word o como pdf, con títulos, listas, tablas y código.',
+      // Android admite tres botones: cancelar es tocar fuera.
       [
-        {text: 'cancelar', style: 'cancel'},
         ...(tables > 0 ? [{text: 'planilla .xlsx', onPress: () => save('xlsx')}] : []),
+        {text: 'pdf', onPress: () => save('pdf')},
         {text: 'documento .docx', onPress: () => save('docx')},
       ],
+      {cancelable: true},
     );
   };
 

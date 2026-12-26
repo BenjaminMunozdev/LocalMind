@@ -273,6 +273,43 @@ describe('Historial', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('borrar todo pide confirmación y deja las favoritas', async () => {
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const index: ChatIndex = {
+      ...INDEX,
+      sessions: [...INDEX.sessions, {...INDEX.sessions[1], id: 'c-0', favorite: true}],
+    };
+    const llm = makeLlm(index);
+    const tree = await mount(llm);
+
+    await ReactTestRenderer.act(async () => {
+      tree.root.findByProps({testID: 'delete-all'}).props.onPress();
+    });
+    const [, message, buttons] = spy.mock.calls[0] as any;
+    expect(message).toContain('se borran del dispositivo: 2');
+    expect(message).toContain('favoritas que se quedan: 1');
+    expect(llm.deleteConversation).not.toHaveBeenCalled();
+    await ReactTestRenderer.act(async () => {
+      buttons[1].onPress();
+    });
+    expect(jest.mocked(llm.deleteConversation).mock.calls).toEqual([['c-2'], ['c-1']]);
+
+    spy.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('borrar todo espera a que termine la respuesta y no sale si no hay qué borrar', async () => {
+    const busy = await mount({...makeLlm(), status: 'generating'});
+    expect(busy.root.findByProps({testID: 'delete-all'}).props.disabled).toBe(true);
+    const onlyFavorites = INDEX.sessions.map(m => ({...m, favorite: true}));
+    for (const sessions of [[], onlyFavorites]) {
+      const tree = await mount(makeLlm({...INDEX, sessions}));
+      expect(tree.root.findAllByProps({testID: 'delete-all'})).toHaveLength(0);
+      await ReactTestRenderer.act(() => tree.unmount());
+    }
+    await ReactTestRenderer.act(() => busy.unmount());
+  });
+
   it('mantener pulsada una fila la marca como favorita', async () => {
     const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const llm = makeLlm();

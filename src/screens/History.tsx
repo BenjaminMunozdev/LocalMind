@@ -178,6 +178,32 @@ export default function History({
     [deleteConversation, listConversations],
   );
 
+  // Las favoritas se quedan. La lista se relee al confirmar.
+  const confirmDeleteAll = useCallback((n: number, favorites: number) => {
+    Alert.alert(
+      tr('historial.borrar_todo'),
+      [
+        tr('historial.borrar_todo_aviso', {n}),
+        favorites > 0 && tr('historial.borrar_todo_favoritas', {n: favorites}),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      [
+        {text: tr('comun.cancelar'), style: 'cancel'},
+        {
+          text: tr('comun.borrar'),
+          style: 'destructive',
+          onPress: () => {
+            listConversations()
+              .sessions.filter(m => !m.favorite)
+              .forEach(m => deleteConversation(m.id));
+            setIndex(listConversations());
+          },
+        },
+      ],
+    );
+  }, [deleteConversation, listConversations]);
+
   const exportSessions = useCallback((sessions: SessionMeta[]) => {
     const save = async () => {
       const result = await exportChats(sessions)
@@ -271,6 +297,9 @@ export default function History({
 
   const totalBytes = index.sessions.reduce((sum, m) => sum + m.bytes, 0);
   const count = index.sessions.length;
+  const favorites = index.sessions.filter(m => m.favorite).length;
+  // Una respuesta en curso volvería a guardar su conversación al terminar.
+  const generating = llm.status === 'generating';
   const dropped =
     index.dropped > 0
       ? (index.dropped === 1
@@ -363,6 +392,19 @@ export default function History({
           style={s.action}>
           <Text style={s.actionText}>{tr('historial.importar')}</Text>
         </Pressable>
+        {count > favorites && (
+          <Pressable
+            testID="delete-all"
+            disabled={generating}
+            onPress={() => confirmDeleteAll(count - favorites, favorites)}
+            accessibilityRole="button"
+            accessibilityState={{disabled: generating}}
+            style={s.action}>
+            <Text style={[s.actionText, generating && s.actionOff]}>
+              {tr('historial.borrar_todo')}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
       <Text
@@ -399,6 +441,7 @@ const makeStyles = (t: Theme) =>
       fontSize: type.button.fontSize,
       color: t.text.secondary,
     },
+    actionOff: {color: t.text.tertiary},
 
     search: {
       flexDirection: 'row',

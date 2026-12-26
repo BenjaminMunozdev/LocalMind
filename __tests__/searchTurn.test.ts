@@ -4,7 +4,7 @@ import {
   isSearchNotice,
   PAGE_CHARS_FAST,
   PAGE_CHARS_SLOW,
-  SEARCH_FEEDBACK,
+  searchFeedback,
   searchOptionsFor,
   shouldSearchFirst,
   withResultsInQuestion,
@@ -43,7 +43,7 @@ describe('búsqueda del turno', () => {
   });
 
   it('los avisos son de la app, no tokens del modelo', () => {
-    expect(isSearchNotice(SEARCH_FEEDBACK)).toBe(true);
+    expect(isSearchNotice(searchFeedback())).toBe(true);
     expect(isSearchNotice('hola')).toBe(false);
     expect(failedFeedback('resultados normales')).toBe('');
   });

@@ -25,6 +25,7 @@ import {readSecret} from '../secrets';
 import {loadSearchApi, type SearchApi} from '../storage';
 import {readLink, readPage, type PageExcerpt} from './webPage';
 import {callYou} from './youcom';
+import {tr} from '../i18n';
 
 export interface SearchItem {
   title: string;
@@ -178,12 +179,12 @@ async function searchDuckDuckGo(query: string): Promise<SourceResult> {
   if (isDuckDuckGoBlock(resp.status, resp.text)) {
     return {
       kind: 'failed',
-      reason: 'DuckDuckGo bloqueó la consulta',
+      reason: tr('busqueda.duckduckgo_bloqueo_la_consulta'),
       detail: describe(resp.status, resp.text),
     };
   }
   if (resp.status < 200 || resp.status >= 300) {
-    return {kind: 'failed', reason: `DuckDuckGo respondió ${resp.status}`};
+    return {kind: 'failed', reason: tr('busqueda.duckduckgo_respondio', {estado: resp.status})};
   }
   const items = parseDuckDuckGo(resp.text);
   return items.length > 0 ? {kind: 'results', items} : {kind: 'empty'};
@@ -202,13 +203,13 @@ function hostOf(url: unknown): string | undefined {
 /** Lo común a las dos APIs: estado HTTP a motivo de fallo. */
 function apiFailure(name: string, status: number): SourceResult {
   if (status === 401 || status === 403) {
-    return {kind: 'failed', reason: `la clave de ${name} no es válida`};
+    return {kind: 'failed', reason: tr('busqueda.la_clave_de_no_es', {nombre: name})};
   }
   // 402 es You.com sin saldo; 432, Tavily.
   if (status === 402 || status === 429 || status === 432) {
-    return {kind: 'failed', reason: `se acabó el cupo de ${name}`};
+    return {kind: 'failed', reason: tr('busqueda.se_acabo_el_cupo_de', {nombre: name})};
   }
-  return {kind: 'failed', reason: `${name} respondió ${status}`};
+  return {kind: 'failed', reason: tr('busqueda.respondio', {nombre: name, estado: status})};
 }
 
 function parseJson(text: string): any {
@@ -432,7 +433,7 @@ export async function buscar(
     try {
       result = await search();
     } catch {
-      result = {kind: 'failed', reason: 'no se pudo buscar'};
+      result = {kind: 'failed', reason: tr('busqueda.no_se_pudo_buscar')};
     }
     trace?.push(
       result.kind === 'failed'
@@ -458,10 +459,10 @@ export async function buscar(
 /** "a, b y c": los motivos de cada fuente, en el orden en que se probaron. */
 function joinReasons(reasons: string[]): string {
   if (reasons.length === 0) {
-    return 'no se pudo buscar';
+    return tr('busqueda.no_se_pudo_buscar');
   }
   const last = reasons[reasons.length - 1];
-  return reasons.length === 1 ? last : `${reasons.slice(0, -1).join(', ')} y ${last}`;
+  return reasons.length === 1 ? last : tr('busqueda.motivos', {lista: reasons.slice(0, -1).join(', '), ultimo: last});
 }
 
 /** La clave de la API elegida en ajustes, si hay una y se puede leer. */

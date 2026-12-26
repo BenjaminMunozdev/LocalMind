@@ -4,7 +4,7 @@ Cliente de IA para Android con estética de terminal. Corre modelos dentro del t
 
 Estas son las pautas del proyecto para quien colabore, persona o asistente de código.
 
-**Idioma:** el proyecto está en español: mensajes de commit, comentarios y textos de la interfaz (en minúsculas, como los de un terminal).
+**Idioma:** el proyecto está en español: mensajes de commit, comentarios y textos de la interfaz (en minúsculas, como los de un terminal). Los textos que ve el usuario se escriben en español en `src/locales/es.json`, se piden con `tr('clave')` (`src/lib/i18n.ts`) y se traducen en los demás archivos de `src/locales/`. Un texto no se guarda en una constante de módulo: quedaría fijo en el idioma del arranque.
 
 ## Comandos
 

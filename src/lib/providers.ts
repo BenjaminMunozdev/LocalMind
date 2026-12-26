@@ -39,6 +39,7 @@ import {
   type ActiveModel,
   type StoredProvider,
 } from './storage';
+import {tr} from './i18n';
 
 /* ─── Atajos ─── */
 
@@ -55,7 +56,7 @@ export interface ProviderPreset {
  * texto que se copia al formulario, no integraciones: cualquier otro entra
  * igual escribiendo su URL.
  */
-export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
+export const providerPresets = (): readonly ProviderPreset[] => [
   {name: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true},
   {name: 'groq', baseUrl: 'https://api.groq.com/openai/v1', needsKey: true},
   {
@@ -68,7 +69,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     baseUrl: 'https://',
     needsKey: false,
     // Solo HTTPS: un Ollama en casa entra por un túnel con certificado.
-    hint: 'tu equipo en Tailscale: https://<equipo>.<tailnet>.ts.net/v1',
+    hint: tr('proveedor.tu_equipo_en_tailscale_https'),
   },
 ];
 
@@ -107,15 +108,15 @@ export async function keyStateOf(provider: StoredProvider): Promise<KeyState> {
 export function keyStateLabel(state: KeyState): string {
   switch (state) {
     case 'none':
-      return 'sin clave';
+      return tr('comun.sin_clave');
     case 'ok':
-      return 'clave guardada';
+      return tr('proveedor.clave_guardada');
     case 'lost':
-      return 'clave perdida · vuelve a introducirla';
+      return tr('proveedor.clave_perdida_vuelve_a_introducirla');
     case 'unreadable':
-      return 'clave ilegible · vuelve a introducirla';
+      return tr('comun.clave_ilegible_vuelve_a_introducirla');
     case 'unavailable':
-      return 'sin almacén cifrado en este dispositivo';
+      return tr('comun.sin_almacen_cifrado_en_este');
   }
 }
 
@@ -165,16 +166,16 @@ export function validateDraft(
 ): {name: string; baseUrl: string} {
   const name = draft.name.trim();
   if (!name) {
-    throw new DraftError('name', 'ponle un nombre');
+    throw new DraftError('name', tr('proveedor.ponle_un_nombre'));
   }
   if (name.length > MAX_PROVIDER_NAME) {
-    throw new DraftError('name', `como mucho ${MAX_PROVIDER_NAME} caracteres`);
+    throw new DraftError('name', tr('proveedor.como_mucho_caracteres', {max: MAX_PROVIDER_NAME}));
   }
   const taken = others.some(
     p => p.id !== draft.id && p.name.toLowerCase() === name.toLowerCase(),
   );
   if (taken) {
-    throw new DraftError('name', 'ya hay un proveedor con ese nombre');
+    throw new DraftError('name', tr('proveedor.ya_hay_un_proveedor_con'));
   }
 
   let baseUrl: string;
@@ -183,18 +184,18 @@ export function validateDraft(
   } catch (err) {
     throw new DraftError(
       'baseUrl',
-      err instanceof ProviderError ? err.message : 'la URL base no es válida',
+      err instanceof ProviderError ? err.message : tr('comun.la_url_base_no_es'),
     );
   }
 
   if (draft.key.kind === 'set' && !draft.key.value.trim()) {
-    throw new DraftError('key', 'pega la clave, o marca que no lleva');
+    throw new DraftError('key', tr('proveedor.pega_la_clave_o_marca'));
   }
   if (draft.key.kind === 'keep' && !draft.id) {
-    throw new DraftError('key', 'pega la clave, o marca que no lleva');
+    throw new DraftError('key', tr('proveedor.pega_la_clave_o_marca'));
   }
   if (!draft.id && others.length >= MAX_PROVIDERS) {
-    throw new DraftError('limit', `como mucho ${MAX_PROVIDERS} proveedores`);
+    throw new DraftError('limit', tr('proveedor.como_mucho_proveedores', {max: MAX_PROVIDERS}));
   }
   return {name, baseUrl};
 }
@@ -238,7 +239,7 @@ export async function saveProvider(draft: ProviderDraft): Promise<StoredProvider
     if (!existing && draft.key.kind === 'set') {
       await deleteSecret(secretId).catch(() => {});
     }
-    throw new DraftError('limit', 'no se pudo guardar el proveedor');
+    throw new DraftError('limit', tr('proveedor.no_se_pudo_guardar_el'));
   }
   // La lista de modelos es de la URL: otra URL, otra lista. Los favoritos
   // se quedan, porque cambiar la URL suele ser corregir una errata.
@@ -271,7 +272,7 @@ export async function deleteProvider(id: string): Promise<void> {
 export async function resolveProviderConfig(id: string): Promise<ProviderConfig> {
   const provider = loadProvider(id);
   if (!provider) {
-    throw new ProviderError('config', 'ese proveedor ya no existe');
+    throw new ProviderError('config', tr('comun.ese_proveedor_ya_no_existe'));
   }
   if (!provider.hasKey) {
     return {name: provider.name, baseUrl: provider.baseUrl, apiKey: null};
@@ -281,7 +282,7 @@ export async function resolveProviderConfig(id: string): Promise<ProviderConfig>
     const state: KeyState = secret.state === 'absent' ? 'lost' : secret.state;
     throw new ProviderError(
       'config',
-      `${provider.name}: ${keyStateLabel(state)} en ajustes`,
+      tr('proveedor.en_ajustes', {nombre: provider.name, estado: keyStateLabel(state)}),
     );
   }
   return {name: provider.name, baseUrl: provider.baseUrl, apiKey: secret.value};

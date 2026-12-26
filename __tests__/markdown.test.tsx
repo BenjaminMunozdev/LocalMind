@@ -15,7 +15,7 @@ import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
 import {resetAll} from '../src/lib/storage';
 import {saveChatState} from '../src/lib/chats';
-import {SEARCH_FEEDBACK} from '../src/lib/search';
+import {searchFeedback} from '../src/lib/search';
 import {fontFamily} from '../src/theme';
 
 function Harness() {
@@ -70,7 +70,7 @@ function textNode(tree: ReactTestRenderer.ReactTestRenderer, text: string) {
 describe('markdown en línea', () => {
   it('con búsqueda: la negrita se aplica y el aviso es un estado, no «> [»', async () => {
     const tree = await mountWith(
-      SEARCH_FEEDBACK +
+      searchFeedback() +
         'El campeonato mundial de ajedrez de la FIDE 2026 fue ganado por **Javokhir Sindarov**.',
     );
     const text = screenText(tree);

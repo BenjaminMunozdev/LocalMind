@@ -12,6 +12,7 @@
  */
 
 import {fetchText} from '../http';
+import {tr} from '../i18n';
 
 const ENDPOINT = 'https://api.you.com/mcp/free';
 
@@ -63,16 +64,16 @@ export async function callYou(
     return {ok: false, reason: resp.error};
   }
   if (resp.status === 429) {
-    return {ok: false, reason: 'You.com limitó las consultas gratis'};
+    return {ok: false, reason: tr('busqueda.you_com_limito_las_consultas')};
   }
   if (resp.status < 200 || resp.status >= 300) {
-    return {ok: false, reason: `You.com respondió ${resp.status}`};
+    return {ok: false, reason: tr('busqueda.you_com_respondio', {estado: resp.status})};
   }
   const msg = rpcResponse(resp.text);
   if (!msg) {
     return {
       ok: false,
-      reason: 'You.com devolvió algo que no se pudo leer',
+      reason: tr('busqueda.you_com_devolvio_algo_que'),
       detail: `HTTP ${resp.status}, ${resp.text.length} car.`,
     };
   }
@@ -80,8 +81,8 @@ export async function callYou(
   if (msg.error || msg.result?.isError || typeof text !== 'string') {
     const said = String(text ?? msg.error?.message ?? '');
     return /rate limit/i.test(said)
-      ? {ok: false, reason: 'You.com limitó las consultas gratis'}
-      : {ok: false, reason: 'You.com devolvió un error', detail: said.slice(0, 200)};
+      ? {ok: false, reason: tr('busqueda.you_com_limito_las_consultas')}
+      : {ok: false, reason: tr('busqueda.you_com_devolvio_un_error'), detail: said.slice(0, 200)};
   }
   return {ok: true, text};
 }

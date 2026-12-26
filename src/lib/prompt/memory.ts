@@ -7,6 +7,8 @@
  */
 
 import type {Memory, MemoryRefusal} from '../storage';
+import {tr} from '../i18n';
+import {appNotice} from '../segments';
 
 /** Lo que el turno necesita: el texto y si el modelo puede guardar. */
 export interface MemoryForTurn {
@@ -53,10 +55,10 @@ export function memoryForTurn(memory: Memory, remote: boolean): MemoryForTurn | 
  */
 export function rememberNotice(refusal: MemoryRefusal | null, fact: string): string {
   if (refusal === null) {
-    return `\n> [guardado en memoria: ${fact}]\n`;
+    return appNotice(tr('memoria.guardado_en_memoria', {dato: fact}));
   }
   if (refusal === 'lleno') {
-    return `\n> [la memoria está llena: no se guardó «${fact}». bórrale algo en ajustes]\n`;
+    return appNotice(tr('memoria.la_memoria_esta_llena_no', {dato: fact}));
   }
   return '';
 }

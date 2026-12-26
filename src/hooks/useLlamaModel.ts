@@ -97,7 +97,7 @@ import {
   seedHistory,
 } from '../lib/prompt';
 import {
-  ALIVE_GENERATING,
+  generatingText,
   aliveText,
   backgroundAction,
   detectLowMemory,
@@ -167,6 +167,7 @@ import type {
   LoadOptions,
   UseLlamaModel,
 } from './useLlamaModel.types';
+import {tr} from '../lib/i18n';
 
 // El motivo del corte es del contrato común: lo reporta cualquier motor.
 export type {StopReason};
@@ -419,7 +420,7 @@ export function useLlamaModel(): UseLlamaModel {
           // se duerma con la pantalla apagada, que es lo que para la
           // generación. Un remoto no retiene nada que proteger.
           holdCpu();
-          updateKeepAlive(ALIVE_GENERATING);
+          updateKeepAlive(generatingText());
         }
         if (kind !== 'turn') {
           return;
@@ -744,7 +745,7 @@ export function useLlamaModel(): UseLlamaModel {
           await loadModelFromPath(plan.path, plan.name);
         } catch (err: any) {
           if (!cancelled) {
-            setError(err?.message || 'No se pudo recargar el último modelo');
+            setError(err?.message || tr('carga.no_se_pudo_recargar_el'));
             setStatus('error');
           }
         }
@@ -761,8 +762,7 @@ export function useLlamaModel(): UseLlamaModel {
           break;
         case 'crashed':
           setError(
-            `${plan.name} cerró la app al cargarse, también en modo reducido. ` +
-              'Prueba con un modelo más pequeño o una cuantización menor.',
+            tr('carga.cerro_la_app_al_cargarse', {nombre: plan.name}),
           );
           setStatus('error');
           break;
@@ -808,7 +808,7 @@ export function useLlamaModel(): UseLlamaModel {
         const pending = autoReleasedRef.current!;
         autoReleasedRef.current = null;
         loadModelFromPath(pending.path, pending.name).catch((err: any) => {
-          setError(err?.message || 'No se pudo recargar el modelo');
+          setError(err?.message || tr('carga.no_se_pudo_recargar_el_modelo'));
           setStatus('error');
         });
         return;
@@ -949,7 +949,7 @@ export function useLlamaModel(): UseLlamaModel {
       const selection = ++selectionRef.current;
       const provider = loadProvider(providerId);
       if (!provider) {
-        setError('ese proveedor ya no existe');
+        setError(tr('comun.ese_proveedor_ya_no_existe'));
         setStatus('error');
         return;
       }
@@ -1013,7 +1013,7 @@ export function useLlamaModel(): UseLlamaModel {
         }
         saveModelRef({path, name, sizeBytes});
       } catch (err: any) {
-        setError(err?.message || 'Error desconocido al cargar el modelo');
+        setError(err?.message || tr('carga.error_desconocido_al_cargar_el'));
         setStatus('error');
       }
     },
@@ -1042,14 +1042,13 @@ export function useLlamaModel(): UseLlamaModel {
       const lower = fileName.toLowerCase();
       if (looksLikeMmproj(fileName)) {
         setError(
-          'ese archivo es un lector de imágenes (mmproj), no un modelo: se ' +
-            'agrega con el + junto al .gguf de su modelo',
+          tr('carga.ese_archivo_es_un_lector'),
         );
         setStatus('error');
         return;
       }
       if (!lower.endsWith('.gguf') && !isLiteRtModel(lower)) {
-        setError('El archivo seleccionado no es un modelo .gguf ni .litertlm');
+        setError(tr('carga.el_archivo_seleccionado_no_es'));
         setStatus('error');
         return;
       }
@@ -1087,7 +1086,7 @@ export function useLlamaModel(): UseLlamaModel {
         setModelName(engineRef.current ? modelName : null);
         return;
       }
-      setError(err?.message || 'Error desconocido al cargar el modelo');
+      setError(err?.message || tr('carga.error_desconocido_al_cargar_el'));
       setStatus('error');
     }
   }, [status, modelName, loadModelFromPath]);
@@ -1131,7 +1130,7 @@ export function useLlamaModel(): UseLlamaModel {
       setAcceptsImages(ok);
       setVisionError(engine.visionError);
       if (!ok) {
-        throw new Error(`el lector no cargó: ${engine.visionError ?? 'sin detalle'}`);
+        throw new Error(tr('carga.el_lector_no_cargo', {detalle: engine.visionError ?? tr('carga.sin_detalle')}));
       }
     }
     setModelsVersion(v => v + 1);

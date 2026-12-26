@@ -11,6 +11,7 @@
  */
 
 import {NativeModules} from 'react-native';
+import {tr} from '../i18n';
 
 export interface LastExit {
   /** ApplicationExitInfo.REASON_*. */
@@ -92,9 +93,6 @@ export function killedForMemory(exit: LastExit | null): boolean {
 /** El aviso del arranque: qué pasó y qué hacer antes de recargar. */
 export function memoryDeathText(modelName: string): string {
   return (
-    `android cerró LocalMind por falta de memoria mientras ${modelName} ` +
-    'trabajaba. para que no vuelva a pasar, cierra las apps que no uses ' +
-    'desde recientes antes de recargarlo (LocalMind no puede cerrarlas), o ' +
-    'elige un modelo más chico.'
+    tr('carga.android_cerro_localmind_por_falta', {modelo: modelName})
   );
 }

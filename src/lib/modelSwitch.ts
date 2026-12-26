@@ -12,6 +12,7 @@
 
 import {Alert} from 'react-native';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
+import {tr} from './i18n';
 
 export type SwitchTarget = {kind: 'local'} | {kind: 'remote'; provider: string};
 
@@ -45,19 +46,18 @@ export function switchModel(
     return;
   }
   Alert.alert(
-    'la conversación saldría del dispositivo',
-    `Hasta ahora esta conversación no ha salido del dispositivo. Con un modelo de ${target.provider}, el próximo mensaje se la enviaría entera. ` +
-      'Empezar una nueva deja esta en el historial, sin enviarla.',
+    tr('cambio.la_conversacion_saldria_del_dispositivo'),
+    tr('cambio.hasta_ahora_esta_conversacion_no', {proveedor: target.provider}),
     [
-      {text: 'cancelar', style: 'cancel'},
+      {text: tr('comun.cancelar'), style: 'cancel'},
       {
-        text: 'empezar una nueva',
+        text: tr('cambio.empezar_una_nueva'),
         onPress: () => {
           llm.newConversation();
           go();
         },
       },
-      {text: `enviarla a ${target.provider}`, onPress: go},
+      {text: tr('cambio.enviarla_a', {proveedor: target.provider}), onPress: go},
     ],
   );
 }

@@ -12,6 +12,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 /** De un botón redondo de 36 a los 44 de zona táctil mínima. */
 const BUTTON_SLOP = (space.touch - layout.composer.button) / 2;
@@ -114,15 +115,15 @@ function Composer({
     <View style={[s.wrap, {paddingBottom: bottomPad}]}>
       {editing && (
         <View style={s.editRow} testID="editing-bar">
-          <Text style={s.editLabel}>editando mensaje</Text>
+          <Text style={s.editLabel}>{tr('chat.editando_mensaje')}</Text>
           <Pressable
             testID="cancel-edit"
             onPress={cancelEdit}
             hitSlop={BUTTON_SLOP}
             accessibilityRole="button"
-            accessibilityLabel="cancelar la edición">
+            accessibilityLabel={tr('chat.cancelar_la_edicion')}>
             {({pressed}) => (
-              <Text style={[s.attach, pressed && s.attachPressed]}>cancelar</Text>
+              <Text style={[s.attach, pressed && s.attachPressed]}>{tr('comun.cancelar')}</Text>
             )}
           </Pressable>
         </View>
@@ -136,9 +137,9 @@ function Composer({
               onPress={onClearAttachment}
               hitSlop={BUTTON_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Quitar la imagen">
+              accessibilityLabel={tr('chat.quitar_la_imagen')}>
               {({pressed}) => (
-                <Text style={[s.attach, pressed && s.attachPressed]}>quitar</Text>
+                <Text style={[s.attach, pressed && s.attachPressed]}>{tr('comun.quitar')}</Text>
               )}
             </Pressable>
           </View>
@@ -153,9 +154,9 @@ function Composer({
               onPress={onClearDocument}
               hitSlop={BUTTON_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Quitar el documento">
+              accessibilityLabel={tr('chat.quitar_el_documento')}>
               {({pressed}) => (
-                <Text style={[s.attach, pressed && s.attachPressed]}>quitar</Text>
+                <Text style={[s.attach, pressed && s.attachPressed]}>{tr('comun.quitar')}</Text>
               )}
             </Pressable>
           </View>
@@ -188,7 +189,7 @@ function Composer({
                 onPress={onAttach}
                 hitSlop={BUTTON_SLOP}
                 accessibilityRole="button"
-                accessibilityLabel="Adjuntar una imagen o un documento"
+                accessibilityLabel={tr('chat.adjuntar_una_imagen_o_un')}
                 style={({pressed}) => [s.round, s.roundOutline, pressed && s.pressed]}>
                 <Icon name="plus" size={icon.send} tint={theme.text.secondary} />
               </Pressable>
@@ -199,7 +200,7 @@ function Composer({
                 onPress={onOpenModels}
                 hitSlop={BUTTON_SLOP}
                 accessibilityRole="button"
-                accessibilityLabel="Cambiar de modelo"
+                accessibilityLabel={tr('chat.cambiar_de_modelo')}
                 style={({pressed}) => [s.model, pressed && s.pressed]}>
                 <Text style={s.modelText} numberOfLines={1} ellipsizeMode="middle">
                   {modelLabel}
@@ -217,7 +218,7 @@ function Composer({
               onPress={onStop}
               hitSlop={BUTTON_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Detener"
+              accessibilityLabel={tr('chat.detener')}
               style={[s.round, s.roundOn]}>
               <Icon
                 name="stop"
@@ -232,7 +233,7 @@ function Composer({
               disabled={!canSend}
               hitSlop={BUTTON_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Enviar"
+              accessibilityLabel={tr('chat.enviar')}
               accessibilityState={{disabled: !canSend}}
               style={[s.round, canSend ? s.roundOn : s.roundOff]}>
               <Icon

@@ -15,6 +15,7 @@ import {boxOf, hitTest, moveBy, pinchSize, type Area} from '../lib/decorGeometry
 import {imageUri} from '../lib/images';
 import type {Decoration} from '../lib/storage';
 import {hairline, layout, space, type, type Theme} from '../theme';
+import {tr} from '../lib/i18n';
 
 const A = layout.appearance;
 
@@ -167,7 +168,7 @@ export default function DecorLayer({
       {arranging ? (
         <View style={s.bar}>
           <Text style={s.hint}>
-            arrastra para mover · pellizca con dos dedos para cambiar el tamaño
+            {tr('apariencia.arrastra_para_mover_pellizca_con')}
           </Text>
           <View style={s.buttons}>
             <Pressable
@@ -175,7 +176,7 @@ export default function DecorLayer({
               onPress={onClose}
               accessibilityRole="button"
               style={({pressed}) => [s.secondary, pressed && s.pressed]}>
-              <Text style={s.secondaryText}>cancelar</Text>
+              <Text style={s.secondaryText}>{tr('comun.cancelar')}</Text>
             </Pressable>
             <Pressable
               testID="arrange-done"
@@ -185,7 +186,7 @@ export default function DecorLayer({
               }}
               accessibilityRole="button"
               style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-              <Text style={s.primaryText}>listo</Text>
+              <Text style={s.primaryText}>{tr('comun.listo')}</Text>
             </Pressable>
           </View>
         </View>

@@ -15,10 +15,11 @@
 
 import {Chess, type Move, type PieceSymbol, type Square} from 'chess.js';
 import type {ChatMessage} from './chat/types';
+import {tr} from './i18n';
 
 export type Side = 'w' | 'b';
 
-export const SIDE_NAME: Record<Side, string> = {w: 'blancas', b: 'negras'};
+export const sideName = (side: Side): string => (side === 'w' ? 'blancas' : 'negras');
 
 /* ─── Piezas ─── */
 
@@ -97,7 +98,7 @@ export type UserMove = {move: Move} | {error: string};
 export function parseUserMove(game: Chess, input: string): UserMove {
   const text = tidy(input);
   if (!text) {
-    return {error: 'escribe una jugada'};
+    return {error: tr('ajedrez.escribe_una_jugada')};
   }
   const legal = game.moves({verbose: true});
   const english = matchMove(legal, text);
@@ -108,12 +109,11 @@ export function parseUserMove(game: Chess, input: string): UserMove {
   if (english && spanish && english.san !== spanish.san) {
     return {
       error:
-        `«${input.trim()}» puede ser ${spanish.san} (rey) o ${english.san} (torre): ` +
-        `usa coordenadas, como ${english.from}${english.to}`,
+        tr('ajedrez.puede_ser_rey_o_torre', {texto: input.trim(), jugada: spanish.san, jugada2: english.san, de: english.from, a: english.to}),
     };
   }
   const move = english ?? spanish;
-  return move ? {move} : {error: `«${input.trim()}» no es una jugada legal`};
+  return move ? {move} : {error: tr('ajedrez.no_es_una_jugada_legal', {texto: input.trim()})};
 }
 
 /* ─── Para el modelo ─── */
@@ -325,7 +325,7 @@ export function chessMessages(
   rejected: string[] = [],
   analysis: MoveAnalysis = analyzeMoves(game),
 ): ChatMessage[] {
-  const side = SIDE_NAME[game.turn()];
+  const side = sideName(game.turn());
   const history = game.history();
   const legal = analysis.moves
     .map(m => (m.note ? `${m.san} (${m.note})` : m.san))
@@ -430,19 +430,19 @@ export async function chooseAiMove(
 /** Cómo va la partida, desde el lado del usuario. null si sigue. */
 export function gameResult(game: Chess, human: Side): string | null {
   if (game.isCheckmate()) {
-    return game.turn() === human ? 'jaque mate · gana la IA' : 'jaque mate · ganaste';
+    return game.turn() === human ? tr('ajedrez.jaque_mate_gana_la_ia') : tr('ajedrez.jaque_mate_ganaste');
   }
   if (game.isStalemate()) {
-    return 'tablas por ahogado';
+    return tr('ajedrez.tablas_por_ahogado');
   }
   if (game.isThreefoldRepetition()) {
-    return 'tablas por repetición';
+    return tr('ajedrez.tablas_por_repeticion');
   }
   if (game.isInsufficientMaterial()) {
-    return 'tablas por material insuficiente';
+    return tr('ajedrez.tablas_por_material_insuficiente');
   }
   if (game.isDraw()) {
-    return 'tablas por la regla de 50 jugadas';
+    return tr('ajedrez.tablas_por_la_regla_de');
   }
   return null;
 }

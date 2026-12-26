@@ -6,9 +6,11 @@
  * contestar de memoria como si fuera de hoy.
  */
 
+import {tr} from '../i18n';
+import {appNotice} from '../segments';
 import {searchFailure} from './service';
 
-export const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
+export const searchFeedback = () => appNotice(tr('busqueda.buscando'));
 
 /**
  * La búsqueda es lo único del turno que ocurre fuera del contexto nativo, y
@@ -16,13 +18,10 @@ export const SEARCH_FEEDBACK = '\n> [Buscando información web...]\n';
  * no hay a quién pedirle la continuación: el turno se cierra diciéndolo.
  */
 /** El modelo pidió otra búsqueda y no escribió nada más. */
-export const SEARCH_AGAIN_FEEDBACK =
-  '\n> [El modelo pidió otra búsqueda: se hace una por turno.]\n';
+export const searchAgainFeedback = () => appNotice(tr('busqueda.otra_busqueda'));
 
 /** Con un documento en la conversación, la búsqueda que pide el modelo no se hace. */
-export const DOC_NO_SEARCH_FEEDBACK =
-  '\n> [No busqué en internet: con un documento en la conversación respondo con él. ' +
-  'Para buscar, quítalo o abre una conversación nueva.]\n';
+export const docNoSearchFeedback = () => appNotice(tr('busqueda.no_con_documento'));
 
 /** Lo que recibe el modelo en lugar de los resultados. */
 export const DOC_NO_SEARCH_MESSAGE =
@@ -30,21 +29,19 @@ export const DOC_NO_SEARCH_MESSAGE =
   'Si la respuesta no está en él, dilo.';
 
 /** Los resultados no cupieron en la ventana junto con la conversación. */
-export const WINDOW_FULL_FEEDBACK =
-  '\n> [Los resultados de la búsqueda no cupieron en la ventana del modelo: no hay respuesta. ' +
-  'Prueba en una conversación nueva o con un modelo de más ventana.]\n';
+export const windowFullFeedback = () => appNotice(tr('busqueda.no_cupo'));
 
-export const RELEASED_FEEDBACK =
-  '\n> [Modelo liberado durante la búsqueda. La respuesta queda a medias.]\n';
+export const releasedFeedback = () => appNotice(tr('busqueda.modelo_liberado'));
 
 /** Mientras la app lee el enlace que mandó el usuario. */
 export function linkFeedback(host: string): string {
-  return `\n> [Leyendo ${host}...]\n`;
+  return appNotice(tr('busqueda.leyendo_enlace', {host}));
 }
 
-export const LINK_FAILED_FEEDBACK = '\n> [No pude leer la página. La respuesta no trae su contenido.]\n';
+export const linkFailedFeedback = () => appNotice(tr('busqueda.enlace_fallo'));
 
-export const FAILED_FEEDBACK_LEAD = '\n> [La búsqueda falló: ';
+/** Cómo empieza el aviso de una búsqueda fallida, hasta el motivo. */
+const failedLead = () => appNotice(tr('busqueda.fallo')).split('{motivo}')[0];
 
 /**
  * Lo que ve el usuario si la búsqueda falló, dicho por la app y no por el
@@ -52,9 +49,7 @@ export const FAILED_FEEDBACK_LEAD = '\n> [La búsqueda falló: ';
  */
 export function failedFeedback(searchResult: string): string {
   const reason = searchFailure(searchResult);
-  return reason
-    ? `${FAILED_FEEDBACK_LEAD}${reason}. La respuesta no trae datos de internet.]\n`
-    : '';
+  return reason ? appNotice(tr('busqueda.fallo', {motivo: reason})) : '';
 }
 
 /**
@@ -65,11 +60,11 @@ export function failedFeedback(searchResult: string): string {
  */
 export function isSearchNotice(token: string): boolean {
   return (
-    token === SEARCH_FEEDBACK ||
-    token === SEARCH_AGAIN_FEEDBACK ||
-    token === RELEASED_FEEDBACK ||
-    token === WINDOW_FULL_FEEDBACK ||
-    token === DOC_NO_SEARCH_FEEDBACK ||
-    token.startsWith(FAILED_FEEDBACK_LEAD)
+    token === searchFeedback() ||
+    token === searchAgainFeedback() ||
+    token === releasedFeedback() ||
+    token === windowFullFeedback() ||
+    token === docNoSearchFeedback() ||
+    token.startsWith(failedLead())
   );
 }

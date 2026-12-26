@@ -11,6 +11,7 @@ import {pick} from '@react-native-documents/picker';
 import {readGgufInfo} from '../ggufInfo';
 import {loadMmprojMap, saveMmproj} from '../storage';
 import {fileSizeOf, fs, MMPROJ_DIR, modelFileName} from './files';
+import {tr} from '../i18n';
 
 /** Ruta del mmproj de un modelo, si tiene uno y sigue en disco. */
 export async function mmprojPathFor(modelPath: string): Promise<string | null> {
@@ -50,7 +51,7 @@ export async function pickMmprojFor(modelFile: string): Promise<string | null> {
   }
   const name = result.name || 'mmproj.gguf';
   if (!name.toLowerCase().endsWith('.gguf')) {
-    throw new Error('el lector de imágenes es un archivo .gguf (mmproj)');
+    throw new Error(tr('modelos.el_lector_de_imagenes_es'));
   }
   await fs.mkdir(MMPROJ_DIR).catch(() => {});
   const mmprojFile = modelFileName(name, result.size ?? null, result.uri);
@@ -64,8 +65,7 @@ export async function pickMmprojFor(modelFile: string): Promise<string | null> {
   if (info.architecture !== 'clip') {
     await deleteMmprojIfUnused(mmprojFile);
     throw new Error(
-      'ese archivo no es un lector de imágenes. busca uno que empiece por ' +
-        '«mmproj» en la página del modelo',
+      tr('modelos.ese_archivo_no_es_un'),
     );
   }
   const previous = loadMmprojMap()[modelFile];

@@ -16,6 +16,7 @@
  */
 
 import {NativeModules} from 'react-native';
+import {tr} from './i18n';
 
 export type SecretState =
   /** Guardada y se descifra. */
@@ -74,14 +75,14 @@ function toState(value: unknown): Exclude<SecretState, 'unavailable'> {
 export async function saveSecret(id: string, value: string): Promise<void> {
   assertId(id);
   if (!native) {
-    throw new SecretStoreError('este dispositivo no tiene almacén cifrado para claves');
+    throw new SecretStoreError(tr('claves.este_dispositivo_no_tiene_almacen'));
   }
   try {
     await native.set(id, value);
   } catch {
     // El mensaje nativo no se reenvía: no hay nada en él que el usuario pueda
     // usar, y así ningún detalle de la petición acaba en pantalla.
-    throw new SecretStoreError('no se pudo guardar la clave cifrada');
+    throw new SecretStoreError(tr('claves.no_se_pudo_guardar_la'));
   }
 }
 
@@ -128,6 +129,6 @@ export async function deleteSecret(id: string): Promise<void> {
   try {
     await native.remove(id);
   } catch {
-    throw new SecretStoreError('no se pudo borrar la clave');
+    throw new SecretStoreError(tr('comun.no_se_pudo_borrar_la'));
   }
 }

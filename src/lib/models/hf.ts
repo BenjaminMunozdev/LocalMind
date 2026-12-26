@@ -6,6 +6,8 @@
  * conviene en este teléfono.
  */
 
+import {tr} from '../i18n';
+
 const HF = 'https://huggingface.co';
 
 /** Id en el Keystore del token de lectura de Hugging Face (ver lib/secrets). */
@@ -36,10 +38,10 @@ async function getJson(url: string): Promise<unknown> {
   try {
     res = await fetch(url);
   } catch {
-    throw new Error('no se pudo conectar con hugging face');
+    throw new Error(tr('descarga.no_se_pudo_conectar_con'));
   }
   if (!res.ok) {
-    throw new Error(`hugging face respondió HTTP ${res.status}`);
+    throw new Error(tr('descarga.hugging_face_respondio_http', {estado: res.status}));
   }
   return res.json();
 }

@@ -21,6 +21,11 @@ const FENCE = /^[ \t]*```([^\n]*)$/;
 /** Una línea entera con la forma de los avisos: «> [texto]». */
 const NOTICE = /^> \[(.+)\]$/;
 
+/** El marco con que la app escribe un aviso dentro de la respuesta. */
+export function appNotice(text: string): string {
+  return `\n> [${text}]\n`;
+}
+
 /**
  * Divide un texto en segmentos de prosa y de código.
  *

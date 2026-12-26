@@ -28,6 +28,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 const md = layout.markdown;
 
@@ -35,10 +36,8 @@ const md = layout.markdown;
 const ACTION_INSET = (layout.action.hit - icon.action) / 2;
 /** Cuánto se queda «guardada» en pantalla. */
 const STATUS_MS = 2500;
-const STATUS_TEXT: Record<Exclude<SaveResult, 'cancelled'>, string> = {
-  saved: 'guardada',
-  failed: 'no se pudo guardar',
-};
+const statusText = (status: Exclude<SaveResult, 'cancelled'>): string =>
+  status === 'saved' ? tr('comun.guardada') : tr('comun.no_se_pudo_guardar');
 
 /** Viñeta de cada nivel de una lista. */
 const BULLETS = ['•', '◦', '▪'];
@@ -244,8 +243,8 @@ function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
   };
 
   const askFormat = () =>
-    Alert.alert('descargar tabla', 'xlsx se abre en Excel o Sheets; csv, en cualquier programa.', [
-      {text: 'cancelar', style: 'cancel'},
+    Alert.alert(tr('exportar.descargar_tabla'), tr('exportar.xlsx_se_abre_en_excel'), [
+      {text: tr('comun.cancelar'), style: 'cancel'},
       {text: 'csv', onPress: () => save('csv')},
       {text: 'xlsx', onPress: () => save('xlsx')},
     ]);
@@ -254,7 +253,7 @@ function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
     <View style={s.tableActions}>
       {status ? (
         <Text style={s.tableStatus} testID="table-status">
-          {STATUS_TEXT[status]}
+          {statusText(status)}
         </Text>
       ) : null}
       <CopyAction text={toTsv(table)} testID="copy-table" />
@@ -263,7 +262,7 @@ function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
         onPress={askFormat}
         hitSlop={(space.touch - layout.action.hit) / 2}
         accessibilityRole="button"
-        accessibilityLabel="descargar tabla"
+        accessibilityLabel={tr('exportar.descargar_tabla')}
         style={s.actionHit}>
         <Icon name="download" size={icon.action} tint={theme.text.tertiary} />
       </Pressable>

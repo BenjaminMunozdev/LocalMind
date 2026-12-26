@@ -3,6 +3,8 @@
  * (en el hilo), para que diga lo mismo en los dos sitios.
  */
 
+import {tr} from './i18n';
+
 const GiB = 1024 ** 3;
 
 const gbLabel = (bytes: number) => `${(bytes / GiB).toFixed(1)} GB`;
@@ -12,9 +14,7 @@ export function memoryWarningText(shortfall: {
   availBytes: number;
 }): string {
   return (
-    `puede no caber en memoria: necesita ~${gbLabel(shortfall.needBytes)} ` +
-    `y hay ~${gbLabel(shortfall.availBytes)} libres. puede ir muy lento o ` +
-    'cerrarse; cierra otras apps o usa una cuantización más chica'
+    tr('carga.puede_no_caber_en_memoria', {necesita: gbLabel(shortfall.needBytes), libres: gbLabel(shortfall.availBytes)})
   );
 }
 
@@ -24,12 +24,9 @@ export function memoryWarningText(shortfall: {
  */
 export function gpuStrainText(needBytes: number, gpuOnly: boolean): string {
   return (
-    `necesita ~${gbLabel(needBytes)}. en GPU este modelo deja al teléfono sin ` +
-    'reserva: otras apps se cerrarán y el sistema puede trabarse.' +
-    (gpuOnly
-      ? ' este archivo solo corre en GPU; la versión genérica (sin "-gpu") ' +
-        'puede ir en CPU.'
-      : ' en CPU va más lento, pero estable.')
+    tr('carga.necesita_en_gpu_este_modelo', {necesita: gbLabel(needBytes), extra: (gpuOnly
+      ? tr('carga.este_archivo_solo_corre_en')
+      : tr('carga.en_cpu_va_mas_lento'))})
   );
 }
 
@@ -43,10 +40,6 @@ export function closeAppsText(
   litert: boolean,
 ): string {
   return (
-    `necesita ~${gbLabel(shortfall.needBytes)} y hay ~${gbLabel(shortfall.availBytes)} ` +
-    'libres. cabe si cierras otras apps: abre recientes y ciérralas, porque ' +
-    'LocalMind no puede hacerlo. si cargas igual, el sistema cerrará algunas ' +
-    'por su cuenta y puede ir lento o fallar.' +
-    (litert ? ' en CPU es más lento, pero falla menos que en GPU.' : '')
+    tr('carga.necesita_y_hay_libres_cabe', {necesita: gbLabel(shortfall.needBytes), libres: gbLabel(shortfall.availBytes), extra: (litert ? tr('carga.en_cpu_es_mas_lento') : '')})
   );
 }

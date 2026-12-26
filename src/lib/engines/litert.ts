@@ -32,6 +32,7 @@ import {
   saveBackendChoice,
 } from '../storage';
 import {estimateLiteRtGpuNeedBytes, planLiteRtLoad, strainsGpu} from './loadPlan';
+import {tr} from '../i18n';
 
 /* ─── Módulo nativo ─── */
 
@@ -84,7 +85,7 @@ export const LITERT_DELTA_EVENT = 'LocalMindLiteRtDelta';
 function nativeModule(): LiteRtNative {
   const native = NativeModules.LocalMindLiteRt as LiteRtNative | undefined;
   if (!native) {
-    throw new Error('Este binario no trae LiteRT-LM: no puede abrir modelos .litertlm');
+    throw new Error(tr('motor.este_binario_no_trae_litert'));
   }
   return native;
 }
@@ -201,7 +202,7 @@ function createLiteRtEngine(
     const rest = head?.role === 'system' ? tail : request.messages;
     const last = rest[rest.length - 1];
     if (!last || last.role === 'assistant') {
-      throw new Error('no hay mensaje del usuario que responder');
+      throw new Error(tr('motor.no_hay_mensaje_del_usuario'));
     }
     const prefix = rest.slice(0, -1);
     const key = JSON.stringify({system, temperature: request.temperature});
@@ -339,11 +340,8 @@ function explainLoadError(err: unknown, triedGpu: boolean): Error {
   }
   return new Error(
     triedGpu
-      ? 'este .litertlm solo corre en GPU, y la GPU falló. ' +
-          'para usarlo en CPU hace falta la versión genérica del modelo (sin "-gpu")'
-      : 'este .litertlm solo corre en GPU, y esta carga iba en CPU porque la ' +
-          'anterior cerró la app. vuelve a cargarlo desde modelos para ' +
-          'intentarlo en GPU, o usa la versión genérica (sin "-gpu")',
+      ? tr('motor.este_litertlm_solo_corre_en')
+      : tr('motor.este_litertlm_solo_corre_en_gpu'),
   );
 }
 

@@ -35,6 +35,7 @@ import {
 } from '../lib/models';
 import {useStyles, useTheme} from '../components/ThemeProvider';
 import {hairline, metric, space, type, type Theme} from '../theme';
+import {decimal, tr} from '../lib/i18n';
 
 const GB = 1024 ** 3;
 /** Margen libre que se deja además del doble del archivo. */
@@ -44,12 +45,12 @@ const POLL_MS = 1000;
 function gb(bytes: number): string {
   return bytes < GB
     ? `${Math.round(bytes / 1024 ** 2)} MB`
-    : `${(bytes / GB).toFixed(1).replace('.', ',')} GB`;
+    : `${decimal(bytes / GB)} GB`;
 }
 
 function count(n: number): string {
   return n >= 1e6
-    ? `${(n / 1e6).toFixed(1).replace('.', ',')} M`
+    ? `${decimal(n / 1e6)} M`
     : n >= 1e3
     ? `${Math.round(n / 1e3)} k`
     : String(n);
@@ -152,31 +153,31 @@ export default function Download({onClose}: {onClose: () => void}) {
       const name = baseName(file.path);
       if (model.gated) {
         const access = await checkAccess(model.id, file);
-        const openPage = {text: 'abrir la página', onPress: () => Linking.openURL(modelPage(model.id))};
+        const openPage = {text: tr('descarga.abrir_la_pagina'), onPress: () => Linking.openURL(modelPage(model.id))};
         if (access === 'no-token') {
           Alert.alert(
             name,
-            'este modelo pide aceptar su licencia con una cuenta de hugging face. guarda un token en ajustes → hugging face y acepta la licencia en la página del modelo.',
-            [{text: 'cerrar', style: 'cancel'}, openPage],
+            tr('descarga.este_modelo_pide_aceptar_su'),
+            [{text: tr('comun.cerrar'), style: 'cancel'}, openPage],
           );
           return;
         }
         if (access === 'bad-token') {
-          Alert.alert(name, 'hugging face no reconoce el token guardado. revísalo en ajustes → hugging face.');
+          Alert.alert(name, tr('descarga.hugging_face_no_reconoce_el'));
           return;
         }
         if (access === 'not-accepted') {
           Alert.alert(
             name,
-            'falta aceptar la licencia de este modelo con tu cuenta (o que su autor apruebe el pedido). ábrela, acepta y vuelve a tocar el archivo.',
-            [{text: 'cerrar', style: 'cancel'}, openPage],
+            tr('descarga.falta_aceptar_la_licencia_de'),
+            [{text: tr('comun.cerrar'), style: 'cancel'}, openPage],
           );
           return;
         }
       }
       const target = modelFileName(name, file.size, fileUrl(model.id, file.path));
       if (await fs.exists(installedPath(target)).catch(() => false)) {
-        Alert.alert(name, 'ya está instalado: lo tienes en modelos.');
+        Alert.alert(name, tr('descarga.ya_esta_instalado_lo_tienes'));
         return;
       }
       const free = await freeBytes();
@@ -185,23 +186,23 @@ export default function Download({onClose}: {onClose: () => void}) {
       if (free !== null && free < need) {
         Alert.alert(
           name,
-          `no hay espacio: hacen falta unos ${gb(need)} libres mientras se instala, y hay ${gb(free)}.`,
+          tr('descarga.no_hay_espacio_hacen_falta', {necesita: gb(need), libre: gb(free)}),
         );
         return;
       }
       const metered = await onMeteredNetwork();
       const lines = [
-        `pesa ${gb(file.size)}.`,
+        tr('descarga.pesa', {tamano: gb(file.size)}),
         usable !== null && file.size > usable
-          ? 'puede no caber en la memoria de este teléfono.'
+          ? tr('descarga.puede_no_caber_en_la')
           : null,
-        metered ? `estás con datos móviles: la descarga gasta ${gb(file.size)} de tu plan.` : null,
-        'sigue aunque salgas de la app; al terminar aparece en modelos.',
+        metered ? tr('descarga.estas_con_datos_moviles_la', {tamano: gb(file.size)}) : null,
+        tr('descarga.sigue_aunque_salgas_de_la'),
       ].filter(Boolean);
       Alert.alert(name, lines.join('\n\n'), [
-        {text: 'cancelar', style: 'cancel'},
+        {text: tr('comun.cancelar'), style: 'cancel'},
         {
-          text: 'descargar',
+          text: tr('descarga.descargar'),
           onPress: () =>
             startDownload(model.id, file, Boolean(model.gated))
               .then(() => setPoll(p => p + 1))
@@ -213,10 +214,10 @@ export default function Download({onClose}: {onClose: () => void}) {
   );
 
   const askCancel = useCallback((d: DownloadState) => {
-    Alert.alert(baseName(d.file), '¿cancelar la descarga? se borra lo bajado.', [
-      {text: 'seguir', style: 'cancel'},
+    Alert.alert(baseName(d.file), tr('descarga.cancelar_la_descarga_se_borra'), [
+      {text: tr('descarga.seguir'), style: 'cancel'},
       {
-        text: 'cancelar descarga',
+        text: tr('descarga.cancelar_descarga'),
         style: 'destructive',
         onPress: () => cancelDownload(d.id).then(() => setPoll(p => p + 1)),
       },
@@ -225,13 +226,13 @@ export default function Download({onClose}: {onClose: () => void}) {
 
   const progress = (d: DownloadState) => {
     if (d.status === 'installing') {
-      return 'instalando…';
+      return tr('descarga.instalando');
     }
     if (d.status === 'pending') {
-      return 'en cola';
+      return tr('descarga.en_cola');
     }
     const pct = d.size > 0 ? Math.floor((d.bytes / d.size) * 100) : 0;
-    return [`${pct} %`, `${gb(d.bytes)} de ${gb(d.size)}`, d.note].filter(Boolean).join(' · ');
+    return [`${pct} %`, tr('descarga.de', {bajado: gb(d.bytes), tamano: gb(d.size)}), d.note].filter(Boolean).join(' · ');
   };
 
   const header = (
@@ -258,7 +259,7 @@ export default function Download({onClose}: {onClose: () => void}) {
               {d.status === 'installed' ? '✓' : '×'} {baseName(d.file)}
             </Text>
             <Text style={s.meta}>
-              {d.status === 'installed' ? 'instalado: está en modelos' : d.note}
+              {d.status === 'installed' ? tr('descarga.instalado_esta_en_modelos') : d.note}
             </Text>
           </View>
         </View>
@@ -274,12 +275,12 @@ export default function Download({onClose}: {onClose: () => void}) {
     if (state.kind !== 'files') {
       return (
         <Text style={[s.fileNote, state.kind === 'failed' && s.error]}>
-          {state.kind === 'loading' ? 'pidiendo los archivos…' : state.message}
+          {state.kind === 'loading' ? tr('descarga.pidiendo_los_archivos') : state.message}
         </Text>
       );
     }
     if (state.files.length === 0) {
-      return <Text style={s.fileNote}>no trae archivos que la app pueda cargar</Text>;
+      return <Text style={s.fileNote}>{tr('descarga.no_trae_archivos_que_la')}</Text>;
     }
     const best = usable !== null ? recommendedFile(state.files, usable) : null;
     const license = model.gated ? (
@@ -288,16 +289,16 @@ export default function Download({onClose}: {onClose: () => void}) {
         testID={`license-${model.id}`}
         onPress={() => Linking.openURL(modelPage(model.id))}
         style={({pressed}) => [s.fileRow, pressed && s.pressed]}>
-        <Text style={s.fileName}>aceptar licencia en hugging face ▸</Text>
-        <Text style={s.fileMeta}>con tu cuenta</Text>
+        <Text style={s.fileName}>{tr('descarga.aceptar_licencia_en_hugging_face')}</Text>
+        <Text style={s.fileMeta}>{tr('descarga.con_tu_cuenta')}</Text>
       </Pressable>
     ) : null;
     return [license, ...state.files.map(f => {
       const tag =
         f.path === best
-          ? 'recomendado'
+          ? tr('descarga.recomendado')
           : usable !== null && f.size > usable
-          ? 'no cabe'
+          ? tr('descarga.no_cabe')
           : null;
       return (
         <Pressable
@@ -305,7 +306,7 @@ export default function Download({onClose}: {onClose: () => void}) {
           testID={`file-${f.path}`}
           onPress={() => confirm(model, f)}
           style={({pressed}) => [s.fileRow, pressed && s.pressed]}>
-          <Text style={[s.fileName, tag === 'no cabe' && s.dim]} numberOfLines={1}>
+          <Text style={[s.fileName, tag === tr('descarga.no_cabe') && s.dim]} numberOfLines={1}>
             {baseName(f.path)}
           </Text>
           <Text style={tag === 'recomendado' ? s.live : s.fileMeta}>
@@ -323,15 +324,15 @@ export default function Download({onClose}: {onClose: () => void}) {
           <View style={s.headerRow}>
             <Text style={s.title}>hugging face</Text>
             <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-              <Text style={s.actionText}>cerrar</Text>
+              <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
             </Pressable>
           </View>
           <Text style={s.headerMeta} numberOfLines={1}>
             {searching
-              ? 'buscando'
+              ? tr('descarga.buscando')
               : usable !== null
-              ? `caben archivos de hasta ${gb(usable)} en este teléfono`
-              : 'modelos .gguf y .litertlm'}
+              ? tr('descarga.caben_archivos_de_hasta_en', {max: gb(usable)})
+              : tr('descarga.modelos_gguf_y_litertlm')}
           </Text>
         </View>
 
@@ -345,13 +346,13 @@ export default function Download({onClose}: {onClose: () => void}) {
             returnKeyType="search"
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="buscar: qwen, gemma, llama…"
+            placeholder={tr('descarga.buscar_qwen_gemma_llama')}
             placeholderTextColor={theme.text.disabled}
             selectionColor={theme.text.secondary}
             style={s.search}
           />
           <Pressable onPress={() => search(query)} disabled={searching} hitSlop={space.unit * 3}>
-            <Text style={searching ? s.live : s.actionText}>buscar</Text>
+            <Text style={searching ? s.live : s.actionText}>{tr('descarga.buscar')}</Text>
           </Pressable>
         </View>
 
@@ -377,7 +378,7 @@ export default function Download({onClose}: {onClose: () => void}) {
                     </Text>
                   </View>
                   <Text style={s.meta} numberOfLines={1}>
-                    {[`${count(item.downloads)} descargas`, item.gated ? 'pide licencia' : null]
+                    {[tr('descarga.descargas', {n: count(item.downloads)}), item.gated ? tr('descarga.pide_licencia') : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
@@ -388,7 +389,7 @@ export default function Download({onClose}: {onClose: () => void}) {
           )}
           ListEmptyComponent={
             searching || error ? null : (
-              <Text style={s.fileNote}>nada coincide con la búsqueda</Text>
+              <Text style={s.fileNote}>{tr('comun.nada_coincide_con_la_busqueda')}</Text>
             )
           }
           contentContainerStyle={{paddingBottom: insets.bottom + metric.listBottom}}

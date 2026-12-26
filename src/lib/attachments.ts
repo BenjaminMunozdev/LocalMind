@@ -13,6 +13,7 @@ import {NativeModules} from 'react-native';
 import {pick, types} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import type {ChatRequest, ChatResult, FileRef} from './chat/types';
+import {decimal, tr, trNative} from './i18n';
 
 const fs = ReactNativeBlobUtil.fs;
 export const ATTACHMENTS_DIR = `${fs.dirs.DocumentDir}/attachments`;
@@ -40,7 +41,7 @@ export function sizeLabel(bytes: number): string {
   if (bytes < 1024 * 1024) {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  return `${decimal(bytes / 1024 / 1024)} MB`;
 }
 
 /**
@@ -57,22 +58,26 @@ export async function pickDocument(): Promise<FileRef | null> {
   if (!result?.uri) {
     return null;
   }
-  const name = result.name ?? 'documento';
+  const name = result.name ?? tr('comun.documento');
   const kind = kindOf(name);
   if (!kind) {
-    throw new Error(`${name}: solo se leen .docx, .xlsx y .pdf`);
+    throw new Error(tr('adjunto.solo_se_leen_docx_xlsx', {nombre: name}));
   }
   const size = result.size ?? 0;
   if (size > MAX_FILE_BYTES) {
-    throw new Error(`${name} pesa ${sizeLabel(size)}: el tope es ${sizeLabel(MAX_FILE_BYTES)}`);
+    throw new Error(tr('adjunto.pesa_el_tope_es', {nombre: name, tamano: sizeLabel(size), max: sizeLabel(MAX_FILE_BYTES)}));
   }
   if (!native) {
-    throw new Error('esta versión de la app no lee documentos');
+    throw new Error(tr('adjunto.esta_version_de_la_app'));
   }
-  const {text, truncated} = await native.extractText(result.uri, kind, MAX_TEXT_CHARS);
+  const {text, truncated} = await native
+    .extractText(result.uri, kind, MAX_TEXT_CHARS)
+    .catch((err: Error) => {
+      throw new Error(trNative(err.message, {tipo: kind}));
+    });
   if (!text.trim()) {
     // Un PDF escaneado es una imagen por página: sin OCR no hay texto.
-    throw new Error(kind === 'pdf' ? `${name} no trae texto: puede ser un PDF escaneado` : `${name} no trae texto`);
+    throw new Error(kind === 'pdf' ? tr('adjunto.no_trae_texto_puede_ser', {nombre: name}) : tr('adjunto.no_trae_texto', {nombre: name}));
   }
   await fs.mkdir(ATTACHMENTS_DIR).catch(() => {});
   const path = `${ATTACHMENTS_DIR}/${Date.now()}.txt`;
@@ -209,7 +214,7 @@ function partChars(tokens: number): number {
 
 export class SummaryCancelled extends Error {
   constructor() {
-    super('resumen cancelado');
+    super(tr('adjunto.resumen_cancelado'));
   }
 }
 
@@ -227,7 +232,7 @@ export async function summarizeInParts(
 ): Promise<FileRef> {
   let text = (await fileTexts([file.path])).get(file.path);
   if (text === undefined) {
-    throw new Error(`no se encontró el texto de ${file.name}: vuelve a adjuntarlo`);
+    throw new Error(tr('adjunto.no_se_encontro_el_texto', {nombre: file.name}));
   }
   const started = Date.now();
   let rounds = 0;

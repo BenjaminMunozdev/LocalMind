@@ -32,25 +32,27 @@ import {ProviderError, type ProviderErrorKind} from '../openai/errors';
 import {buildRequest, type MemoryForTurn} from '../prompt';
 import {
   CommandInterceptor,
-  DOC_NO_SEARCH_FEEDBACK,
+  docNoSearchFeedback,
   DOC_NO_SEARCH_MESSAGE,
   failedFeedback,
   freshQuery,
-  LINK_FAILED_FEEDBACK,
+  linkFailedFeedback,
   linkFeedback,
   linkHost,
   linkIn,
-  RELEASED_FEEDBACK,
-  SEARCH_AGAIN_FEEDBACK,
-  SEARCH_FEEDBACK,
+  releasedFeedback,
+  searchAgainFeedback,
+  searchFeedback,
   searchOptionsFor,
-  WINDOW_FULL_FEEDBACK,
+  windowFullFeedback,
   shouldSearchFirst,
   withResultsInQuestion,
   type SearchOptions,
 } from '../search';
 import {fileRequest, withFileNote} from '../export/request';
 import {toStats, type GenerationStats} from './stats';
+import {tr} from '../i18n';
+import {appNotice} from '../segments';
 
 /** Cada cuánto el registro anota la memoria libre mientras genera. */
 const TURN_MEMORY_LOG_MS = 10_000;
@@ -60,18 +62,18 @@ const TURN_MEMORY_LOG_MS = 10_000;
  * respaldo, con lo que dice el aviso. La ventana llena tiene su propio
  * recorte, y una petición mal formada fallaría igual en otro.
  */
-const FALLBACK_REASONS: Partial<Record<ProviderErrorKind, string>> = {
-  auth: 'clave inválida',
-  credits: 'sin saldo',
-  rateLimit: 'demasiadas peticiones',
-  server: 'error del servidor',
-  network: 'sin conexión',
-  timeout: 'no respondió',
-};
+const fallbackReasons = (): Partial<Record<ProviderErrorKind, string>> => ({
+  auth: tr('turno.clave_invalida'),
+  credits: tr('turno.sin_saldo'),
+  rateLimit: tr('turno.demasiadas_peticiones'),
+  server: tr('turno.error_del_servidor'),
+  network: tr('turno.sin_conexion'),
+  timeout: tr('turno.no_respondio'),
+});
 
 /** El aviso del cambio de proveedor; lo escribe la app, como los de búsqueda. */
 export function fallbackNotice(from: string, reason: string, to: string): string {
-  return `\n> [${from} falló (${reason}) · sigue con ${to}]\n`;
+  return appNotice(tr('turno.fallo_sigue_con', {de: from, motivo: reason, a: to}));
 }
 
 /** Qué ocupa al motor: un turno de la conversación o una completion aparte. */
@@ -156,13 +158,13 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
   }: TurnInput): Promise<string> => {
     const turnEngine = deps.engine();
     if (!turnEngine) {
-      throw new Error('No hay modelo cargado');
+      throw new Error(tr('turno.no_hay_modelo_cargado'));
     }
     if (images?.length && !turnEngine.acceptsImages) {
-      throw new Error('este modelo no lee imágenes');
+      throw new Error(tr('turno.este_modelo_no_lee_imagenes'));
     }
     if (busy) {
-      throw new Error('Ya hay una generación en curso');
+      throw new Error(tr('turno.ya_hay_una_generacion_en'));
     }
     const origin = turnEngine.kind;
     const local = origin === 'local';
@@ -252,8 +254,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         const cut = shrinkToFit(deps.history.get(), err.contextLimit);
         if (cut.dropped === 0) {
           throw new Error(
-            `${err.message}. Ni sin historial cabe: acorta el mensaje o ` +
-              'usa un modelo con más ventana.',
+            tr('turno.ni_sin_historial_cabe_acorta', {motivo: err.message}),
           );
         }
         deps.history.set(cut.messages);
@@ -264,8 +265,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         } catch (again) {
           if (again instanceof ProviderError && again.kind === 'contextLength') {
             throw new Error(
-              `${again.message}. Tampoco cabe recortando el historial: ` +
-                'empieza una conversación nueva o usa un modelo con más ventana.',
+              tr('turno.tampoco_cabe_recortando_el_historial', {motivo: again.message}),
             );
           }
           throw again;
@@ -276,7 +276,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     /** El que responde en este turno; cambia si el del turno falla. */
     let active = turnEngine;
     let chain: ChatEngine[] | null = null;
-    const label = (engine: ChatEngine) => deps.engineLabel?.(engine) ?? 'el proveedor';
+    const label = (engine: ChatEngine) => deps.engineLabel?.(engine) ?? tr('comun.el_proveedor');
 
     /**
      * Una completion que, si el proveedor falla antes de escribir nada,
@@ -297,7 +297,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         if (tried.length === 0 || !(err instanceof Error)) {
           return err;
         }
-        const message = `probé ${[...tried, label(active)].join(', ')} y fallaron todos. el último: ${err.message}`;
+        const message = tr('turno.probe_y_fallaron_todos_el', {lista: [...tried, label(active)].join(', '), motivo: err.message});
         return err instanceof ProviderError
           ? new ProviderError(err.kind, message, {status: err.status})
           : new Error(message);
@@ -307,7 +307,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
           return {result: await completeFitting(active, target), notice};
         } catch (err) {
           const reason =
-            err instanceof ProviderError ? FALLBACK_REASONS[err.kind] : undefined;
+            err instanceof ProviderError ? fallbackReasons()[err.kind] : undefined;
           if (!reason || local || target.getEmittedText() !== '') {
             throw giveUp(err);
           }
@@ -375,12 +375,12 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       followUp.flush();
       if (searchedAgain && followUp.getEmittedText().trim() === '') {
         // Sin nada más que el comando, la respuesta quedaría en blanco.
-        onToken(SEARCH_AGAIN_FEEDBACK);
-        uiText += SEARCH_AGAIN_FEEDBACK;
+        onToken(searchAgainFeedback());
+        uiText += searchAgainFeedback();
       } else if (followResult.stopReason === 'contextFull' && followUp.getEmittedText().trim() === '') {
         // Sin esto quedaba una respuesta en blanco, sin decir por qué.
-        onToken(WINDOW_FULL_FEEDBACK);
-        uiText += WINDOW_FULL_FEEDBACK;
+        onToken(windowFullFeedback());
+        uiText += windowFullFeedback();
       }
 
       // Los timings son los de esta completion: es la respuesta que el
@@ -442,8 +442,8 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         onToken(reading);
         const page = await deps.readLink(link, searchOptions);
         if (deps.engine() !== turnEngine) {
-          onToken(RELEASED_FEEDBACK);
-          return reading + RELEASED_FEEDBACK;
+          onToken(releasedFeedback());
+          return reading + releasedFeedback();
         }
         const merged = withResultsInQuestion(deps.history.get(), text, page.message);
         if (merged) {
@@ -451,7 +451,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         } else {
           pushMessage({role: 'user', content: page.message});
         }
-        const failed = page.ok ? '' : LINK_FAILED_FEEDBACK;
+        const failed = page.ok ? '' : linkFailedFeedback();
         if (failed) {
           onToken(failed);
         }
@@ -467,15 +467,15 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
           hasImages: attached,
         })
       ) {
-        onToken(SEARCH_FEEDBACK);
+        onToken(searchFeedback());
         const searchResult = await deps.search(
           freshQuery(text),
           searchOptions,
         );
         const engine = deps.engine();
         if (engine !== turnEngine) {
-          onToken(RELEASED_FEEDBACK);
-          return SEARCH_FEEDBACK + RELEASED_FEEDBACK;
+          onToken(releasedFeedback());
+          return searchFeedback() + releasedFeedback();
         }
         // La pregunta ya está en el historial (se guarda antes de esperar
         // nada): los resultados van con ella.
@@ -493,7 +493,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         if (failed) {
           onToken(failed);
         }
-        return await answerWithResults(SEARCH_FEEDBACK + failed);
+        return await answerWithResults(searchFeedback() + failed);
       }
 
       const {result, notice} = await complete(interceptor);
@@ -518,10 +518,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       // Con un documento, los resultados confundían al modelo chico (gemma
       // E2B mezcló otra empresa del mismo nombre): responde con el documento.
       if (filePaths.length > 0) {
-        onToken(DOC_NO_SEARCH_FEEDBACK);
+        onToken(docNoSearchFeedback());
         pushMessage({role: 'user', content: DOC_NO_SEARCH_MESSAGE});
         return await answerWithResults(
-          notice + interceptor.getEmittedText() + DOC_NO_SEARCH_FEEDBACK,
+          notice + interceptor.getEmittedText() + docNoSearchFeedback(),
         );
       }
 
@@ -529,8 +529,8 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
 
       // El feedback visual lo emite quien llama, no el interceptor,
       // para que no aparezca en la completion de seguimiento.
-      onToken(SEARCH_FEEDBACK);
-      const uiText = notice + interceptor.getEmittedText() + SEARCH_FEEDBACK;
+      onToken(searchFeedback());
+      const uiText = notice + interceptor.getEmittedText() + searchFeedback();
 
       const searchResult = await deps.search(
         pendingQuery,
@@ -543,11 +543,11 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       // quedarían sin respuesta; otro modelo no termina la frase de este.
       const engine = deps.engine();
       if (engine !== turnEngine) {
-        onToken(RELEASED_FEEDBACK);
+        onToken(releasedFeedback());
         // La métrica que queda es la de la primera completion, y está
         // incompleta: se marca parcial en vez de ocultarse.
         deps.onStats(toStats(result, origin, true), result.contextTokens);
-        return uiText + RELEASED_FEEDBACK;
+        return uiText + releasedFeedback();
       }
 
       pushMessage({role: 'user', content: searchResult});
@@ -576,10 +576,10 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
   const aside = async (request: ChatRequest): Promise<ChatResult> => {
     const engine = deps.engine();
     if (!engine) {
-      throw new Error('No hay modelo cargado');
+      throw new Error(tr('turno.no_hay_modelo_cargado'));
     }
     if (busy) {
-      throw new Error('Ya hay una generación en curso');
+      throw new Error(tr('turno.ya_hay_una_generacion_en'));
     }
     busy = true;
     deps.onStart(engine, 'aside');

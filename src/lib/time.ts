@@ -6,20 +6,13 @@
  * probar sin depender del entorno.
  */
 
-const MONTHS = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
+import {tr} from './i18n';
+
+/** «12 ago». Los meses van en un solo texto, separados por comas. */
+function dayMonth(date: Date): string {
+  const mes = tr('tiempo.meses').split(',')[date.getMonth()];
+  return tr('tiempo.dia_mes', {dia: date.getDate(), mes});
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,30 +23,28 @@ export function relativeTime(at: number, now: number = Date.now()): string {
   const diff = Math.max(0, now - at);
 
   if (diff < MINUTE) {
-    return 'ahora';
+    return tr('tiempo.ahora');
   }
   if (diff < HOUR) {
-    return `hace ${Math.floor(diff / MINUTE)} min`;
+    return tr('tiempo.hace_min', {n: Math.floor(diff / MINUTE)});
   }
   if (diff < DAY) {
-    return `hace ${Math.floor(diff / HOUR)} h`;
+    return tr('tiempo.hace_h', {n: Math.floor(diff / HOUR)});
   }
 
   const days = Math.floor(diff / DAY);
   if (days === 1) {
-    return 'ayer';
+    return tr('tiempo.ayer');
   }
   if (days < 7) {
-    return `hace ${days} días`;
+    return tr('tiempo.hace_dias', {n: days});
   }
 
   const date = new Date(at);
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  return dayMonth(date);
 }
 
 /* ─── Grupos del historial ─── */
-
-const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 export type HistoryGroup = 'hoy' | 'semana' | 'antes';
 
@@ -87,13 +78,13 @@ export function historyWhen(at: number, now: number = Date.now()): string {
   const date = new Date(at);
   if (group === 'hoy') {
     if (now - at < HOUR) {
-      return 'ahora';
+      return tr('tiempo.ahora');
     }
     const minutes = String(date.getMinutes()).padStart(2, '0');
     return `${date.getHours()}:${minutes}`;
   }
   if (group === 'semana') {
-    return WEEKDAYS[date.getDay()];
+    return tr('tiempo.dias').split(',')[date.getDay()];
   }
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  return dayMonth(date);
 }

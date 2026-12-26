@@ -18,6 +18,7 @@ import {Alert} from 'react-native';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {isGpuOnlyModel, isLiteRtModel} from './engines/litert';
 import {closeAppsText, gpuStrainText, memoryWarningText} from './memoryWarning';
+import {tr} from './i18n';
 
 export interface LoadTarget {
   name: string;
@@ -43,13 +44,13 @@ export function confirmLoad(
         gpuStrainText(strain.needBytes, strain.gpuOnly),
         strain.gpuOnly
           ? [
-              {text: 'cancelar', style: 'cancel'},
-              {text: 'cargar igual', onPress: () => load({cpu: false})},
+              {text: tr('comun.cancelar'), style: 'cancel'},
+              {text: tr('carga.cargar_igual'), onPress: () => load({cpu: false})},
             ]
           : [
-              {text: 'cancelar', style: 'cancel'},
-              {text: 'GPU igual', onPress: () => load({cpu: false})},
-              {text: 'cargar en CPU', onPress: () => load({cpu: true})},
+              {text: tr('comun.cancelar'), style: 'cancel'},
+              {text: tr('comun.gpu_igual'), onPress: () => load({cpu: false})},
+              {text: tr('comun.cargar_en_cpu'), onPress: () => load({cpu: true})},
             ],
       );
     });
@@ -70,8 +71,8 @@ function confirmFit(
       }
       if (!shortfall.fitsAfterClosing) {
         Alert.alert(model.name, memoryWarningText(shortfall), [
-          {text: 'cancelar', style: 'cancel'},
-          {text: 'cargar igual', onPress: () => load()},
+          {text: tr('comun.cancelar'), style: 'cancel'},
+          {text: tr('carga.cargar_igual'), onPress: () => load()},
         ]);
         return;
       }
@@ -79,11 +80,11 @@ function confirmFit(
       // Un «-gpu» no corre en CPU: ofrecerla sería ofrecer un error.
       const litert = isLiteRtModel(model.path) && !isGpuOnlyModel(model.path);
       Alert.alert(model.name, closeAppsText(shortfall, litert), [
-        {text: 'cancelar', style: 'cancel'},
+        {text: tr('comun.cancelar'), style: 'cancel'},
         ...(litert
-          ? [{text: 'cargar en CPU', onPress: () => load({cpu: true})}]
+          ? [{text: tr('comun.cargar_en_cpu'), onPress: () => load({cpu: true})}]
           : []),
-        {text: 'cargar igual', onPress: () => load()},
+        {text: tr('carga.cargar_igual'), onPress: () => load()},
       ]);
     });
 }

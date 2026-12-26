@@ -74,6 +74,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 const STEPS: readonly number[] = CONTEXT_STEPS;
 /** Paso del lector de pantalla en el deslizador. */
@@ -157,7 +158,7 @@ function TemperatureRow({
   return (
     <View style={[s.row, s.tempRow, s.rowDivider]}>
       <View style={s.controlRow}>
-        <Text style={s.controlLabel}>temperatura</Text>
+        <Text style={s.controlLabel}>{tr('ajustes.temperatura')}</Text>
         <Text style={s.value} testID="temp-value">
           {shown.toFixed(2)}
         </Text>
@@ -172,12 +173,12 @@ function TemperatureRow({
         }}
         onCancel={() => setDraft(null)}
         onStep={d => onCommit(clampTemperature(value + d * TEMP_STEP, value))}
-        accessibilityLabel="temperatura"
+        accessibilityLabel={tr('ajustes.temperatura')}
         accessibilityValueText={shown.toFixed(1)}
       />
       <View style={s.rangeRow}>
-        <Text style={s.meta}>determinista</Text>
-        <Text style={s.meta}>caótico</Text>
+        <Text style={s.meta}>{tr('ajustes.determinista')}</Text>
+        <Text style={s.meta}>{tr('ajustes.caotico')}</Text>
       </View>
       {note !== null && (
         <Text testID="litert-temp-note" style={s.help}>
@@ -297,34 +298,33 @@ function DecorationsCard({onArrange}: {onArrange: () => void}) {
     <View style={s.card}>
       <View style={[s.row, s.switchText, s.rowDivider]}>
         <View style={s.controlRow}>
-          <Text style={s.controlLabel}>decoraciones</Text>
+          <Text style={s.controlLabel}>{tr('ajustes.decoraciones')}</Text>
           <Text style={s.meta} testID="decor-count">
             {`${list.length}/${MAX_DECORATIONS}`}
           </Text>
         </View>
         <Text style={s.help}>
-          png o webp con fondo transparente, detrás de los mensajes. dónde van y
-          su tamaño se acomodan en el chat
+          {tr('ajustes.png_o_webp_con_fondo')}
         </Text>
       </View>
       {list.map((d, i) => (
         <View key={d.id} testID={`decor-row-${i}`} style={[s.row, s.tempRow, s.rowDivider]}>
           <View style={s.controlRowCenter}>
             <Thumb path={d.path} fit="contain" testID={`decor-thumb-${i}`} />
-            <Text style={[s.controlLabel, s.grow]}>{`decoración ${i + 1}`}</Text>
+            <Text style={[s.controlLabel, s.grow]}>{tr('ajustes.decoracion', {n: i + 1})}</Text>
             <SecondaryButton
               testID={`decor-remove-${i}`}
-              label="quitar"
-              accessibilityLabel={`quitar decoración ${i + 1}`}
+              label={tr('comun.quitar')}
+              accessibilityLabel={tr('ajustes.quitar_decoracion', {n: i + 1})}
               onPress={() => removeDecoration(d.id)}
             />
           </View>
           <LevelRow
             testID={`decor-opacity-${i}`}
-            label="opacidad"
+            label={tr('ajustes.opacidad')}
             value={d.opacity}
             range={DECOR_OPACITY}
-            ends={['tenue', 'sólida']}
+            ends={[tr('ajustes.tenue'), tr('ajustes.solida')]}
             onCommit={level => setDecorOpacity(d.id, level)}
           />
         </View>
@@ -336,11 +336,11 @@ function DecorationsCard({onArrange}: {onArrange: () => void}) {
             onPress={addDecoration}
             accessibilityRole="button"
             style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-            <Text style={s.primaryText}>+ añadir decoración</Text>
+            <Text style={s.primaryText}>{tr('ajustes.anadir_decoracion')}</Text>
           </Pressable>
         ) : null}
         {list.length ? (
-          <SecondaryButton testID="decor-arrange" label="acomodar en el chat" onPress={onArrange} />
+          <SecondaryButton testID="decor-arrange" label={tr('ajustes.acomodar_en_el_chat')} onPress={onArrange} />
         ) : null}
       </View>
     </View>
@@ -357,8 +357,8 @@ function WallpaperCard() {
       <View style={[s.row, s.tempRow]}>
         <View style={s.controlRowCenter}>
           <View style={s.switchText}>
-            <Text style={s.controlLabel}>fondo</Text>
-            <Text style={s.help}>una imagen a pantalla completa detrás de la conversación</Text>
+            <Text style={s.controlLabel}>{tr('ajustes.fondo')}</Text>
+            <Text style={s.help}>{tr('ajustes.una_imagen_a_pantalla_completa')}</Text>
           </View>
           {wallpaper ? <Thumb path={wallpaper.path} fit="cover" testID="wallpaper-thumb" /> : null}
         </View>
@@ -367,15 +367,15 @@ function WallpaperCard() {
             testID="wallpaper-choose"
             onPress={chooseWallpaper}
             accessibilityRole="button"
-            accessibilityLabel={wallpaper ? 'cambiar fondo' : 'elegir fondo'}
+            accessibilityLabel={wallpaper ? tr('ajustes.cambiar_fondo') : tr('ajustes.elegir_fondo')}
             style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-            <Text style={s.primaryText}>{wallpaper ? 'cambiar' : 'elegir imagen'}</Text>
+            <Text style={s.primaryText}>{wallpaper ? tr('comun.cambiar') : tr('ajustes.elegir_imagen')}</Text>
           </Pressable>
           {wallpaper ? (
             <SecondaryButton
               testID="wallpaper-remove"
-              label="quitar"
-              accessibilityLabel="quitar fondo"
+              label={tr('comun.quitar')}
+              accessibilityLabel={tr('ajustes.quitar_fondo')}
               onPress={removeWallpaper}
             />
           ) : null}
@@ -383,10 +383,10 @@ function WallpaperCard() {
         {wallpaper ? (
           <LevelRow
             testID="wallpaper-veil"
-            label="velo"
+            label={tr('ajustes.velo')}
             value={wallpaper.veil}
             range={WALLPAPER_VEIL}
-            ends={['imagen nítida', 'casi el tema']}
+            ends={[tr('ajustes.imagen_nitida'), tr('ajustes.casi_el_tema')]}
             onCommit={setVeil}
           />
         ) : null}
@@ -419,7 +419,7 @@ function ProviderRow({
         <Text style={s.controlLabel} numberOfLines={1}>
           {provider.name}
         </Text>
-        <Text style={s.actionText}>editar</Text>
+        <Text style={s.actionText}>{tr('comun.editar')}</Text>
       </View>
       <Text style={attention ? s.providerAttention : s.help} numberOfLines={2}>
         {hostOf(provider.baseUrl)}
@@ -455,9 +455,7 @@ function FallbackSection() {
     <View style={s.card}>
       <View style={[s.cardPad, s.rowDivider]}>
         <Text style={s.help}>
-          si el modelo remoto falla antes de responder (sin saldo, límite de
-          peticiones, servidor caído, sin red o clave inválida), la respuesta
-          sigue con estos, en orden. vale solo para ese mensaje
+          {tr('ajustes.si_el_modelo_remoto_falla')}
         </Text>
       </View>
       {chain.map((m, i) => (
@@ -471,7 +469,7 @@ function FallbackSection() {
               onPress={() => toggle(m, false)}
               accessibilityRole="button"
               hitSlop={space.unit * 3}>
-              <Text style={s.actionText}>quitar</Text>
+              <Text style={s.actionText}>{tr('comun.quitar')}</Text>
             </Pressable>
           </View>
         </View>
@@ -492,7 +490,7 @@ function FallbackSection() {
       {chain.length === 0 && candidates.length === 0 && (
         <View style={s.cardPad}>
           <Text style={s.providerEmpty}>
-            marca modelos remotos como favoritos en el selector para elegirlos aquí
+            {tr('ajustes.marca_modelos_remotos_como_favoritos')}
           </Text>
         </View>
       )}
@@ -505,31 +503,31 @@ function FallbackSection() {
 /** El orden en que se recorren al tocar la fila. */
 const SEARCH_CHOICES: ReadonlyArray<SearchApi | null> = [null, 'you', 'brave', 'tavily'];
 
-const SEARCH_LABEL: Record<SearchApi, string> = {
-  you: 'api de you.com',
-  brave: 'api de brave',
+const searchLabel = (): Record<SearchApi, string> => ({
+  you: tr('ajustes.api_de_you_com'),
+  brave: tr('ajustes.api_de_brave'),
   tavily: 'tavily',
-};
+});
 
-const SEARCH_NOTE: Record<SearchApi, string> = {
+const searchNote = (): Record<SearchApi, string> => ({
   you:
-    'con clave la búsqueda va por la API de pago de you.com y no depende del cupo gratis. da crédito gratis al registrarse, sin tarjeta',
+    tr('ajustes.con_clave_la_busqueda_va'),
   brave:
-    'con clave la búsqueda va por la API y no depende de que la dejen pasar. brave da crédito gratis cada mes y pide tarjeta para activarlo',
+    tr('ajustes.con_clave_la_busqueda_va_por'),
   tavily:
-    'con clave la búsqueda va por la API y no depende de que la dejen pasar. tavily tiene un plan gratis sin tarjeta',
-};
+    tr('ajustes.con_clave_la_busqueda_va_por_la'),
+});
 
 function secretLabel(state: SecretState): string {
   switch (state) {
     case 'ok':
-      return 'clave guardada · no se vuelve a mostrar';
+      return tr('ajustes.clave_guardada_no_se_vuelve');
     case 'absent':
-      return 'sin clave: mientras tanto se busca sin clave';
+      return tr('ajustes.sin_clave_mientras_tanto_se');
     case 'unreadable':
-      return 'clave ilegible · vuelve a introducirla';
+      return tr('comun.clave_ilegible_vuelve_a_introducirla');
     case 'unavailable':
-      return 'sin almacén cifrado en este dispositivo';
+      return tr('comun.sin_almacen_cifrado_en_este');
   }
 }
 
@@ -577,7 +575,7 @@ function SearchSection() {
     }
     const value = (keyDraft ?? '').trim();
     if (!value) {
-      setError('pega la clave');
+      setError(tr('comun.pega_la_clave'));
       return;
     }
     try {
@@ -586,7 +584,7 @@ function SearchSection() {
       setKeyDraft(null);
       setError(null);
     } catch (err: any) {
-      setError(err?.message ?? 'no se pudo guardar la clave');
+      setError(err?.message ?? tr('ajustes.no_se_pudo_guardar_la'));
     }
   }, [api, keyDraft]);
 
@@ -599,7 +597,7 @@ function SearchSection() {
       setKeyState('absent');
       setError(null);
     } catch (err: any) {
-      setError(err?.message ?? 'no se pudo borrar la clave');
+      setError(err?.message ?? tr('comun.no_se_pudo_borrar_la'));
     }
   }, [api]);
 
@@ -615,18 +613,18 @@ function SearchSection() {
         testID="search-api-toggle"
         onPress={cycle}
         accessibilityRole="button"
-        accessibilityLabel={`buscador: ${api ? SEARCH_LABEL[api] : 'sin clave'}`}
+        accessibilityLabel={tr('ajustes.buscador', {clave: api ? searchLabel()[api] : tr('comun.sin_clave')})}
         style={({pressed}) => [s.row, s.searchRow, pressed && s.pressed]}>
         <View style={s.switchText}>
-          <Text style={s.controlLabel}>buscador</Text>
+          <Text style={s.controlLabel}>{tr('ajustes.buscador_2')}</Text>
           <Text style={s.help}>
             {api === null
-              ? 'you.com gratis y, si limita, duckduckgo. sin registro, pero pueden limitar la consulta'
-              : SEARCH_NOTE[api]}
+              ? tr('ajustes.you_com_gratis_y_si')
+              : searchNote()[api]}
           </Text>
         </View>
         <Text style={s.searchValue} testID="search-api-value">
-          {api ? SEARCH_LABEL[api] : 'sin clave'}
+          {api ? searchLabel()[api] : tr('comun.sin_clave')}
         </Text>
         <Icon name="chevronRight" size={icon.inline} tint={theme.text.tertiary} />
       </Pressable>
@@ -644,13 +642,13 @@ function SearchSection() {
                     testID="search-key-replace"
                     onPress={() => setKeyDraft('')}
                     hitSlop={space.unit * 3}>
-                    <Text style={s.actionText}>reemplazar</Text>
+                    <Text style={s.actionText}>{tr('comun.reemplazar')}</Text>
                   </Pressable>
                   <Pressable
                     testID="search-key-remove"
                     onPress={removeKey}
                     hitSlop={space.unit * 3}>
-                    <Text style={s.actionText}>quitar</Text>
+                    <Text style={s.actionText}>{tr('comun.quitar')}</Text>
                   </Pressable>
                 </View>
               )}
@@ -667,7 +665,7 @@ function SearchSection() {
                 autoCorrect={false}
                 autoComplete="off"
                 importantForAutofill="no"
-                placeholder="pega la clave"
+                placeholder={tr('comun.pega_la_clave')}
                 placeholderTextColor={theme.text.disabled}
                 selectionColor={theme.text.secondary}
                 style={s.keyInput}
@@ -677,7 +675,7 @@ function SearchSection() {
                 onPress={saveKey}
                 accessibilityRole="button"
                 style={s.editPill}>
-                <Text style={s.editText}>guardar</Text>
+                <Text style={s.editText}>{tr('comun.guardar')}</Text>
               </Pressable>
             </View>
           )}
@@ -715,7 +713,7 @@ function HfTokenSection() {
   const save = useCallback(async () => {
     const value = (draft ?? '').trim();
     if (!value) {
-      setError('pega el token');
+      setError(tr('ajustes.pega_el_token'));
       return;
     }
     try {
@@ -724,7 +722,7 @@ function HfTokenSection() {
       setDraft(null);
       setError(null);
     } catch (err: any) {
-      setError(err?.message ?? 'no se pudo guardar el token');
+      setError(err?.message ?? tr('ajustes.no_se_pudo_guardar_el'));
     }
   }, [draft]);
 
@@ -734,7 +732,7 @@ function HfTokenSection() {
       setState('absent');
       setError(null);
     } catch (err: any) {
-      setError(err?.message ?? 'no se pudo borrar el token');
+      setError(err?.message ?? tr('ajustes.no_se_pudo_borrar_el'));
     }
   }, []);
 
@@ -748,12 +746,11 @@ function HfTokenSection() {
         accessibilityRole="button"
         style={({pressed}) => [s.row, pressed && s.pressed]}>
         <View style={s.controlRow}>
-          <Text style={s.controlLabel}>token de lectura</Text>
-          <Text style={s.actionText}>crear token</Text>
+          <Text style={s.controlLabel}>{tr('ajustes.token_de_lectura')}</Text>
+          <Text style={s.actionText}>{tr('ajustes.crear_token')}</Text>
         </View>
         <Text style={s.help}>
-          solo para modelos que piden aceptar su licencia. inicia sesión en hugging
-          face, crea un token de tipo «read» y pégalo aquí
+          {tr('ajustes.solo_para_modelos_que_piden')}
         </Text>
       </Pressable>
       {(state !== null || error !== null) && (
@@ -762,18 +759,18 @@ function HfTokenSection() {
             <View style={s.controlRowCenter}>
               <Text style={s.keyState} testID="hf-token-state">
                 {state === 'ok'
-                  ? 'token guardado · no se vuelve a mostrar'
+                  ? tr('ajustes.token_guardado_no_se_vuelve')
                   : state === 'absent'
-                  ? 'sin token'
+                  ? tr('ajustes.sin_token')
                   : secretLabel(state)}
               </Text>
               {state === 'ok' && draft === null && (
                 <View style={s.keyActions}>
                   <Pressable testID="hf-token-replace" onPress={() => setDraft('')} hitSlop={space.unit * 3}>
-                    <Text style={s.actionText}>reemplazar</Text>
+                    <Text style={s.actionText}>{tr('comun.reemplazar')}</Text>
                   </Pressable>
                   <Pressable testID="hf-token-remove" onPress={remove} hitSlop={space.unit * 3}>
-                    <Text style={s.actionText}>quitar</Text>
+                    <Text style={s.actionText}>{tr('comun.quitar')}</Text>
                   </Pressable>
                 </View>
               )}
@@ -796,7 +793,7 @@ function HfTokenSection() {
                 style={s.keyInput}
               />
               <Pressable testID="hf-token-save" onPress={save} accessibilityRole="button" style={s.editPill}>
-                <Text style={s.editText}>guardar</Text>
+                <Text style={s.editText}>{tr('comun.guardar')}</Text>
               </Pressable>
             </View>
           )}
@@ -907,26 +904,26 @@ export default function Settings({
   }, [draft, settings.systemPrompt, updateSettings]);
 
   const headerMeta = llm.modelName
-    ? `aplican a ${llm.modelName}`
-    : 'sin modelo cargado · se aplican al cargar uno';
+    ? tr('ajustes.aplican_a', {modelo: llm.modelName})
+    : tr('ajustes.sin_modelo_cargado_se_aplican');
 
   const thinkingHelp = litert
-    ? 'se le pide al modelo; si no sabe razonar, no cambia nada. lo que razone sale plegado y no vuelve al contexto'
+    ? tr('ajustes.se_le_pide_al_modelo')
     : llm.usingJinja
-    ? 'se pide en la plantilla del modelo. lo que razone sale plegado y no vuelve al contexto'
-    : 'este modelo no trae plantilla propia: no se puede pedir que deje de razonar, solo separarlo cuando aparezca';
+    ? tr('ajustes.se_pide_en_la_plantilla')
+    : tr('ajustes.este_modelo_no_trae_plantilla');
 
   const keepAliveHelp = settings.keepAlive
-    ? 'una notificación fija sostiene el modelo en memoria y la generación sigue con la pantalla apagada'
-    : 'bloquear la pantalla cuenta como salir: se detiene la generación, se libera el modelo y al volver se recarga. sin notificación ni gasto en segundo plano';
+    ? tr('ajustes.una_notificacion_fija_sostiene_el')
+    : tr('ajustes.bloquear_la_pantalla_cuenta_como');
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
       <View style={s.header}>
         <View style={s.headerRow}>
-          <Text style={s.title}>ajustes</Text>
+          <Text style={s.title}>{tr('ajustes.ajustes')}</Text>
           <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-            <Text style={s.closeText}>cerrar</Text>
+            <Text style={s.closeText}>{tr('comun.cerrar')}</Text>
           </Pressable>
         </View>
         <View style={s.headerPill}>
@@ -948,7 +945,7 @@ export default function Settings({
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <Section label="APARIENCIA">
+          <Section label={tr('ajustes.apariencia')}>
             <View style={[s.card, s.themeCard]}>
               <ThemePicker />
             </View>
@@ -957,20 +954,20 @@ export default function Settings({
             <WallpaperCard />
           </Section>
 
-          <Section label="GENERACIÓN">
+          <Section label={tr('ajustes.generacion')}>
             <View style={s.card}>
               <TemperatureRow
                 value={settings.temperature}
                 onCommit={temperature => updateSettings({temperature})}
                 note={
                   litert
-                    ? 'con LiteRT, cambiarla rehace la conversación del motor y el siguiente mensaje vuelve a procesar el historial'
+                    ? tr('ajustes.con_litert_cambiarla_rehace_la')
                     : null
                 }
               />
               <SwitchRow
                 testID="thinking-toggle"
-                label="razonamiento"
+                label={tr('ajustes.razonamiento')}
                 help={thinkingHelp}
                 on={settings.enableThinking}
                 onToggle={() =>
@@ -985,23 +982,22 @@ export default function Settings({
             modelo remoto no hay nada a lo que aplicarlos. Se pueden tocar
             igual, y se usan al volver a cargar un modelo local.
           */}
-          <Section label="MOTOR LOCAL · .GGUF · .LITERTLM">
+          <Section label={tr('ajustes.motor_local_gguf_litertlm')}>
             {llm.activeModel?.kind === 'remote' && (
               <Text testID="local-only-note" style={s.localNote}>
-                no aplican al modelo activo, que es remoto. se usan al cargar un
-                modelo local
+                {tr('ajustes.no_aplican_al_modelo_activo')}
               </Text>
             )}
             <View style={s.card}>
               <View style={[s.row, s.ctxRow, s.rowDivider]}>
                 <View style={s.controlRowCenter}>
-                  <Text style={s.controlLabel}>ventana de contexto</Text>
+                  <Text style={s.controlLabel}>{tr('ajustes.ventana_de_contexto')}</Text>
                   <View style={s.stepper}>
                     <Pressable
                       testID="ctx-down"
                       onPress={() => stepContext(-1)}
                       accessibilityRole="button"
-                      accessibilityLabel="reducir la ventana"
+                      accessibilityLabel={tr('ajustes.reducir_la_ventana')}
                       style={s.stepButton}>
                       <Text style={s.step}>−</Text>
                     </Pressable>
@@ -1012,7 +1008,7 @@ export default function Settings({
                       testID="ctx-up"
                       onPress={() => stepContext(1)}
                       accessibilityRole="button"
-                      accessibilityLabel="aumentar la ventana"
+                      accessibilityLabel={tr('ajustes.aumentar_la_ventana')}
                       style={s.stepButton}>
                       <Text style={s.step}>+</Text>
                     </Pressable>
@@ -1020,23 +1016,17 @@ export default function Settings({
                 </View>
                 {litert ? (
                   <Text testID="litert-ctx-note" style={s.help}>
-                    {contextTokens} tokens{isAuto ? ' · automático' : ''} · LiteRT
-                    la reserva entera al cargar y no se ajusta a la memoria libre;
-                    si se llena, la respuesta se corta y lo dice · se aplica al
-                    cargar el modelo
+                    {tr('ajustes.tokens_litert_la_reserva_entera', {n: contextTokens, auto: isAuto ? tr('ajustes.automatico') : ''})}
                   </Text>
                 ) : (
                   <Text style={s.help}>
-                    {isAuto ? 'hasta ' : ''}
-                    {contextTokens} tokens
-                    {isAuto ? ' · automático: baja si falta memoria libre' : ''} ·
-                    se aplica al cargar el modelo
+                    {tr('ajustes.tokens_se_aplica_al_cargar', {hasta: isAuto ? 'hasta ' : '', n: contextTokens, auto: isAuto ? tr('ajustes.automatico_baja_si_falta_memoria') : ''})}
                   </Text>
                 )}
               </View>
               <SwitchRow
                 testID="keepalive-toggle"
-                label="mantener vivo en segundo plano"
+                label={tr('ajustes.mantener_vivo_en_segundo_plano')}
                 help={keepAliveHelp}
                 on={settings.keepAlive}
                 onToggle={() => updateSettings({keepAlive: !settings.keepAlive})}
@@ -1044,7 +1034,7 @@ export default function Settings({
             </View>
           </Section>
 
-          <Section label="SYSTEM PROMPT">
+          <Section label={tr('ajustes.system_prompt')}>
             <View style={[s.card, s.cardPad, s.promptCard]}>
               {editing ? (
                 <TextInput
@@ -1065,20 +1055,20 @@ export default function Settings({
               )}
               <View style={s.controlRowCenter}>
                 <Text style={s.meta}>
-                  {promptText.length} / {MAX_PROMPT_CHARS} car.
+                  {tr('ajustes.car', {n: promptText.length, max: MAX_PROMPT_CHARS})}
                 </Text>
                 <Pressable
                   testID="prompt-edit"
                   onPress={togglePrompt}
                   accessibilityRole="button"
                   style={s.editPill}>
-                  <Text style={s.editText}>{editing ? 'listo' : 'editar'}</Text>
+                  <Text style={s.editText}>{editing ? tr('comun.listo') : tr('comun.editar')}</Text>
                 </Pressable>
               </View>
             </View>
           </Section>
 
-          <Section label="MEMORIA">
+          <Section label={tr('ajustes.memoria')}>
             <View style={s.card}>
               <Pressable
                 testID="open-memory"
@@ -1086,17 +1076,17 @@ export default function Settings({
                 accessibilityRole="button"
                 style={({pressed}) => [s.row, pressed && s.pressed]}>
                 <View style={s.controlRow}>
-                  <Text style={s.controlLabel}>lo que los modelos saben de ti</Text>
-                  <Text style={s.actionText}>ver</Text>
+                  <Text style={s.controlLabel}>{tr('ajustes.lo_que_los_modelos_saben')}</Text>
+                  <Text style={s.actionText}>{tr('ajustes.ver')}</Text>
                 </View>
                 <Text style={s.help}>
-                  datos que reciben en cada conversación. puedes editarlos y borrarlos
+                  {tr('ajustes.datos_que_reciben_en_cada')}
                 </Text>
               </Pressable>
             </View>
           </Section>
 
-          <Section label="BÚSQUEDA WEB">
+          <Section label={tr('ajustes.busqueda_web')}>
             <SearchSection />
           </Section>
 
@@ -1104,7 +1094,7 @@ export default function Settings({
             <HfTokenSection />
           </Section>
 
-          <Section label="PROVEEDORES">
+          <Section label={tr('ajustes.proveedores')}>
             <View style={s.card}>
               {providers.map(p => (
                 <ProviderRow
@@ -1118,8 +1108,7 @@ export default function Settings({
                 <View style={[s.cardPad, s.providerFoot]}>
                   {providers.length === 0 && (
                     <Text style={s.providerEmpty}>
-                      ninguno todavía. cualquier API compatible con la de OpenAI:
-                      openrouter, groq, gemini o un ollama propio
+                      {tr('ajustes.ninguno_todavia_cualquier_api_compatible')}
                     </Text>
                   )}
                   {providers.length < MAX_PROVIDERS && (
@@ -1128,7 +1117,7 @@ export default function Settings({
                       onPress={() => onOpenProvider(null)}
                       accessibilityRole="button"
                       style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-                      <Text style={s.primaryText}>+ añadir proveedor</Text>
+                      <Text style={s.primaryText}>{tr('ajustes.anadir_proveedor')}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -1137,20 +1126,20 @@ export default function Settings({
           </Section>
 
           {providers.length > 0 && (
-            <Section label="RESPALDO">
+            <Section label={tr('ajustes.respaldo')}>
               <FallbackSection />
             </Section>
           )}
 
-          <Section label="COMPARTIR">
+          <Section label={tr('ajustes.compartir')}>
             <View style={s.card}>
               <SwitchRow
                 testID="share-new-chat"
-                label="abrir en una conversación nueva"
+                label={tr('ajustes.abrir_en_una_conversacion_nueva')}
                 help={
                   shareToNew
-                    ? 'lo que compartas desde otra app empieza una conversación nueva, escrito en el cuadro'
-                    : 'lo que compartas desde otra app queda escrito en el cuadro de la conversación abierta'
+                    ? tr('ajustes.lo_que_compartas_desde_otra')
+                    : tr('ajustes.lo_que_compartas_desde_otra_app')
                 }
                 on={shareToNew}
                 onToggle={() => {
@@ -1161,7 +1150,7 @@ export default function Settings({
             </View>
           </Section>
 
-          <Section label="REGISTRO">
+          <Section label={tr('ajustes.registro')}>
             <View style={s.card}>
               <Pressable
                 testID="open-log"
@@ -1169,11 +1158,11 @@ export default function Settings({
                 accessibilityRole="button"
                 style={({pressed}) => [s.row, pressed && s.pressed]}>
                 <View style={s.controlRow}>
-                  <Text style={s.controlLabel}>lo que hizo la app</Text>
-                  <Text style={s.actionText}>ver</Text>
+                  <Text style={s.controlLabel}>{tr('ajustes.lo_que_hizo_la_app')}</Text>
+                  <Text style={s.actionText}>{tr('ajustes.ver')}</Text>
                 </View>
                 <Text style={s.help}>
-                  búsquedas, cargas de modelo, respuestas y avisos de esta sesión
+                  {tr('ajustes.busquedas_cargas_de_modelo_respuestas')}
                 </Text>
               </Pressable>
             </View>
@@ -1184,11 +1173,7 @@ export default function Settings({
               <Icon name="lock" size={icon.inline} tint={theme.text.tertiary} />
             </View>
             <Text style={s.note}>
-              Un modelo local (.gguf o .litertlm) corre en el teléfono: lo que
-              escribas no sale de él, salvo las búsquedas web que pida el modelo.
-              Con un modelo remoto, cada mensaje viaja a su proveedor junto con
-              toda la conversación. Las claves de API se guardan cifradas con el
-              Keystore; las conversaciones, en disco local y sin cifrar.
+              {tr('ajustes.un_modelo_local_gguf_o')}
             </Text>
           </View>
         </ScrollView>

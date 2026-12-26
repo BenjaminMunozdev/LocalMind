@@ -11,6 +11,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 const CARD = layout.themeCard;
 
@@ -39,7 +40,7 @@ export default function ThemePicker() {
             onPress={() => setThemeId(id)}
             accessibilityRole="radio"
             accessibilityState={{selected}}
-            accessibilityLabel={`tema ${option.name}`}
+            accessibilityLabel={tr('apariencia.tema', {nombre: option.name})}
             style={s.card}>
             <View
               style={[

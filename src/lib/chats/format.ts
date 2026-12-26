@@ -9,6 +9,7 @@
 import type {ChatMessage, FileRef} from '../chat/types';
 import type {GenerationStats} from '../turn/stats';
 import {KEYS, type Store} from '../storage/kv';
+import {tr} from '../i18n';
 
 /**
  * Tope híbrido por conversación: se descartan los bloques más antiguos hasta
@@ -398,7 +399,7 @@ export function titleOf(blocks: StoredBlock[]): string {
   }
   const first = users[0] ?? blocks[0];
   const flat = (first?.text ?? '').replace(/\s+/g, ' ').trim();
-  return flat ? clip(flat) : 'sin título';
+  return flat ? clip(flat) : tr('historial.sin_titulo');
 }
 
 function isProviderTag(value: unknown): value is ProviderTag {

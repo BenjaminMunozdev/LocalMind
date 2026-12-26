@@ -25,18 +25,17 @@ import {
 } from '../lib/storage';
 import {relativeTime} from '../lib/time';
 import {fontFamily, hairline, layout, space, type, type Theme} from '../theme';
+import {tr} from '../lib/i18n';
 
 /** Lo que se le advierte al usuario antes de mandar la memoria a un remoto. */
-export const REMOTE_MEMORY_WARNING =
-  'con un modelo remoto, estos datos viajan al proveedor junto con cada mensaje. ' +
-  'LocalMind no controla ni se hace responsable de lo que el proveedor haga con ' +
-  'ellos: guardarlos, usarlos para entrenar sus modelos o compartirlos.';
+export const remoteMemoryWarning = () =>
+  tr('memoria.con_un_modelo_remoto_estos');
 
-const REFUSAL_TEXT = {
-  vacío: 'escribe algo primero',
-  repetido: 'ese dato ya está guardado',
-  lleno: `la memoria está llena (${MAX_MEMORY_CHARS} caracteres): borra algo antes`,
-} as const;
+const refusalText = () => ({
+  vacío: tr('memoria.escribe_algo_primero'),
+  repetido: tr('memoria.ese_dato_ya_esta_guardado'),
+  lleno: tr('memoria.la_memoria_esta_llena_caracteres', {max: MAX_MEMORY_CHARS}),
+});
 
 /**
  * La memoria del usuario: lo que los modelos saben de él entre
@@ -57,16 +56,16 @@ export default function Memory({onClose}: {onClose: () => void}) {
       setMemory(saveMemorySwitches({remote: false}));
       return;
     }
-    Alert.alert('¿usar la memoria con proveedores remotos?', REMOTE_MEMORY_WARNING, [
-      {text: 'cancelar', style: 'cancel'},
-      {text: 'permitir', onPress: () => setMemory(saveMemorySwitches({remote: true}))},
+    Alert.alert(tr('memoria.usar_la_memoria_con_proveedores'), remoteMemoryWarning(), [
+      {text: tr('comun.cancelar'), style: 'cancel'},
+      {text: tr('comun.permitir'), onPress: () => setMemory(saveMemorySwitches({remote: true}))},
     ]);
   };
 
   const add = () => {
     const refusal = addMemoryItem(draft, 'usuario');
     if (refusal) {
-      setError(REFUSAL_TEXT[refusal]);
+      setError(refusalText()[refusal]);
       return;
     }
     setDraft('');
@@ -77,9 +76,9 @@ export default function Memory({onClose}: {onClose: () => void}) {
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
       <View style={s.header}>
-        <Text style={s.title}>memoria</Text>
+        <Text style={s.title}>{tr('comun.memoria')}</Text>
         <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-          <Text style={s.closeText}>cerrar</Text>
+          <Text style={s.closeText}>{tr('comun.cerrar')}</Text>
         </Pressable>
       </View>
 
@@ -90,27 +89,27 @@ export default function Memory({onClose}: {onClose: () => void}) {
         <View style={s.card}>
           <SwitchRow
             testID="memory-enabled"
-            label="usar la memoria"
-            help="el modelo recibe estos datos en cada conversación"
+            label={tr('memoria.usar_la_memoria')}
+            help={tr('memoria.el_modelo_recibe_estos_datos')}
             on={memory.enabled}
             onToggle={() => setMemory(saveMemorySwitches({enabled: !memory.enabled}))}
             divider
           />
           <SwitchRow
             testID="memory-autosave"
-            label="la ia guarda sola"
-            help="cuando le cuentes algo duradero lo guarda y te avisa en la respuesta"
+            label={tr('memoria.la_ia_guarda_sola')}
+            help={tr('memoria.cuando_le_cuentes_algo_duradero')}
             on={memory.autoSave}
             onToggle={() => setMemory(saveMemorySwitches({autoSave: !memory.autoSave}))}
             divider
           />
           <SwitchRow
             testID="memory-remote"
-            label="también con proveedores remotos"
+            label={tr('memoria.tambien_con_proveedores_remotos')}
             help={
               memory.remote
-                ? 'permitido: la memoria viaja al proveedor con cada mensaje'
-                : 'de fábrica solo la usan los modelos de este teléfono'
+                ? tr('memoria.permitido_la_memoria_viaja_al')
+                : tr('memoria.de_fabrica_solo_la_usan')
             }
             on={memory.remote}
             onToggle={toggleRemote}
@@ -118,13 +117,13 @@ export default function Memory({onClose}: {onClose: () => void}) {
         </View>
 
         <Text style={s.sectionLabel}>
-          {`DATOS · ${memory.items.length} · ${memoryChars(memory)}/${MAX_MEMORY_CHARS} CARACTERES`}
+          {tr('memoria.datos_caracteres', {n: memory.items.length, usados: memoryChars(memory), max: MAX_MEMORY_CHARS})}
         </Text>
         <View style={s.card}>
           {memory.items.length === 0 && (
             <View style={[s.row, s.rowDivider]}>
               <Text style={s.help}>
-                todavía nada. agrega un dato aquí o cuéntaselo al modelo
+                {tr('memoria.todavia_nada_agrega_un_dato')}
               </Text>
             </View>
           )}
@@ -139,7 +138,7 @@ export default function Memory({onClose}: {onClose: () => void}) {
                 setDraft(t);
                 setError(null);
               }}
-              placeholder="un dato, por ejemplo: prefiero respuestas cortas"
+              placeholder={tr('memoria.un_dato_por_ejemplo_prefiero')}
               placeholderTextColor={theme.text.disabled}
               maxLength={MAX_MEMORY_ITEM_CHARS}
               multiline
@@ -151,7 +150,7 @@ export default function Memory({onClose}: {onClose: () => void}) {
               onPress={add}
               accessibilityRole="button"
               style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-              <Text style={s.primaryText}>+ guardar</Text>
+              <Text style={s.primaryText}>{tr('memoria.guardar')}</Text>
             </Pressable>
           </View>
         </View>
@@ -221,7 +220,7 @@ function ItemRow({item, onChange}: {item: MemoryItem; onChange: () => void}) {
       )}
       <View style={s.itemFoot}>
         <Text style={s.help}>
-          {`${item.by === 'ia' ? 'lo guardó la ia' : 'lo guardaste tú'} · ${relativeTime(item.createdAt)}`}
+          {`${item.by === 'ia' ? tr('memoria.lo_guardo_la_ia') : tr('memoria.lo_guardaste_tu')} · ${relativeTime(item.createdAt)}`}
         </Text>
         <View style={s.itemActions}>
           <Pressable
@@ -229,7 +228,7 @@ function ItemRow({item, onChange}: {item: MemoryItem; onChange: () => void}) {
             onPress={() => (editing === null ? setEditing(item.text) : finish())}
             accessibilityRole="button"
             hitSlop={space.unit * 2}>
-            <Text style={s.actionText}>{editing === null ? 'editar' : 'listo'}</Text>
+            <Text style={s.actionText}>{editing === null ? tr('comun.editar') : tr('comun.listo')}</Text>
           </Pressable>
           <Pressable
             testID={`memory-remove-${item.id}`}
@@ -239,7 +238,7 @@ function ItemRow({item, onChange}: {item: MemoryItem; onChange: () => void}) {
             }}
             accessibilityRole="button"
             hitSlop={space.unit * 2}>
-            <Text style={s.actionText}>borrar</Text>
+            <Text style={s.actionText}>{tr('comun.borrar')}</Text>
           </Pressable>
         </View>
       </View>

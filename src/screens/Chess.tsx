@@ -25,7 +25,7 @@ import {
   movesText,
   parseUserMove,
   PIECE_GLYPH,
-  SIDE_NAME,
+  sideName,
   targetsFrom,
   type Move,
   type Side,
@@ -41,6 +41,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 const BOARD = chessBoard;
 
@@ -135,14 +136,13 @@ export default function ChessScreen({
       play(turn.move);
       setNotice(
         turn.random
-          ? `la IA no dio una jugada válida (respondió «${turn.answers[0]}»): ` +
-              `se jugó ${turn.move.san} al azar`
+          ? tr('ajedrez.la_ia_no_dio_una', {respuesta: turn.answers[0], jugada: turn.move.san})
           : null,
       );
     } catch (err: any) {
       if (mountedRef.current && id === gameIdRef.current) {
         setAiFailed(true);
-        setNotice(`no se pudo pedir la jugada: ${err?.message ?? 'error'}`);
+        setNotice(tr('ajedrez.no_se_pudo_pedir_la', {motivo: err?.message ?? 'error'}));
       }
     } finally {
       thinkingRef.current = false;
@@ -234,31 +234,30 @@ export default function ChessScreen({
   // Cargando no es lo mismo que sin modelo: al terminar, la IA juega sola.
   const modelNote =
     llm.status === 'loading'
-      ? `cargando ${llm.modelName ?? 'el modelo'}…`
-      : 'sin modelo: cárgalo desde el chat';
+      ? tr('ajedrez.cargando', {modelo: llm.modelName ?? tr('comun.el_modelo')})
+      : tr('ajedrez.sin_modelo_cargalo_desde_el');
   const status =
     result ??
     (thinking
-      ? 'la IA piensa…'
+      ? tr('ajedrez.la_ia_piensa')
       : aiToMove
       ? modelReady
-        ? 'turno de la IA'
+        ? tr('ajedrez.turno_de_la_ia')
         : modelNote
-      : `${game.isCheck() ? 'jaque · ' : ''}te toca con ${SIDE_NAME[human]}` +
-        (modelReady ? '' : ` · ${modelNote}`));
+      : tr('ajedrez.te_toca_con', {jaque: game.isCheck() ? tr('ajedrez.jaque') : '', color: sideName(human), nota: (modelReady ? '' : ` · ${modelNote}`)}));
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
 
       <View style={s.header}>
         <View style={s.headerRow}>
-          <Text style={s.title}>ajedrez</Text>
+          <Text style={s.title}>{tr('ajedrez.ajedrez')}</Text>
           <Pressable
             testID="chess-close"
             onPress={close}
             hitSlop={space.unit * 3}
             style={s.action}>
-            <Text style={s.actionText}>cerrar</Text>
+            <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
           </Pressable>
         </View>
         <Text style={s.headerMeta} numberOfLines={1} testID="chess-status">
@@ -325,7 +324,7 @@ export default function ChessScreen({
         </View>
 
         <Text style={s.moves} testID="chess-moves">
-          {game.history().length > 0 ? movesText(game.history()) : 'sin jugadas'}
+          {game.history().length > 0 ? movesText(game.history()) : tr('ajedrez.sin_jugadas')}
         </Text>
 
         {notice && (
@@ -338,7 +337,7 @@ export default function ChessScreen({
             testID="chess-retry"
             onPress={() => setAiFailed(false)}
             style={s.action}>
-            <Text style={s.link}>reintentar</Text>
+            <Text style={s.link}>{tr('ajedrez.reintentar')}</Text>
           </Pressable>
         )}
 
@@ -350,7 +349,7 @@ export default function ChessScreen({
             onChangeText={setDraft}
             onSubmitEditing={submit}
             editable={canPlay}
-            placeholder="e4, Cf3, g1f3…"
+            placeholder={tr('ajedrez.e4_cf3_g1f3')}
             placeholderTextColor={theme.text.disabled}
             autoCapitalize="none"
             autoCorrect={false}
@@ -362,12 +361,12 @@ export default function ChessScreen({
             disabled={!canPlay}
             hitSlop={space.unit * 2}
             style={s.action}>
-            <Text style={[s.link, !canPlay && s.linkOff]}>jugar</Text>
+            <Text style={[s.link, !canPlay && s.linkOff]}>{tr('ajedrez.jugar')}</Text>
           </Pressable>
         </View>
 
         <View style={s.newRow}>
-          <Text style={s.newLabel}>nueva partida con</Text>
+          <Text style={s.newLabel}>{tr('ajedrez.nueva_partida_con')}</Text>
           {(['w', 'b'] as Side[]).map(side => (
             <Pressable
               key={side}
@@ -375,7 +374,7 @@ export default function ChessScreen({
               onPress={() => newGame(side)}
               hitSlop={space.unit * 2}
               style={s.action}>
-              <Text style={s.link}>{SIDE_NAME[side]}</Text>
+              <Text style={s.link}>{sideName(side)}</Text>
             </Pressable>
           ))}
         </View>

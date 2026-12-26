@@ -10,6 +10,7 @@ import {tablesIn, toDocx} from './docx';
 import {titleSlug} from './request';
 import {toCsv, toXlsx, type PlainTable} from './table';
 import {toBase64} from './zip';
+import {tr} from '../i18n';
 
 const fs = ReactNativeBlobUtil.fs;
 const EXPORT_DIR = `${fs.dirs.CacheDir}/exports`;
@@ -24,7 +25,7 @@ const MIME: Record<ExportFormat, string> = {
 };
 
 /** «tabla-2026-12-20-2215.xlsx»: el nombre que propone el diálogo. */
-export function exportFileName(format: ExportFormat, now: Date, prefix = 'tabla'): string {
+export function exportFileName(format: ExportFormat, now: Date, prefix = tr('exportar.tabla')): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(
     now.getHours(),
@@ -47,7 +48,7 @@ export function saveTable(table: PlainTable, format: Exclude<ExportFormat, 'docx
  */
 /** Con título, el archivo se llama como él; sin título, por la fecha. Sin extensión. */
 export function answerName(text: string, now = new Date()): string {
-  return titleSlug(text) ?? exportFileName('docx', now, 'respuesta').replace(/\.docx$/, '');
+  return titleSlug(text) ?? exportFileName('docx', now, tr('exportar.respuesta')).replace(/\.docx$/, '');
 }
 
 export function saveAnswer(text: string, format: 'docx' | 'xlsx'): Promise<SaveResult> {

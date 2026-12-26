@@ -8,6 +8,8 @@
  * dejar la clave en el transcript guardado.
  */
 
+import {tr} from '../i18n';
+
 export type ProviderErrorKind =
   /** 401/403: la clave no vale o no tiene permiso. */
   | 'auth'
@@ -219,11 +221,11 @@ function parseRetryAfter(value: string | null): number | undefined {
 function contextMessage(ctx: ErrorContext, limit: ContextLimit): string {
   const numbers =
     limit.max && limit.requested
-      ? ` · pide ${limit.requested} tokens de ${limit.max}`
+      ? tr('remoto.pide_tokens_de', {pide: limit.requested, max: limit.max})
       : limit.max
-      ? ` · la ventana es de ${limit.max} tokens`
+      ? tr('remoto.la_ventana_es_de_tokens', {max: limit.max})
       : '';
-  return `la conversación no cabe en la ventana de ${ctx.model}${numbers}`;
+  return tr('remoto.la_conversacion_no_cabe_en', {modelo: ctx.model, detalle: numbers});
 }
 
 /** Traduce una respuesta HTTP no satisfactoria. */
@@ -250,43 +252,43 @@ export function classifyHttpError(
   if (status === 401 || status === 403) {
     return new ProviderError(
       'auth',
-      `${provider} rechazó la clave (${status})${tail}`,
+      tr('remoto.rechazo_la_clave', {proveedor: provider, estado: status, detalle: tail}),
       {status},
     );
   }
   if (status === 402) {
     return new ProviderError(
       'credits',
-      `${provider} no tiene saldo para esta petición (402)${tail}`,
+      tr('remoto.no_tiene_saldo_para_esta', {proveedor: provider, detalle: tail}),
       {status},
     );
   }
   if (status === 404) {
     return new ProviderError(
       'notFound',
-      `${provider} no encuentra ${model} (404). Revisa el modelo o la URL base${tail}`,
+      tr('remoto.no_encuentra_404_revisa_el', {proveedor: provider, modelo: model, detalle: tail}),
       {status},
     );
   }
   if (status === 429) {
     const retryAfterSec = parseRetryAfter(retryAfter);
-    const wait = retryAfterSec !== undefined ? ` · reintenta en ${retryAfterSec} s` : '';
+    const wait = retryAfterSec !== undefined ? tr('remoto.reintenta_en_s', {s: retryAfterSec}) : '';
     return new ProviderError(
       'rateLimit',
-      `${provider} limita las peticiones (429)${wait}`,
+      tr('remoto.limita_las_peticiones_429', {proveedor: provider, detalle: wait}),
       {status, retryAfterSec},
     );
   }
   if (status >= 500) {
     return new ProviderError(
       'server',
-      `${provider} falló al responder (${status})${tail}`,
+      tr('remoto.fallo_al_responder', {proveedor: provider, estado: status, detalle: tail}),
       {status},
     );
   }
   return new ProviderError(
     'badRequest',
-    `${provider} rechazó la petición (${status})${tail}`,
+    tr('remoto.rechazo_la_peticion', {proveedor: provider, estado: status, detalle: tail}),
     {status},
   );
 }
@@ -311,6 +313,6 @@ export function classifyStreamError(
   const detail = clip(body.message);
   return new ProviderError(
     'stream',
-    `${ctx.provider} cortó la respuesta${detail ? `: ${detail}` : ''}`,
+    tr('remoto.corto_la_respuesta', {proveedor: ctx.provider, detalle: detail ? `: ${detail}` : ''}),
   );
 }

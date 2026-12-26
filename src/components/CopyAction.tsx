@@ -8,6 +8,7 @@ import {
   layout,
   space,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 /** Cuánto se queda «copiado» en pantalla antes de volver a «copiar». */
 const FEEDBACK_MS = 1500;
@@ -59,7 +60,7 @@ export default function CopyAction({
       onPress={onPress}
       hitSlop={SLOP}
       accessibilityRole="button"
-      accessibilityLabel={done ? 'copiado' : 'copiar'}
+      accessibilityLabel={done ? tr('comun.copiado') : tr('comun.copiar')}
       style={s.hit}>
       <Icon
         name={done ? 'check' : 'copy'}

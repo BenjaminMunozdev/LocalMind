@@ -19,7 +19,7 @@ import {
   keyStateLabel,
   keyStateOf,
   probeProvider,
-  PROVIDER_PRESETS,
+  providerPresets,
   saveProvider,
   type DraftField,
   type KeyChange,
@@ -38,6 +38,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 /** Estado de la prueba de conexión. */
 type Probe =
@@ -64,7 +65,7 @@ function messageOf(err: unknown): string {
   ) {
     return err.message;
   }
-  return 'algo falló y no se guardó nada';
+  return tr('proveedor.algo_fallo_y_no_se');
 }
 
 /* ─── Pantalla ─── */
@@ -197,13 +198,12 @@ export default function Provider({
       return;
     }
     Alert.alert(
-      'borrar proveedor',
-      `${existing.name} se borra con su clave, sus favoritos y su lista de modelos. ` +
-        'Las conversaciones que ya tuviste con él se quedan en el historial.',
+      tr('proveedor.borrar_proveedor'),
+      tr('proveedor.se_borra_con_su_clave', {nombre: existing.name}),
       [
-        {text: 'cancelar', style: 'cancel'},
+        {text: tr('comun.cancelar'), style: 'cancel'},
         {
-          text: 'borrar',
+          text: tr('comun.borrar'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -222,13 +222,13 @@ export default function Provider({
     ? [hostOf(existing.baseUrl), keyState ? keyStateLabel(keyState) : null]
         .filter(Boolean)
         .join(' · ')
-    : 'cualquier API compatible con la de OpenAI';
+    : tr('proveedor.cualquier_api_compatible_con_la');
 
   const probeText =
     probe.kind === 'running'
-      ? 'probando'
+      ? tr('proveedor.probando')
       : probe.kind === 'ok'
-      ? `responde · ${probe.models} ${probe.models === 1 ? 'modelo' : 'modelos'}`
+      ? probe.models === 1 ? tr('proveedor.responde_1_modelo') : tr('proveedor.responde_modelos', {n: probe.models})
       : probe.kind === 'failed'
       ? probe.message
       : null;
@@ -239,13 +239,13 @@ export default function Provider({
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <View style={s.header}>
           <View style={s.headerRow}>
-            <Text style={s.title}>{existing ? 'proveedor' : 'nuevo proveedor'}</Text>
+            <Text style={s.title}>{existing ? tr('comun.proveedor') : tr('proveedor.nuevo_proveedor')}</Text>
             <Pressable
               testID="provider-close"
               onPress={onClose}
               hitSlop={space.unit * 3}
               style={s.action}>
-              <Text style={s.actionText}>cerrar</Text>
+              <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
             </Pressable>
           </View>
           <Text style={s.headerMeta} numberOfLines={1}>
@@ -260,9 +260,9 @@ export default function Provider({
           {/* ── Atajos: solo rellenan el formulario ── */}
           {!existing && (
             <>
-              <SectionLabel first>ATAJOS</SectionLabel>
+              <SectionLabel first>{tr('proveedor.atajos')}</SectionLabel>
               <View style={s.presets}>
-                {PROVIDER_PRESETS.map(preset => (
+                {providerPresets().map(preset => (
                   <Pressable
                     key={preset.name}
                     testID={`preset-${preset.name}`}
@@ -277,7 +277,7 @@ export default function Provider({
           )}
 
           {/* ── Nombre ── */}
-          <SectionLabel first={Boolean(existing)}>NOMBRE</SectionLabel>
+          <SectionLabel first={Boolean(existing)}>{tr('proveedor.nombre')}</SectionLabel>
           <View style={s.field}>
             <TextInput
               testID="provider-name"
@@ -298,7 +298,7 @@ export default function Provider({
           </View>
 
           {/* ── URL base ── */}
-          <SectionLabel>URL BASE</SectionLabel>
+          <SectionLabel>{tr('proveedor.url_base')}</SectionLabel>
           <View style={s.field}>
             <TextInput
               testID="provider-url"
@@ -320,12 +320,12 @@ export default function Provider({
               <Text style={s.error}>{errors.baseUrl}</Text>
             ) : null}
             <Text style={s.fieldNote}>
-              {hint ?? 'solo https. la parte que va antes de /chat/completions'}
+              {hint ?? tr('proveedor.solo_https_la_parte_que')}
             </Text>
           </View>
 
           {/* ── Clave ── */}
-          <SectionLabel>CLAVE</SectionLabel>
+          <SectionLabel>{tr('proveedor.clave')}</SectionLabel>
           <View style={s.field}>
             <Pressable
               testID="provider-needs-key"
@@ -335,15 +335,15 @@ export default function Provider({
               }}
               hitSlop={space.unit * 3}
               style={s.toggleRow}>
-              <Text style={s.label}>lleva clave</Text>
+              <Text style={s.label}>{tr('proveedor.lleva_clave')}</Text>
               <Text style={needsKey ? s.value : s.valueOff}>
-                {needsKey ? 'sí' : 'no'}
+                {needsKey ? tr('proveedor.si') : tr('proveedor.no')}
               </Text>
             </Pressable>
 
             {needsKey && !showKeyInput && (
               <View style={s.toggleRow}>
-                <Text style={s.rowNote}>guardada · no se vuelve a mostrar</Text>
+                <Text style={s.rowNote}>{tr('proveedor.guardada_no_se_vuelve_a')}</Text>
                 <Pressable
                   testID="provider-replace-key"
                   onPress={() => {
@@ -351,7 +351,7 @@ export default function Provider({
                     setReplacing(true);
                   }}
                   hitSlop={space.unit * 3}>
-                  <Text style={s.actionText}>reemplazar</Text>
+                  <Text style={s.actionText}>{tr('comun.reemplazar')}</Text>
                 </Pressable>
               </View>
             )}
@@ -370,7 +370,7 @@ export default function Provider({
                   autoCorrect={false}
                   autoComplete="off"
                   importantForAutofill="no"
-                  placeholder="pega la clave"
+                  placeholder={tr('comun.pega_la_clave')}
                   placeholderTextColor={theme.text.disabled}
                   selectionColor={theme.text.secondary}
                   style={[s.input, s.keyInput]}
@@ -379,11 +379,9 @@ export default function Provider({
                   <Text style={s.error}>{errors.key}</Text>
                 ) : (
                   <Text style={s.fieldNote}>
-                    {existing?.hasKey && keyState && keyNeedsAttention(keyState)
+                    {tr('proveedor.se_guarda_cifrada_con_el', {estado: existing?.hasKey && keyState && keyNeedsAttention(keyState)
                       ? `${keyStateLabel(keyState)}. `
-                      : ''}
-                    se guarda cifrada con el Keystore del dispositivo y no se
-                    vuelve a mostrar
+                      : ''})}
                   </Text>
                 )}
               </>
@@ -391,7 +389,7 @@ export default function Provider({
 
             {!needsKey && (
               <Text style={s.fieldNote}>
-                para un servidor propio que no pide clave, como ollama
+                {tr('proveedor.para_un_servidor_propio_que')}
               </Text>
             )}
           </View>
@@ -402,7 +400,7 @@ export default function Provider({
             onPress={runProbe}
             disabled={probe.kind === 'running'}
             style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
-            <Text style={s.actionText}>probar conexión</Text>
+            <Text style={s.actionText}>{tr('proveedor.probar_conexion')}</Text>
             {probeText !== null && (
               <Text
                 testID="provider-probe-result"
@@ -420,8 +418,7 @@ export default function Provider({
           )}
 
           <Text style={s.note}>
-            con un modelo de este proveedor, lo que escribas y la conversación
-            entera salen del dispositivo hacia él.
+            {tr('proveedor.con_un_modelo_de_este')}
           </Text>
         </ScrollView>
 
@@ -432,7 +429,7 @@ export default function Provider({
             disabled={busy}
             style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
             <Text style={busy ? s.actionOff : s.saveText}>
-              {busy ? 'guardando' : 'guardar'}
+              {busy ? tr('proveedor.guardando') : tr('comun.guardar')}
             </Text>
           </Pressable>
           {existing && (
@@ -440,7 +437,7 @@ export default function Provider({
               testID="provider-delete"
               onPress={remove}
               style={({pressed}) => [s.actionRow, pressed && s.pressed]}>
-              <Text style={s.actionText}>borrar proveedor</Text>
+              <Text style={s.actionText}>{tr('proveedor.borrar_proveedor')}</Text>
             </Pressable>
           )}
         </View>

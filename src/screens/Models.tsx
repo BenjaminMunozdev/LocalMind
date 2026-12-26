@@ -39,6 +39,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {grouped, tr} from '../lib/i18n';
 
 const GB = 1024 ** 3;
 /** Casillas de la barra de memoria del artboard. */
@@ -75,10 +76,10 @@ function ModelRow({
   const meta = [
     gb(model.sizeBytes + (model.mmproj?.sizeBytes ?? 0)),
     model.runtime === 'litert' ? 'LiteRT' : null,
-    model.mmproj ? 'lee imágenes' : null,
-    model.contextLength ? `ctx ${model.contextLength.toLocaleString('es-ES')}` : null,
+    model.mmproj ? tr('modelos.lee_imagenes') : null,
+    model.contextLength ? `ctx ${grouped(model.contextLength)}` : null,
     model.quantization,
-    model.isLoaded ? null : 'en disco',
+    model.isLoaded ? null : tr('modelos.en_disco'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -106,11 +107,11 @@ function ModelRow({
           <Text style={s.name} numberOfLines={1}>
             {model.name}
           </Text>
-          {model.isLoaded && <Text style={s.resident}>EN MEMORIA</Text>}
+          {model.isLoaded && <Text style={s.resident}>{tr('modelos.en_memoria')}</Text>}
         </View>
         <View style={s.metaRow}>
           <Text style={s.meta}>{meta}</Text>
-          {touched && <Text style={s.hint}>mantener para borrar</Text>}
+          {touched && <Text style={s.hint}>{tr('modelos.mantener_para_borrar')}</Text>}
         </View>
         {model.isLoaded && memory && (
           <View style={s.barRow}>
@@ -119,7 +120,7 @@ function ModelRow({
               <Text style={s.barOff}>{off}</Text>
             </Text>
             <Text style={s.meta}>
-              {gb(memory.usedBytes)} / {gb(memory.totalBytes)} del proceso
+              {tr('modelos.del_proceso', {usados: gb(memory.usedBytes), total: gb(memory.totalBytes)})}
             </Text>
           </View>
         )}
@@ -130,7 +131,7 @@ function ModelRow({
           onPress={onOptions}
           accessibilityRole="button"
           accessibilityLabel={
-            model.mmproj ? 'Lector de imágenes' : 'Agregar lector de imágenes'
+            model.mmproj ? tr('modelos.lector_de_imagenes') : tr('modelos.agregar_lector_de_imagenes')
           }
           style={({pressed}) => [s.options, pressed && s.pressed]}>
           <Icon name="plus" size={icon.header} tint={theme.text.secondary} />
@@ -165,9 +166,9 @@ function RemoteRow({
   const meta = [
     info?.name ? displayModelId(modelId) : null,
     info?.contextLength
-      ? `ctx ${info.contextLength.toLocaleString('es-ES')}`
+      ? `ctx ${grouped(info.contextLength)}`
       : null,
-    'sale del dispositivo',
+    tr('modelos.sale_del_dispositivo'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -185,14 +186,14 @@ function RemoteRow({
         <Text style={s.name} numberOfLines={1}>
           {info?.name ?? displayModelId(modelId)}
         </Text>
-        {active && <Text style={s.resident}>ACTIVO</Text>}
+        {active && <Text style={s.resident}>{tr('modelos.activo')}</Text>}
       </View>
       <View style={s.metaRow}>
         <Text style={s.meta} numberOfLines={1}>
           {meta}
         </Text>
         {touched && favorite && (
-          <Text style={s.hint}>mantener para quitar</Text>
+          <Text style={s.hint}>{tr('modelos.mantener_para_quitar')}</Text>
         )}
       </View>
     </Pressable>
@@ -366,12 +367,12 @@ export default function Models({
   const confirmDelete = useCallback(
     (model: InstalledModel) => {
       Alert.alert(
-        'borrar modelo',
-        `${model.name} se borrará del dispositivo. Habrá que volver a importarlo.`,
+        tr('modelos.borrar_modelo'),
+        tr('modelos.se_borrara_del_dispositivo_habra', {nombre: model.name}),
         [
-          {text: 'cancelar', style: 'cancel'},
+          {text: tr('comun.cancelar'), style: 'cancel'},
           {
-            text: 'borrar',
+            text: tr('comun.borrar'),
             style: 'destructive',
             onPress: () => llm.deleteModel(model.fileName),
           },
@@ -396,11 +397,11 @@ export default function Models({
         return;
       }
       const toCpu = choice === 'gpu';
-      Alert.alert(model.name, `elegiste cargarlo en ${choice.toUpperCase()}.`, [
-        {text: 'cancelar', style: 'cancel'},
-        {text: 'borrar', style: 'destructive', onPress: () => confirmDelete(model)},
+      Alert.alert(model.name, tr('modelos.elegiste_cargarlo_en', {donde: choice.toUpperCase()}), [
+        {text: tr('comun.cancelar'), style: 'cancel'},
+        {text: tr('comun.borrar'), style: 'destructive', onPress: () => confirmDelete(model)},
         {
-          text: toCpu ? 'cargar en CPU' : 'cargar en GPU',
+          text: toCpu ? tr('comun.cargar_en_cpu') : tr('modelos.cargar_en_gpu'),
           onPress: () => loaderFor(model)({cpu: toCpu}),
         },
       ]);
@@ -413,33 +414,30 @@ export default function Models({
     (model: InstalledModel) => {
       const attach = () =>
         llm.attachMmproj(model).catch(err =>
-          Alert.alert('lector de imágenes', err?.message ?? String(err)),
+          Alert.alert(tr('modelos.lector_de_imagenes_2'), err?.message ?? String(err)),
         );
       if (model.mmproj) {
         Alert.alert(
           model.name,
-          `lee imágenes con ${model.mmproj.name} (${gb(model.mmproj.sizeBytes)}).`,
+          tr('modelos.lee_imagenes_con', {nombre: model.mmproj.name, tamano: gb(model.mmproj.sizeBytes)}),
           [
-            {text: 'cancelar', style: 'cancel'},
+            {text: tr('comun.cancelar'), style: 'cancel'},
             {
-              text: 'quitar lector',
+              text: tr('modelos.quitar_lector'),
               style: 'destructive',
               onPress: () => llm.detachMmproj(model),
             },
-            {text: 'cambiar', onPress: attach},
+            {text: tr('comun.cambiar'), onPress: attach},
           ],
         );
         return;
       }
       Alert.alert(
         model.name,
-        'para que este modelo lea imágenes hace falta su lector (mmproj): un ' +
-          '.gguf aparte que se baja de la misma página del modelo. el Q8_0 ' +
-          'pesa la mitad que el F16 y casi no pierde calidad. ocupa memoria ' +
-          'además del modelo.',
+        tr('modelos.para_que_este_modelo_lea'),
         [
-          {text: 'cancelar', style: 'cancel'},
-          {text: 'agregar lector', onPress: attach},
+          {text: tr('comun.cancelar'), style: 'cancel'},
+          {text: tr('modelos.agregar_lector'), onPress: attach},
         ],
       );
     },
@@ -453,10 +451,10 @@ export default function Models({
   const loaded = models.filter(m => m.isLoaded).length;
   const remoteCount = sections.reduce((n, sec) => n + sec.favorites.size, 0);
   const headerMeta = [
-    `${models.length} instalados`,
-    `${gb(totalBytes)} en disco`,
-    loaded ? `${loaded} en memoria` : 'ninguno en memoria',
-    remoteCount > 0 ? `${remoteCount} remotos` : null,
+    tr('modelos.instalados', {n: models.length}),
+    tr('modelos.en_disco_2', {total: gb(totalBytes)}),
+    loaded ? tr('modelos.en_memoria_2', {n: loaded}) : tr('modelos.ninguno_en_memoria'),
+    remoteCount > 0 ? tr('modelos.remotos', {n: remoteCount}) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -466,21 +464,20 @@ export default function Models({
 
       <View style={s.header}>
         <View style={s.headerRow}>
-          <Text style={s.title}>modelos</Text>
+          <Text style={s.title}>{tr('comun.modelos')}</Text>
           <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-            <Text style={s.actionText}>cerrar</Text>
+            <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
           </Pressable>
         </View>
         <Text style={s.headerMeta}>{headerMeta}</Text>
       </View>
 
       <ScrollView style={s.fill} showsVerticalScrollIndicator={false}>
-        <Text style={[s.section, s.sectionFirst]}>EN ESTE EQUIPO</Text>
+        <Text style={[s.section, s.sectionFirst]}>{tr('modelos.en_este_equipo')}</Text>
         {models.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyText}>
-              Todavía no hay modelos. Importa un .gguf o un .litertlm desde
-              tus archivos.
+              {tr('modelos.todavia_no_hay_modelos_importa')}
             </Text>
           </View>
         ) : (
@@ -501,10 +498,10 @@ export default function Models({
         {/* ── Remotos, por proveedor ── */}
         {sections.length === 0 ? (
           <>
-            <Text style={s.section}>REMOTOS</Text>
+            <Text style={s.section}>{tr('modelos.remotos_2')}</Text>
             <View style={s.empty}>
               <Text style={s.emptyText}>
-                Ningún proveedor todavía. Se añaden en ajustes.
+                {tr('modelos.ningun_proveedor_todavia_se_anaden')}
               </Text>
             </View>
           </>
@@ -517,7 +514,7 @@ export default function Models({
                   {sec.provider.name.toUpperCase()}
                 </Text>
                 {state !== undefined && keyNeedsAttention(state) && (
-                  <Text style={s.attention}>{keyStateLabel(state)} en ajustes</Text>
+                  <Text style={s.attention}>{tr('modelos.en_ajustes', {estado: keyStateLabel(state)})}</Text>
                 )}
                 {sec.modelIds.map(modelId => (
                   <RemoteRow
@@ -539,13 +536,13 @@ export default function Models({
                   style={({pressed}) => [s.import, pressed && s.pressed]}>
                   <Text style={s.importText}>
                     {sec.modelIds.length === 0
-                      ? 'elegir un modelo ▸'
-                      : 'todos los modelos ▸'}
+                      ? tr('modelos.elegir_un_modelo')
+                      : tr('modelos.todos_los_modelos')}
                   </Text>
                   <Text style={s.importHint}>
                     {sec.catalogSize !== null
-                      ? `${sec.catalogSize} en la lista`
-                      : 'marca favoritos para tenerlos aquí'}
+                      ? tr('modelos.en_la_lista', {n: sec.catalogSize})
+                      : tr('modelos.marca_favoritos_para_tenerlos_aqui')}
                   </Text>
                 </Pressable>
               </View>
@@ -559,19 +556,17 @@ export default function Models({
           testID="open-download"
           onPress={onOpenDownload}
           style={({pressed}) => [s.import, pressed && s.pressed]}>
-          <Text style={s.importText}>↓ descargar de hugging face</Text>
-          <Text style={s.importHint}>buscar modelos</Text>
+          <Text style={s.importText}>{tr('modelos.descargar_de_hugging_face')}</Text>
+          <Text style={s.importHint}>{tr('modelos.buscar_modelos')}</Text>
         </Pressable>
         <Pressable
           onPress={() => llm.pickAndLoadModel()}
           style={({pressed}) => [s.import, pressed && s.pressed]}>
-          <Text style={s.importText}>+ importar modelo</Text>
-          <Text style={s.importHint}>.gguf o .litertlm</Text>
+          <Text style={s.importText}>{tr('modelos.importar_modelo')}</Text>
+          <Text style={s.importHint}>{tr('modelos.gguf_o_litertlm')}</Text>
         </Pressable>
         <Text style={[s.note, {paddingBottom: insets.bottom + metric.models.noteBottom}]}>
-          los modelos de este equipo corren en tu teléfono; los remotos, en su
-          proveedor. mantén pulsada una fila para borrarla, cambiar entre CPU y
-          GPU o quitarla de favoritos.
+          {tr('modelos.los_modelos_de_este_equipo')}
         </Text>
       </View>
     </View>

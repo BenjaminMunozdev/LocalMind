@@ -29,6 +29,7 @@ import {
 import {createSseParser} from './sse';
 import {createThinkSplitter} from './think';
 import {xhrTransport, type Transport} from './transport';
+import {tr} from '../i18n';
 
 /* ─── Configuración ─── */
 
@@ -80,12 +81,12 @@ export function normalizeBaseUrl(raw: string): string {
   if (!/^https:\/\//i.test(trimmed)) {
     throw new ProviderError(
       'config',
-      'la URL base tiene que empezar por https://',
+      tr('remoto.la_url_base_tiene_que'),
     );
   }
   const url = trimmed.replace(/\/+$/, '');
   if (!/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/i.test(url)) {
-    throw new ProviderError('config', 'la URL base no es válida');
+    throw new ProviderError('config', tr('comun.la_url_base_no_es'));
   }
   return url;
 }
@@ -363,7 +364,7 @@ export function streamChat(
     try {
       chunk = JSON.parse(event.data);
     } catch {
-      fail(new ProviderError('protocol', `${config.name} mandó un fragmento ilegible`));
+      fail(new ProviderError('protocol', tr('remoto.mando_un_fragmento_ilegible', {nombre: config.name})));
       return;
     }
     if (chunk.error !== undefined && chunk.error !== null) {
@@ -428,7 +429,7 @@ export function streamChat(
       outcome = await call.done;
     } catch {
       // El transporte solo rechaza por red, y sin detalle a propósito.
-      throw new ProviderError('network', `sin conexión con ${config.name}`);
+      throw new ProviderError('network', tr('remoto.sin_conexion_con', {nombre: config.name}));
     } finally {
       if (idleTimer) {
         clearTimeout(idleTimer);
@@ -441,7 +442,7 @@ export function streamChat(
     if (timedOut) {
       throw new ProviderError(
         'timeout',
-        `${config.name} dejó de responder (${Math.round(idleMs / 1000)} s sin datos)`,
+        tr('remoto.dejo_de_responder_s_sin', {nombre: config.name, s: Math.round(idleMs / 1000)}),
       );
     }
     if (status !== 0 && (status < 200 || status >= 300)) {
@@ -468,7 +469,7 @@ export function streamChat(
       // mitad. Lo recibido ya se entregó; el turno decide qué hacer con ello.
       throw new ProviderError(
         'stream',
-        `${config.name} cerró la conexión antes de terminar la respuesta`,
+        tr('remoto.cerro_la_conexion_antes_de', {nombre: config.name}),
       );
     }
     return acc.close(startedAt, false);
@@ -493,13 +494,13 @@ function parseWholeResponse(
   try {
     json = JSON.parse(raw);
   } catch {
-    throw new ProviderError('protocol', `${provider} mandó una respuesta ilegible`);
+    throw new ProviderError('protocol', tr('remoto.mando_una_respuesta_ilegible', {proveedor: provider}));
   }
   const choice = (Array.isArray(json.choices) ? json.choices[0] : undefined) as
     | Record<string, unknown>
     | undefined;
   if (!choice || typeof choice.message !== 'object' || choice.message === null) {
-    throw new ProviderError('protocol', `${provider} mandó una respuesta sin contenido`);
+    throw new ProviderError('protocol', tr('remoto.mando_una_respuesta_sin_contenido', {proveedor: provider}));
   }
   acc.choice(choice, choice.message as Record<string, unknown>);
   acc.usage(json.usage);
@@ -572,7 +573,7 @@ export async function listModels(
 ): Promise<RemoteModelInfo[]> {
   const transport = options.transport ?? xhrTransport;
   const baseUrl = normalizeBaseUrl(config.baseUrl);
-  const ctx: ErrorContext = {provider: config.name, model: 'la lista de modelos', secret: config.apiKey};
+  const ctx: ErrorContext = {provider: config.name, model: tr('remoto.la_lista_de_modelos'), secret: config.apiKey};
 
   let status = 0;
   let retryAfter: string | null = null;
@@ -599,12 +600,12 @@ export async function listModels(
   try {
     await call.done;
   } catch {
-    throw new ProviderError('network', `sin conexión con ${config.name}`);
+    throw new ProviderError('network', tr('remoto.sin_conexion_con', {nombre: config.name}));
   } finally {
     clearTimeout(timer);
   }
   if (timedOut) {
-    throw new ProviderError('timeout', `${config.name} no respondió a tiempo`);
+    throw new ProviderError('timeout', tr('remoto.no_respondio_a_tiempo', {nombre: config.name}));
   }
   if (status < 200 || status >= 300) {
     throw classifyHttpError(status, body, retryAfter, ctx);
@@ -614,7 +615,7 @@ export async function listModels(
   } catch {
     throw new ProviderError(
       'protocol',
-      `${config.name} devolvió una lista de modelos ilegible`,
+      tr('remoto.devolvio_una_lista_de_modelos', {nombre: config.name}),
     );
   }
 }

@@ -12,6 +12,7 @@ import {readSecret} from '../secrets';
 import {loadDownloads, saveDownloads, type PendingDownload} from '../storage';
 import {fs, MODELS_DIR, modelFileName} from './files';
 import {baseName, fileUrl, HF_TOKEN_SECRET, type HfFile} from './hf';
+import {tr} from '../i18n';
 
 interface NativeDownloads {
   enqueue(url: string, fileName: string, title: string, token: string | null): Promise<string>;
@@ -90,7 +91,7 @@ export async function startDownload(
   gated = false,
 ): Promise<PendingDownload> {
   if (!native) {
-    throw new Error('las descargas no están disponibles');
+    throw new Error(tr('descarga.las_descargas_no_estan_disponibles'));
   }
   const url = fileUrl(repo, file.path);
   const fileName = modelFileName(baseName(file.path), file.size, url);
@@ -111,18 +112,18 @@ export async function cancelDownload(id: string): Promise<void> {
 /** Motivos de DownloadManager (COLUMN_REASON) que vale la pena explicar. */
 function reasonText(status: string, reason: number | undefined): string | undefined {
   if (status === 'paused') {
-    return reason === 2 ? 'esperando red' : 'en pausa, reintentando';
+    return reason === 2 ? tr('descarga.esperando_red') : tr('descarga.en_pausa_reintentando');
   }
   if (reason === 401 || reason === 403) {
-    return 'el modelo pide aceptar la licencia en hugging face';
+    return tr('descarga.el_modelo_pide_aceptar_la');
   }
   if (reason === 1006) {
-    return 'no hay espacio en el teléfono';
+    return tr('descarga.no_hay_espacio_en_el');
   }
   if (reason === 404) {
-    return 'el archivo ya no está en hugging face';
+    return tr('descarga.el_archivo_ya_no_esta');
   }
-  return reason ? `falló (código ${reason})` : 'falló';
+  return reason ? tr('descarga.fallo_codigo', {motivo: reason}) : tr('descarga.fallo');
 }
 
 /** Mientras se mueve un archivo terminado: el sondeo siguiente no lo repite. */
@@ -171,7 +172,7 @@ export async function checkDownloads(): Promise<DownloadState[]> {
         states.push({...d, status: 'installed', bytes: d.size});
       } catch (err) {
         console.warn(`[descarga] no se pudo instalar ${d.fileName}: ${(err as Error)?.message ?? err}`);
-        states.push({...d, status: 'failed', bytes: 0, note: 'no se pudo instalar'});
+        states.push({...d, status: 'failed', bytes: 0, note: tr('descarga.no_se_pudo_instalar')});
       } finally {
         saveDownloads(loadDownloads().filter(x => x.id !== d.id));
         installing.delete(d.id);
@@ -179,7 +180,7 @@ export async function checkDownloads(): Promise<DownloadState[]> {
       continue;
     }
     if (q.status === 'failed' || q.status === 'missing') {
-      const note = q.status === 'missing' ? 'se canceló' : reasonText(q.status, q.reason);
+      const note = q.status === 'missing' ? tr('descarga.se_cancelo') : reasonText(q.status, q.reason);
       console.warn(`[descarga] ${d.fileName} · ${note}`);
       saveDownloads(loadDownloads().filter(x => x.id !== d.id));
       await native.cancel(d.id).catch(() => {});

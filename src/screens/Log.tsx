@@ -13,15 +13,16 @@ import {
 } from '../lib/logBuffer';
 import {LOG_FILE_NAME} from '../lib/logFile';
 import {fontFamily, hairline, layout, space, type, type Theme} from '../theme';
+import {tr} from '../lib/i18n';
 
-const FILTERS: {id: LogFilter; label: string}[] = [
-  {id: 'todo', label: 'todo'},
-  {id: 'busqueda', label: 'búsquedas'},
-  {id: 'modelo', label: 'modelo'},
-  {id: 'proveedor', label: 'proveedor'},
-  {id: 'turno', label: 'respuestas'},
-  {id: 'memoria', label: 'memoria'},
-  {id: 'errores', label: 'errores'},
+const filters = (): {id: LogFilter; label: string}[] => [
+  {id: 'todo', label: tr('registro.todo')},
+  {id: 'busqueda', label: tr('registro.busquedas')},
+  {id: 'modelo', label: tr('comun.modelo')},
+  {id: 'proveedor', label: tr('comun.proveedor')},
+  {id: 'turno', label: tr('registro.respuestas')},
+  {id: 'memoria', label: tr('comun.memoria')},
+  {id: 'errores', label: tr('registro.errores')},
 ];
 
 /**
@@ -41,11 +42,11 @@ export default function Log({onClose}: {onClose: () => void}) {
     <View style={[s.root, {paddingTop: insets.top}]}>
       <View style={s.header}>
         <View style={s.headerRow}>
-          <Text style={s.title}>registro</Text>
+          <Text style={s.title}>{tr('registro.registro')}</Text>
           <View style={s.headerActions}>
             {shown.length > 0 && <CopyAction text={logText(shown)} testID="log-copy" />}
             <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-              <Text style={s.closeText}>cerrar</Text>
+              <Text style={s.closeText}>{tr('comun.cerrar')}</Text>
             </Pressable>
           </View>
         </View>
@@ -53,7 +54,7 @@ export default function Log({onClose}: {onClose: () => void}) {
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={s.chips}>
-          {FILTERS.map(f => (
+          {filters().map(f => (
             <Pressable
               key={f.id}
               testID={`log-filter-${f.id}`}
@@ -76,14 +77,13 @@ export default function Log({onClose}: {onClose: () => void}) {
         ListEmptyComponent={
           <Text style={s.empty}>
             {all.length === 0
-              ? 'todavía no hay nada en esta sesión'
-              : 'nada de esto en esta sesión'}
+              ? tr('registro.todavia_no_hay_nada_en')
+              : tr('registro.nada_de_esto_en_esta')}
           </Text>
         }
         ListFooterComponent={
           <Text style={s.footer}>
-            solo esta sesión. el registro completo queda en
-            Android/data/com.localmind/files/{LOG_FILE_NAME}
+            {tr('registro.solo_esta_sesion_el_registro', {archivo: LOG_FILE_NAME})}
           </Text>
         }
       />
@@ -100,7 +100,7 @@ function Row({entry}: {entry: LogEntry}) {
     <Pressable
       onPress={() => setOpen(o => !o)}
       accessibilityRole="button"
-      accessibilityHint={open ? 'pliega la línea' : 'muestra la línea completa'}
+      accessibilityHint={open ? tr('registro.pliega_la_linea') : tr('registro.muestra_la_linea_completa')}
       style={s.row}>
       <Text style={[s.meta, entry.level !== null && s.metaAlert]}>{meta}</Text>
       <Text

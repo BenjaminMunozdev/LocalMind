@@ -82,6 +82,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 /** Margen para que el desplazamiento cierre antes de medir el fondo. */
 const SETTLE_MS = 60;
@@ -169,35 +170,33 @@ const TurnActionsContext = createContext<TurnActions>({
 });
 
 /** Arranques sugeridos del estado vacío. */
-const STARTERS = [
-  'Explícame este trozo de código',
-  'Resume un archivo del dispositivo',
-  'Reescribe esto en un tono seco',
+const starters = () => [
+  tr('chat.explicame_este_trozo_de_codigo'),
+  tr('chat.resume_un_archivo_del_dispositivo'),
+  tr('chat.reescribe_esto_en_un_tono'),
 ];
 
 /* ─── Piezas ─── */
 
 /** Nombre del modelo para el selector: sin la extensión del archivo. */
 function modelLabel(name: string | null): string {
-  return name ? name.replace(/\.(gguf|litertlm)$/i, '') : 'elegir modelo';
+  return name ? name.replace(/\.(gguf|litertlm)$/i, '') : tr('chat.elegir_modelo');
 }
 
 /** Pregunta que va con una imagen enviada sin texto. */
-const IMAGE_ONLY_PROMPT = 'describe esta imagen';
+const imageOnlyPrompt = () => tr('chat.describe_esta_imagen');
 /** Pregunta que va con un documento enviado sin texto. */
-const FILE_ONLY_PROMPT = 'resume este documento';
+const fileOnlyPrompt = () => tr('chat.resume_este_documento');
 
 /** «informe.docx · 84 KB»: la tarjeta de un documento. */
 export function fileLabel(file: Pick<FileRef, 'name' | 'size' | 'truncated' | 'summary'>): string {
-  const note = file.summary ? ' · resumido' : file.truncated ? ' · solo el comienzo' : '';
+  const note = file.summary ? tr('chat.resumido') : file.truncated ? tr('chat.solo_el_comienzo') : '';
   return `▤ ${file.name} · ${sizeLabel(file.size)}${note}`;
 }
 
 /** El mismo aviso que la memoria: lo que va a un proveedor sale del teléfono. */
-export const REMOTE_DOCS_WARNING =
-  'con un modelo remoto, el documento viaja al proveedor junto con cada mensaje de esta ' +
-  'conversación. LocalMind no controla ni se hace responsable de lo que el proveedor haga ' +
-  'con él: guardarlo, usarlo para entrenar sus modelos o compartirlo.';
+export const remoteDocsWarning = () =>
+  tr('chat.con_un_modelo_remoto_el');
 
 /** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
 function UserBlock({
@@ -228,14 +227,14 @@ function UserBlock({
           source={{uri: imageUri(path)}}
           style={s.userImage}
           resizeMode="cover"
-          accessibilityLabel="imagen adjunta"
+          accessibilityLabel={tr('chat.imagen_adjunta')}
         />
       ))}
       {/* Mantener pulsado: editar o copiar, como en las apps de chat. */}
       <Pressable
         testID={`user-${id}`}
         onLongPress={() => onUserOptions(id)}
-        accessibilityHint="mantén pulsado para editar o copiar"
+        accessibilityHint={tr('chat.manten_pulsado_para_editar_o')}
         style={s.bubble}>
         <Text style={s.bubbleText}>{text}</Text>
       </Pressable>
@@ -254,7 +253,7 @@ function RegenerateAction() {
       onPress={onRegenerate}
       hitSlop={(space.touch - layout.action.hit) / 2}
       accessibilityRole="button"
-      accessibilityLabel="regenerar"
+      accessibilityLabel={tr('chat.regenerar')}
       style={s.actionHit}>
       <Icon name="regenerate" size={icon.action} tint={theme.text.tertiary} />
     </Pressable>
@@ -308,9 +307,9 @@ function ExportCard({text, format}: {text: string; format: AnswerFormat}) {
     return null;
   }
   const label = {
-    docx: '▤ guardar como documento word',
-    pdf: '▤ guardar como pdf',
-    xlsx: '▦ guardar como planilla excel',
+    docx: tr('chat.guardar_como_documento_word'),
+    pdf: tr('chat.guardar_como_pdf'),
+    xlsx: tr('chat.guardar_como_planilla_excel'),
   }[format];
   return (
     <View style={s.gutter}>
@@ -324,7 +323,7 @@ function ExportCard({text, format}: {text: string; format: AnswerFormat}) {
       </Pressable>
       {status ? (
         <Text style={s.note} testID="export-status">
-          {status === 'saved' ? 'guardado' : 'no se pudo guardar'}
+          {status === 'saved' ? tr('chat.guardado') : tr('comun.no_se_pudo_guardar')}
         </Text>
       ) : null}
     </View>
@@ -339,15 +338,17 @@ function SaveAnswerAction({text}: {text: string}) {
   const ask = () => {
     const tables = tablesIn(text).length;
     Alert.alert(
-      'guardar respuesta',
-      tables > 0
-        ? `documento o pdf: el texto con su formato. planilla: ${tables === 1 ? 'la tabla' : `las ${tables} tablas, una por hoja`}.`
-        : 'como documento de Word o como pdf, con títulos, listas, tablas y código.',
+      tr('chat.guardar_respuesta'),
+      tables === 1
+        ? tr('chat.documento_o_pdf_el_texto')
+        : tables > 1
+        ? tr('chat.documento_o_pdf_el_texto_con', {n: tables})
+        : tr('chat.como_documento_de_word_o'),
       // Android admite tres botones: cancelar es tocar fuera.
       [
-        ...(tables > 0 ? [{text: 'planilla .xlsx', onPress: () => save('xlsx')}] : []),
+        ...(tables > 0 ? [{text: tr('chat.planilla_xlsx'), onPress: () => save('xlsx')}] : []),
         {text: 'pdf', onPress: () => save('pdf')},
-        {text: 'documento .docx', onPress: () => save('docx')},
+        {text: tr('chat.documento_docx'), onPress: () => save('docx')},
       ],
       {cancelable: true},
     );
@@ -360,13 +361,13 @@ function SaveAnswerAction({text}: {text: string}) {
         onPress={ask}
         hitSlop={(space.touch - layout.action.hit) / 2}
         accessibilityRole="button"
-        accessibilityLabel="guardar respuesta como archivo"
+        accessibilityLabel={tr('chat.guardar_respuesta_como_archivo')}
         style={s.actionHit}>
         <Icon name="download" size={icon.action} tint={theme.text.tertiary} />
       </Pressable>
       {status ? (
         <Text style={s.note} testID="save-answer-status">
-          {status === 'saved' ? 'guardada' : 'no se pudo guardar'}
+          {status === 'saved' ? tr('comun.guardada') : tr('comun.no_se_pudo_guardar')}
         </Text>
       ) : null}
     </>
@@ -447,7 +448,7 @@ function ModelBlock({
       */}
       {partial ? (
         <Text style={[s.note, s.gutter]} testID="partial-note">
-          incompleto · la app se cerró aquí · el modelo no lo recuerda
+          {tr('chat.incompleto_la_app_se_cerro')}
         </Text>
       ) : null}
       {/* Mientras genera no hay nada cerrado que copiar. */}
@@ -472,7 +473,7 @@ function ModelBlock({
               hitSlop={PILL_SLOP}
               accessibilityRole="button"
               accessibilityState={{expanded: statsOpen}}
-              accessibilityLabel={`${speedLabel(stats)}, métricas`}
+              accessibilityLabel={tr('chat.metricas', {velocidad: speedLabel(stats)})}
               style={s.speedPill}>
               <Text style={s.speedText}>{speedLabel(stats)}</Text>
             </Pressable>
@@ -484,7 +485,7 @@ function ModelBlock({
         <View style={s.statsCard} testID="stats-card">
           <Text style={s.statsText}>
             {statsLine(stats)}
-            {imagesModel ? `\nlee imágenes · ${imagesModel}` : ''}
+            {imagesModel ? tr('chat.lee_imagenes', {modelo: imagesModel}) : ''}
           </Text>
         </View>
       ) : null}
@@ -494,7 +495,7 @@ function ModelBlock({
       */}
       {!cursor && sources && sources.length > 0 ? (
         <View style={s.gutter} testID="answer-sources">
-          <Text style={s.note}>fuentes</Text>
+          <Text style={s.note}>{tr('chat.fuentes')}</Text>
           {sources.map((source, i) => (
             <Pressable
               key={source.url}
@@ -579,10 +580,10 @@ function ReasoningBlock({
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const label = live
-    ? 'Razonando'
+    ? tr('chat.razonando')
     : partial
-    ? 'Razonamiento · incompleto'
-    : 'Razonamiento';
+    ? tr('chat.razonamiento_incompleto')
+    : tr('chat.razonamiento');
 
   return (
     <View style={s.turn}>
@@ -730,7 +731,7 @@ function formatRate(perSecond: number): string {
 function speedLabel(stats: GenerationStats): string {
   return stats.tokensKnown
     ? `${formatRate(stats.tokensPerSecond)} tok/s`
-    : `espera ${formatSeconds(stats.promptMs)}`;
+    : tr('chat.espera', {tiempo: formatSeconds(stats.promptMs)});
 }
 
 function formatSeconds(ms: number): string {
@@ -756,43 +757,43 @@ function hasStats(stats: GenerationStats | undefined): stats is GenerationStats 
  */
 function statsLine(stats: GenerationStats): string {
   // En remoto la espera incluye la red: no es una lectura.
-  let reading = `espera ${formatSeconds(stats.promptMs)}`;
+  let reading = tr('chat.espera', {tiempo: formatSeconds(stats.promptMs)});
   if (stats.origin === 'local') {
     const read = stats.promptTokens ?? 0;
     const perSecond = stats.promptPerSecond ?? 0;
     reading =
       read > 0
         ? [
-            `lectura ${read} tok`,
+            tr('chat.lectura_tok', {n: read}),
             ...(perSecond > 0 ? [`${formatRate(perSecond)} tok/s`] : []),
             formatSeconds(stats.promptMs),
           ].join(' · ')
-        : `lectura ${formatSeconds(stats.promptMs)}`;
+        : tr('chat.lectura', {tiempo: formatSeconds(stats.promptMs)});
   }
   const parts: string[] = [];
   // Sin cuenta de tokens del proveedor, se calla en vez de inventar.
   if (stats.tokensKnown) {
-    parts.push(`escritura ${stats.tokensPredicted} tok`);
+    parts.push(tr('chat.escritura_tok', {n: stats.tokensPredicted}));
     parts.push(`${formatRate(stats.tokensPerSecond)} tok/s`);
     if (stats.msPerToken > 0 && stats.tokensPredicted > 0) {
       parts.push(formatSeconds(stats.tokensPredicted * stats.msPerToken));
     }
   }
   if (stats.partial) {
-    parts.push('parcial');
+    parts.push(tr('chat.parcial'));
   }
   // Sin tope de tokens, agotar la ventana es el límite real.
   if (stats.stopReason === 'contextFull') {
-    parts.push('ventana agotada');
+    parts.push(tr('chat.ventana_agotada'));
   }
   // En remoto es el max_tokens que se manda en cada petición.
   if (stats.stopReason === 'limit') {
     parts.push(
-      stats.origin === 'remote' ? 'límite del proveedor' : 'tope de salida',
+      stats.origin === 'remote' ? tr('chat.limite_del_proveedor') : tr('chat.tope_de_salida'),
     );
   }
   if (stats.stopReason === 'filtered') {
-    parts.push('cortada por el proveedor');
+    parts.push(tr('chat.cortada_por_el_proveedor'));
   }
   return parts.length > 0 ? `${reading}\n${parts.join(' · ')}` : reading;
 }
@@ -801,15 +802,15 @@ function getPlaceholder(status: ModelStatus): string {
   switch (status) {
     case 'idle':
     case 'error':
-      return 'Carga un modelo para empezar';
+      return tr('chat.carga_un_modelo_para_empezar');
     case 'picking':
-      return 'Seleccionando modelo';
+      return tr('chat.seleccionando_modelo');
     case 'loading':
-      return 'Cargando modelo en memoria';
+      return tr('chat.cargando_modelo_en_memoria');
     case 'generating':
-      return 'Generando respuesta';
+      return tr('chat.generando_respuesta');
     case 'ready':
-      return 'Pregunta o pide una tarea';
+      return tr('chat.pregunta_o_pide_una_tarea');
   }
 }
 
@@ -1146,7 +1147,7 @@ export default function Conversation({
       {
         id: nextId('sys'),
         kind: 'system',
-        text: `modelo remoto · ${providerName ?? 'proveedor'} · ${displayModelId(active.model)} · la conversación sale del dispositivo`,
+        text: tr('chat.modelo_remoto_la_conversacion_sale', {proveedor: providerName ?? tr('comun.proveedor'), modelo: displayModelId(active.model)}),
         level: 'info',
         model: true,
       },
@@ -1171,9 +1172,10 @@ export default function Conversation({
       {
         id: nextId('sys'),
         kind: 'system',
-        text: `historial recortado · ${dropped} ${
-          dropped === 1 ? 'mensaje antiguo salió' : 'mensajes antiguos salieron'
-        } del contexto`,
+        text:
+          dropped === 1
+            ? tr('chat.historial_recortado_1_mensaje_antiguo')
+            : tr('chat.historial_recortado_mensajes_antiguos_salieron', {n: dropped}),
         level: 'info',
       },
     ]);
@@ -1194,7 +1196,7 @@ export default function Conversation({
       {
         id: nextId('sys'),
         kind: 'system',
-        text: 'generación detenida · el modelo se liberó al salir de la app',
+        text: tr('chat.generacion_detenida_el_modelo_se'),
         level: 'info',
       },
     ]);
@@ -1357,7 +1359,7 @@ export default function Conversation({
           {
             id: nextId('sys'),
             kind: 'system',
-            text: err?.message || 'error durante la generación',
+            text: err?.message || tr('chat.error_durante_la_generacion'),
             level: 'error',
           },
         ]);
@@ -1424,7 +1426,7 @@ export default function Conversation({
           file,
           room,
           request => latestRef.current.llm.completeAside(request),
-          (part, total) => show(`resumiendo ${file.name} · parte ${part} de ${total}…`),
+          (part, total) => show(tr('chat.resumiendo_parte_de', {nombre: file.name, parte: part, total})),
         );
         streamingRef.current = false;
         setIsStreaming(false);
@@ -1434,11 +1436,11 @@ export default function Conversation({
         setIsStreaming(false);
         // El documento y la pregunta vuelven al cuadro para intentarlo de otra forma.
         setDoc(file);
-        composerRef.current?.setText(text === FILE_ONLY_PROMPT ? '' : text);
+        composerRef.current?.setText(text === fileOnlyPrompt() ? '' : text);
         show(
           err instanceof SummaryCancelled
-            ? `resumen de ${file.name} cancelado`
-            : `no se pudo resumir ${file.name}: ${(err as Error)?.message ?? err}`,
+            ? tr('chat.resumen_de_cancelado', {nombre: file.name})
+            : tr('chat.no_se_pudo_resumir', {nombre: file.name, motivo: (err as Error)?.message ?? err}),
           err instanceof SummaryCancelled ? 'info' : 'error',
         );
       }
@@ -1454,10 +1456,10 @@ export default function Conversation({
     (file: FileRef, text: string, base: Block[], allowed = false): boolean => {
       const provider = llm.activeProvider;
       if (provider && !allowed && !loadDocsRemote()) {
-        Alert.alert(`¿mandar el documento a ${provider.name}?`, REMOTE_DOCS_WARNING, [
-          {text: 'cancelar', style: 'cancel'},
+        Alert.alert(tr('chat.mandar_el_documento_a', {nombre: provider.name}), remoteDocsWarning(), [
+          {text: tr('comun.cancelar'), style: 'cancel'},
           {
-            text: 'permitir',
+            text: tr('comun.permitir'),
             onPress: () => {
               saveDocsRemote(true);
               if (checkDocument(file, text, base, true)) {
@@ -1475,16 +1477,16 @@ export default function Conversation({
       const {need, room, parts} = fit;
       const local = !provider;
       Alert.alert(
-        'el documento no cabe',
-        `${file.name} tiene ~${formatTokens(need)} tokens y a este modelo le quedan ~${formatTokens(room)} ` +
-          `de ${formatTokens(llm.contextWindow ?? 0)}. resumirlo son ${parts} partes` +
-          (local ? ': en el teléfono puede tardar varios minutos.' : '.'),
+        tr('chat.el_documento_no_cabe'),
+        tr('chat.tiene_tokens_y_a_este', {nombre: file.name, necesita: formatTokens(need), quedan: formatTokens(room), total: formatTokens(llm.contextWindow ?? 0), partes: (local
+            ? tr('chat.resumirlo_son_partes_en_el', {n: parts})
+            : tr('chat.resumirlo_son_partes', {n: parts}))}),
         [
           loadProviders().length > 0
-            ? {text: 'cambiar de modelo', onPress: onOpenModels}
-            : {text: 'cancelar', style: 'cancel'},
-          {text: 'resumir por partes', onPress: () => summarizeAndSend(base, text, file, room)},
-          {text: 'solo el comienzo', onPress: () => sendDocument(base, text, headOnly(file, room))},
+            ? {text: tr('chat.cambiar_de_modelo_2'), onPress: onOpenModels}
+            : {text: tr('comun.cancelar'), style: 'cancel'},
+          {text: tr('chat.resumir_por_partes'), onPress: () => summarizeAndSend(base, text, file, room)},
+          {text: tr('chat.solo_el_comienzo_2'), onPress: () => sendDocument(base, text, headOnly(file, room))},
         ],
         {cancelable: true},
       );
@@ -1510,7 +1512,7 @@ export default function Conversation({
       if (!typed && !images && !files) {
         return false;
       }
-      const text = typed || (files ? FILE_ONLY_PROMPT : IMAGE_ONLY_PROMPT);
+      const text = typed || (files ? fileOnlyPrompt() : imageOnlyPrompt());
 
       // /model command → open picker
       if (text.toLowerCase() === '/model') {
@@ -1587,20 +1589,20 @@ export default function Conversation({
           return;
         }
         Alert.alert(
-          'editar este mensaje',
+          tr('chat.editar_este_mensaje'),
           later === 1
-            ? 'al enviarlo se borra también la conversación que vino después: 1 mensaje y su respuesta.'
-            : `al enviarlo se borra también la conversación que vino después: ${later} mensajes y sus respuestas.`,
+            ? tr('chat.al_enviarlo_se_borra_tambien')
+            : tr('chat.al_enviarlo_se_borra_tambien_la', {n: later}),
           [
-            {text: 'cancelar', style: 'cancel'},
-            {text: 'editar', onPress: startEdit},
+            {text: tr('comun.cancelar'), style: 'cancel'},
+            {text: tr('comun.editar'), onPress: startEdit},
           ],
         );
       };
-      Alert.alert('tu mensaje', undefined, [
-        {text: 'cancelar', style: 'cancel'},
-        {text: 'copiar', onPress: () => copyText(target.text)},
-        ...(canEdit ? [{text: 'editar', onPress: edit}] : []),
+      Alert.alert(tr('chat.tu_mensaje'), undefined, [
+        {text: tr('comun.cancelar'), style: 'cancel'},
+        {text: tr('comun.copiar'), onPress: () => copyText(target.text)},
+        ...(canEdit ? [{text: tr('comun.editar'), onPress: edit}] : []),
       ]);
     },
     [blocks, llm.status],
@@ -1637,13 +1639,13 @@ export default function Conversation({
     return last?.kind === 'text' && !last.partial ? last.id : null;
   }, [blocks]);
   const attachFailed = useCallback(
-    (what: string, err: unknown) =>
+    (text: string) =>
       setBlocks(prev => [
         ...prev,
         {
           id: nextId('sys'),
           kind: 'system',
-          text: `no se pudo abrir ${what}: ${(err as Error)?.message ?? err}`,
+          text,
           level: 'error',
         },
       ]),
@@ -1657,7 +1659,7 @@ export default function Conversation({
           setAttachment(path);
         }
       })
-      .catch(err => attachFailed('la imagen', err));
+      .catch(err => attachFailed(tr('chat.no_se_pudo_abrir_la', {motivo: err?.message ?? err})));
   }, [attachFailed]);
   const attachDocument = useCallback(() => {
     pickDocument()
@@ -1667,7 +1669,7 @@ export default function Conversation({
           setDoc(file);
         }
       })
-      .catch(err => attachFailed('el documento', err));
+      .catch(err => attachFailed(tr('chat.no_se_pudo_abrir_el', {motivo: err?.message ?? err})));
   }, [attachFailed]);
   // Un adjunto por mensaje. Con un modelo que no lee imágenes, solo documentos.
   const handleAttach = useCallback(() => {
@@ -1675,10 +1677,10 @@ export default function Conversation({
       attachDocument();
       return;
     }
-    Alert.alert('adjuntar', undefined, [
-      {text: 'cancelar', style: 'cancel'},
-      {text: 'documento', onPress: attachDocument},
-      {text: 'imagen', onPress: attachImage},
+    Alert.alert(tr('chat.adjuntar'), undefined, [
+      {text: tr('comun.cancelar'), style: 'cancel'},
+      {text: tr('comun.documento'), onPress: attachDocument},
+      {text: tr('chat.imagen'), onPress: attachImage},
     ]);
   }, [llm.acceptsImages, attachDocument, attachImage]);
   const clearAttachment = useCallback(() => setAttachment(null), []);
@@ -1744,7 +1746,7 @@ export default function Conversation({
   // parecía que no avanzaba.
   const liveMetrics =
     tokenCount === 0
-      ? `${remote ? 'esperando' : 'leyendo'} · ${waiting.toFixed(1)} s`
+      ? `${remote ? tr('chat.esperando') : tr('chat.leyendo')} · ${waiting.toFixed(1)} s`
       : [
           ...(remote ? [] : [`${formatRate(rate)} tok/s`]),
           `${elapsed.toFixed(1)} s`,
@@ -1752,7 +1754,7 @@ export default function Conversation({
   // «En este equipo» es una afirmación de privacidad: con un remoto es falsa,
   // y lo que hay que decir es adónde va lo que se escribe.
   const remoteProvider = remote
-    ? llm.activeProvider?.name ?? 'un proveedor'
+    ? llm.activeProvider?.name ?? tr('chat.un_proveedor')
     : null;
 
 
@@ -1812,7 +1814,7 @@ export default function Conversation({
             testID="open-history"
             onPress={onOpenHistory}
             accessibilityRole="button"
-            accessibilityLabel="abrir menú"
+            accessibilityLabel={tr('chat.abrir_menu')}
             style={s.robotButton}>
             <Robot tint={theme.robot} />
           </Pressable>
@@ -1822,7 +1824,7 @@ export default function Conversation({
             testID="open-settings"
             onPress={onOpenSettings}
             accessibilityRole="button"
-            accessibilityLabel="Ajustes"
+            accessibilityLabel={tr('chat.ajustes')}
             style={s.headerButton}>
             <Icon name="sliders" size={icon.settings} tint={theme.text.primary} />
           </Pressable>
@@ -1850,13 +1852,13 @@ export default function Conversation({
                   tint={theme.accent.on}
                 />
               </View>
-              <Text style={s.greeting}>¿En qué te ayudo?</Text>
+              <Text style={s.greeting}>{tr('chat.en_que_te_ayudo')}</Text>
               <Text style={s.emptyNote}>
                 {remoteProvider
-                  ? `Lo que escribas se envía a ${remoteProvider}, junto con toda la conversación.`
+                  ? tr('chat.lo_que_escribas_se_envia', {proveedor: remoteProvider})
                   : llm.modelName
-                  ? 'Modelo listo. Corre en tu teléfono: lo que escribas no sale de él.'
-                  : 'Elige un modelo abajo para empezar. Los .gguf y .litertlm corren en tu teléfono, sin enviar lo que escribas.'}
+                  ? tr('chat.modelo_listo_corre_en_tu')
+                  : tr('chat.elige_un_modelo_abajo_para')}
               </Text>
             </ScrollView>
           ) : (
@@ -1891,9 +1893,7 @@ export default function Conversation({
               {llm.status === 'loading' && (
                 <View style={[s.turn, s.gutter]}>
                   <Text style={s.system} numberOfLines={1}>
-                    Cargando {llm.modelName}
-                    {/* LiteRT-LM no informa de su avance. */}
-                    {isLiteRtModel(llm.modelName ?? '') ? '…' : ` · ${llm.loadProgress}%`}
+                    {tr('chat.cargando', {modelo: llm.modelName, progreso: isLiteRtModel(llm.modelName ?? '') ? '…' : ` · ${llm.loadProgress}%`})}
                   </Text>
                 </View>
               )}
@@ -1914,7 +1914,7 @@ export default function Conversation({
                   size={icon.chevron}
                   tint={theme.text.secondary}
                 />
-                <Text style={s.jumpText}>Hay contenido nuevo abajo</Text>
+                <Text style={s.jumpText}>{tr('chat.hay_contenido_nuevo_abajo')}</Text>
               </Pressable>
             </View>
           )}
@@ -1931,7 +1931,7 @@ export default function Conversation({
             contentContainerStyle={s.suggestionsRow}
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}>
-            {STARTERS.map(starter => (
+            {starters().map(starter => (
               <Pressable
                 key={starter}
                 onPress={() => composerRef.current?.setText(starter)}
@@ -1958,7 +1958,7 @@ export default function Conversation({
                 s.suggestion,
                 pressed && s.suggestionPressed,
               ]}>
-              <Text style={s.suggestionTitle}>recargar</Text>
+              <Text style={s.suggestionTitle}>{tr('chat.recargar')}</Text>
             </Pressable>
           </View>
         )}
@@ -1980,7 +1980,7 @@ export default function Conversation({
                   pressed && s.suggestionPressed,
                 ]}>
                 <Text style={s.suggestionTitle}>
-                  {cpu ? 'cargar en CPU' : gpuChoice.gpuOnly ? 'cargar' : 'GPU igual'}
+                  {cpu ? tr('comun.cargar_en_cpu') : gpuChoice.gpuOnly ? tr('chat.cargar') : tr('comun.gpu_igual')}
                 </Text>
               </Pressable>
             ))}

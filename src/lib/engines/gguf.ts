@@ -30,6 +30,7 @@ import {
   UBATCH_LEAN,
   type LoadPlan,
 } from './loadPlan';
+import {tr} from '../i18n';
 
 /* ─── Carga ─── */
 
@@ -293,7 +294,7 @@ async function initVision(
       image_max_tokens: IMAGE_MAX_TOKENS,
     });
     const enabled = ok && (await context.isMultimodalEnabled());
-    return {ok: enabled, error: enabled ? null : 'no es el lector de este modelo'};
+    return {ok: enabled, error: enabled ? null : tr('motor.no_es_el_lector_de')};
   } catch (err: any) {
     return {ok: false, error: err?.message ?? String(err)};
   }
@@ -559,9 +560,7 @@ export async function loadLocalEngine(
       memory = memoryOf(fallback.n_ctx, false);
     } catch (retryError: any) {
       throw new Error(
-        'Sin RAM suficiente para este modelo, incluso en modo reducido. ' +
-          'Prueba con un modelo más pequeño (Q2_K, Q3_K_S). ' +
-          `Detalle: ${retryError?.message || retryError}`,
+        tr('motor.sin_ram_suficiente_para_este', {detalle: retryError?.message || retryError}),
       );
     }
   }

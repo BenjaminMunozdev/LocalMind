@@ -11,6 +11,7 @@ import {streamChat, type ClientOptions, type ProviderConfig, type StreamCall} fr
 import {ProviderError} from '../openai/errors';
 import {displayModelId, resolveProviderConfig} from '../providers';
 import {loadFallbacks, loadProvider} from '../storage';
+import {tr} from '../i18n';
 
 export interface RemoteEngine extends ChatEngine {
   readonly kind: 'remote';
@@ -138,10 +139,10 @@ export function remoteEngineFor(providerId: string, model: string): ChatEngine {
 /** "groq · llama-3.3-70b", para el aviso de un cambio de proveedor. */
 export function remoteLabel(engine: ChatEngine): string {
   if (engine.kind !== 'remote') {
-    return 'el modelo';
+    return tr('comun.el_modelo');
   }
   const {providerId, model} = engine as RemoteEngine;
-  return `${loadProvider(providerId)?.name ?? 'el proveedor'} · ${displayModelId(model)}`;
+  return `${loadProvider(providerId)?.name ?? tr('comun.el_proveedor')} · ${displayModelId(model)}`;
 }
 
 /**

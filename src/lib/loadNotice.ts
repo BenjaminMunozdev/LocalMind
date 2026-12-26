@@ -3,6 +3,8 @@
  * CPU y, si la GPU falló, por qué.
  */
 
+import {tr} from './i18n';
+
 /** Largo máximo del motivo: el error nativo puede ser una traza entera. */
 const MAX_REASON = 80;
 
@@ -45,10 +47,8 @@ export function loadedText(llm: {
  */
 export function reducedLoadText(runtime: 'llama' | 'litert' | null): string {
   return runtime === 'litert'
-    ? 'modo reducido: la carga anterior de este modelo cerró la app, ' +
-        'así que ahora va en CPU'
-    : 'modo reducido: la carga anterior de este modelo cerró la app, ' +
-        'así que ahora usa menos contexto y no usa la GPU';
+    ? tr('carga.modo_reducido_la_carga_anterior')
+    : tr('carga.modo_reducido_la_carga_anterior_de');
 }
 
 /* ─── Píldora de modelo cargado ─── */
@@ -92,10 +92,10 @@ export function loadNotes(llm: {
 }): string[] {
   const notes: string[] = [];
   if (!llm.gpuEnabled && llm.gpuError) {
-    notes.push(`la GPU falló: ${shortReason(llm.gpuError)}`);
+    notes.push(tr('carga.la_gpu_fallo', {motivo: shortReason(llm.gpuError)}));
   }
   if (llm.visionError) {
-    notes.push(`sin imágenes: el lector falló: ${shortReason(llm.visionError)}`);
+    notes.push(tr('carga.sin_imagenes_el_lector_fallo', {motivo: shortReason(llm.visionError)}));
   }
   return notes;
 }
@@ -135,11 +135,11 @@ export function parseLoadedText(
   for (const part of rest) {
     const gpu = part.match(/^cpu \(la GPU falló: (.*)\)$/);
     if (gpu) {
-      notes.push(`la GPU falló: ${gpu[1]}`);
+      notes.push(tr('carga.la_gpu_fallo', {motivo: gpu[1]}));
     }
     const vision = part.match(/^sin imágenes \(el lector falló: (.*)\)$/);
     if (vision) {
-      notes.push(`sin imágenes: el lector falló: ${vision[1]}`);
+      notes.push(tr('carga.sin_imagenes_el_lector_fallo', {motivo: vision[1]}));
     }
   }
   return {

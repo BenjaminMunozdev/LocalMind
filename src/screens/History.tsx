@@ -27,6 +27,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {tr} from '../lib/i18n';
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -57,11 +58,8 @@ function fold(text: string): string {
     .toLowerCase();
 }
 
-const GROUP_LABEL: Record<HistoryGroup, string> = {
-  hoy: 'HOY',
-  semana: 'ESTA SEMANA',
-  antes: 'ANTES',
-};
+const groupLabel = (group: HistoryGroup): string =>
+  ({hoy: tr('historial.hoy'), semana: tr('historial.esta_semana'), antes: tr('historial.antes')}[group]);
 
 function SessionRow({
   session,
@@ -79,9 +77,9 @@ function SessionRow({
   // se dice: basta uno remoto para que el historial entero se haya enviado,
   // así que la marca se queda aunque luego se volviera a un modelo local.
   const meta = [
-    `${session.blocks} ${session.blocks === 1 ? 'mensaje' : 'mensajes'}`,
+    session.blocks === 1 ? tr('historial.1_mensaje') : tr('historial.mensajes', {n: session.blocks}),
     session.model ? modelLabel(session.model) : null,
-    session.leftDevice ? 'salió del dispositivo' : null,
+    session.leftDevice ? tr('historial.salio_del_dispositivo') : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -147,12 +145,12 @@ export default function History({
   const confirmDelete = useCallback(
     (session: SessionMeta) => {
       Alert.alert(
-        'borrar conversación',
-        `«${session.title}» se borra del dispositivo. No hay forma de recuperarla.`,
+        tr('historial.borrar_conversacion'),
+        tr('historial.se_borra_del_dispositivo_no', {titulo: session.title}),
         [
-          {text: 'cancelar', style: 'cancel'},
+          {text: tr('comun.cancelar'), style: 'cancel'},
           {
-            text: 'borrar',
+            text: tr('comun.borrar'),
             style: 'destructive',
             onPress: () => {
               llm.deleteConversation(session.id);
@@ -169,10 +167,10 @@ export default function History({
   const handleOptions = useCallback(
     (session: SessionMeta) => {
       Alert.alert(session.title, undefined, [
-        {text: 'cancelar', style: 'cancel'},
-        {text: 'borrar', style: 'destructive', onPress: () => confirmDelete(session)},
+        {text: tr('comun.cancelar'), style: 'cancel'},
+        {text: tr('comun.borrar'), style: 'destructive', onPress: () => confirmDelete(session)},
         {
-          text: session.favorite ? 'quitar de favoritos' : '★ favorito',
+          text: session.favorite ? tr('historial.quitar_de_favoritos') : tr('historial.favorito'),
           onPress: () => {
             llm.setConversationFavorite(session.id, !session.favorite);
             setIndex(llm.listConversations());
@@ -201,10 +199,10 @@ export default function History({
   // el orden del índice (reciente primero).
   const now = Date.now();
   const groups: {key: string; label: string; sessions: SessionMeta[]}[] = [
-    {key: 'favoritas', label: 'FAVORITAS', sessions: shown.filter(m => m.favorite)},
+    {key: 'favoritas', label: tr('historial.favoritas'), sessions: shown.filter(m => m.favorite)},
     ...(['hoy', 'semana', 'antes'] as const).map(g => ({
       key: g,
-      label: GROUP_LABEL[g],
+      label: groupLabel(g),
       sessions: shown.filter(m => !m.favorite && historyGroup(m.updatedAt, now) === g),
     })),
   ].filter(g => g.sessions.length > 0);
@@ -213,26 +211,23 @@ export default function History({
   const count = index.sessions.length;
   const dropped =
     index.dropped > 0
-      ? `${index.dropped} ${
-          index.dropped === 1
-            ? 'conversación antigua salió'
-            : 'conversaciones antiguas salieron'
-        } del historial al llegar al tope${
-          index.droppedAt ? ` · ${relativeTime(index.droppedAt)}` : ''
-        }. `
+      ? (index.dropped === 1
+          ? tr('historial.1_conversacion_antigua_salio_del')
+          : tr('historial.conversaciones_antiguas_salieron_del_historial', {n: index.dropped})) +
+        `${index.droppedAt ? ` · ${relativeTime(index.droppedAt)}` : ''}. `
       : '';
   const footer = [
-    `${count} ${count === 1 ? 'conversación' : 'conversaciones'}`,
-    `${size(totalBytes)} de ${size(MAX_TOTAL_BYTES)}`,
-    'mantén pulsada una fila para marcarla como favorita o borrarla',
+    count === 1 ? tr('historial.1_conversacion') : tr('historial.conversaciones', {n: count}),
+    tr('historial.de', {total: size(totalBytes), max: size(MAX_TOTAL_BYTES)}),
+    tr('historial.manten_pulsada_una_fila_para'),
   ].join(' · ');
 
   return (
     <View style={[s.root, {paddingTop: insets.top}]}>
       <View style={s.header}>
-        <Text style={s.lead}>historial</Text>
+        <Text style={s.lead}>{tr('historial.historial')}</Text>
         <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-          <Text style={s.actionText}>cerrar</Text>
+          <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
         </Pressable>
       </View>
 
@@ -242,10 +237,10 @@ export default function History({
           testID="history-search"
           value={query}
           onChangeText={setQuery}
-          placeholder="buscar conversaciones"
+          placeholder={tr('historial.buscar_conversaciones')}
           placeholderTextColor={theme.text.tertiary}
           selectionColor={theme.text.secondary}
-          accessibilityLabel="buscar conversaciones"
+          accessibilityLabel={tr('historial.buscar_conversaciones')}
           autoCorrect={false}
           returnKeyType="search"
           style={s.searchInput}
@@ -258,7 +253,7 @@ export default function History({
         accessibilityRole="button"
         style={({pressed}) => [s.newChat, pressed && s.pressed]}>
         <Icon name="plus" size={icon.inline} tint={theme.text.primary} />
-        <Text style={s.newChatText}>nueva conversación</Text>
+        <Text style={s.newChatText}>{tr('historial.nueva_conversacion')}</Text>
       </Pressable>
 
       <ScrollView
@@ -267,11 +262,10 @@ export default function History({
         showsVerticalScrollIndicator={false}>
         {count === 0 ? (
           <Text style={s.emptyText}>
-            Ninguna conversación guardada todavía. Se guardan solas al primer
-            mensaje.
+            {tr('historial.ninguna_conversacion_guardada_todavia_se')}
           </Text>
         ) : groups.length === 0 ? (
-          <Text style={s.emptyText}>{`ninguna conversación con «${query.trim()}»`}</Text>
+          <Text style={s.emptyText}>{tr('historial.ninguna_conversacion_con', {texto: query.trim()})}</Text>
         ) : (
           groups.map(g => (
             <View key={g.key} style={s.group}>

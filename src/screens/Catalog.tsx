@@ -32,6 +32,7 @@ import {
   type,
   type Theme,
 } from '../theme';
+import {grouped, tr} from '../lib/i18n';
 
 /* ─── Fila ─── */
 
@@ -52,7 +53,7 @@ function CatalogRow({
   const meta = [
     model.name ? displayModelId(model.id) : null,
     model.contextLength
-      ? `ctx ${model.contextLength.toLocaleString('es-ES')}`
+      ? `ctx ${grouped(model.contextLength)}`
       : null,
   ]
     .filter(Boolean)
@@ -150,7 +151,7 @@ export default function Catalog({
         message:
           err instanceof ProviderError
             ? err.message
-            : 'no se pudo pedir la lista de modelos',
+            : tr('catalogo.no_se_pudo_pedir_la'),
       });
     }
   }, [providerId]);
@@ -223,9 +224,9 @@ export default function Catalog({
       onPress={() => pick(typedId, true)}
       style={({pressed}) => [s.manual, pressed && s.pressed]}>
       <Text style={[s.actionText, s.manualText]} numberOfLines={1}>
-        usar «{typedId}» tal cual
+        {tr('catalogo.usar_tal_cual', {id: typedId})}
       </Text>
-      <Text style={s.manualHint}>queda en favoritos</Text>
+      <Text style={s.manualHint}>{tr('catalogo.queda_en_favoritos')}</Text>
     </Pressable>
   );
 
@@ -237,22 +238,22 @@ export default function Catalog({
 
   const headerMeta =
     fetchState.kind === 'loading'
-      ? 'pidiendo la lista de modelos'
+      ? tr('catalogo.pidiendo_la_lista_de_modelos')
       : cache
-      ? `${models.length} modelos · lista pedida ${relativeTime(cache.fetchedAt)}`
-      : 'sin lista todavía';
+      ? tr('catalogo.modelos_lista_pedida', {n: models.length, cuando: relativeTime(cache.fetchedAt)})
+      : tr('catalogo.sin_lista_todavia');
 
   if (!provider) {
     return (
       <View style={[s.root, {paddingTop: insets.top}]}>
         <View style={s.header}>
           <View style={s.headerRow}>
-            <Text style={s.title}>modelos</Text>
+            <Text style={s.title}>{tr('comun.modelos')}</Text>
             <Pressable onPress={onClose} hitSlop={space.unit * 3} style={s.action}>
-              <Text style={s.actionText}>cerrar</Text>
+              <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
             </Pressable>
           </View>
-          <Text style={s.headerMeta}>ese proveedor ya no existe</Text>
+          <Text style={s.headerMeta}>{tr('comun.ese_proveedor_ya_no_existe')}</Text>
         </View>
       </View>
     );
@@ -272,7 +273,7 @@ export default function Catalog({
               onPress={onClose}
               hitSlop={space.unit * 3}
               style={s.action}>
-              <Text style={s.actionText}>cerrar</Text>
+              <Text style={s.actionText}>{tr('comun.cerrar')}</Text>
             </Pressable>
           </View>
           <Text style={s.headerMeta} numberOfLines={1}>
@@ -288,7 +289,7 @@ export default function Catalog({
             onChangeText={setQuery}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="buscar, o escribir un id"
+            placeholder={tr('catalogo.buscar_o_escribir_un_id')}
             placeholderTextColor={theme.text.disabled}
             selectionColor={theme.text.secondary}
             style={s.search}
@@ -299,7 +300,7 @@ export default function Catalog({
             disabled={fetchState.kind === 'loading'}
             hitSlop={space.unit * 3}>
             <Text style={fetchState.kind === 'loading' ? s.live : s.actionText}>
-              {fetchState.kind === 'loading' ? 'pidiendo' : 'actualizar'}
+              {fetchState.kind === 'loading' ? tr('catalogo.pidiendo') : tr('catalogo.actualizar')}
             </Text>
           </Pressable>
         </View>
@@ -307,7 +308,7 @@ export default function Catalog({
         {fetchState.kind === 'failed' && (
           <Text testID="catalog-error" style={s.error}>
             {fetchState.message}
-            {'. puedes escribir el id del modelo a mano.'}
+            {tr('catalogo.puedes_escribir_el_id_del')}
           </Text>
         )}
 
@@ -339,7 +340,7 @@ export default function Catalog({
             // ya dice lo que pasa.
             fetchState.kind !== 'idle' || offerTyped ? null : (
               <Text style={s.emptyText}>
-                {needle ? 'nada coincide con la búsqueda' : 'la lista está vacía'}
+                {needle ? tr('comun.nada_coincide_con_la_busqueda') : tr('catalogo.la_lista_esta_vacia')}
               </Text>
             )
           }

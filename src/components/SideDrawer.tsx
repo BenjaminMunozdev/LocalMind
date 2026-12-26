@@ -11,6 +11,7 @@ import {
 import {useStyles} from './ThemeProvider';
 import {isCloseSwipe, isOpenSwipe, settlesOpen} from '../lib/drawerGesture';
 import {hairline, layout, scrim, type Theme} from '../theme';
+import {tr} from '../lib/i18n';
 
 /** Lo que tarda en terminar de abrirse o cerrarse al soltar o tocar. */
 const SETTLE_MS = 220;
@@ -222,7 +223,7 @@ export default function SideDrawer({
             style={s.fill}
             onPress={() => settle(false, 'toque')}
             accessibilityRole="button"
-            accessibilityLabel="cerrar el historial"
+            accessibilityLabel={tr('historial.cerrar_el_historial')}
           />
         </Animated.View>
         <Animated.View

@@ -12,6 +12,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Descargas de modelos con el gestor de descargas de Android: sigue con la
@@ -33,9 +35,13 @@ class DownloadsModule(private val ctx: ReactApplicationContext) :
     private val manager: DownloadManager
         get() = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
-    /** Empieza la descarga y devuelve su id. Un archivo previo con ese nombre se borra. */
+    /**
+     * Empieza la descarga y devuelve su id. Un archivo previo con ese nombre se
+     * borra. El token, si viene, va en la cabecera: el servidor al que redirige
+     * Hugging Face lo ignora (comprobado), así que no hace falta quitarlo.
+     */
     @ReactMethod
-    fun enqueue(url: String, fileName: String, title: String, promise: Promise) {
+    fun enqueue(url: String, fileName: String, title: String, token: String?, promise: Promise) {
         try {
             val dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             // Si el nombre ya existe, el gestor guardaría «nombre-1»: el JS no lo encontraría.
@@ -47,6 +53,7 @@ class DownloadsModule(private val ctx: ReactApplicationContext) :
                 // Con datos móviles, la app ya preguntó antes de llegar aquí.
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
+            if (!token.isNullOrEmpty()) request.addRequestHeader("Authorization", "Bearer $token")
             val id = manager.enqueue(request)
             Log.i(TAG, "descarga $id · $fileName")
             promise.resolve(id.toString())
@@ -102,6 +109,31 @@ class DownloadsModule(private val ctx: ReactApplicationContext) :
         } catch (e: Exception) {
             promise.reject("E_DOWNLOAD", e.message ?: "no se pudo cancelar")
         }
+    }
+
+    /**
+     * Código HTTP de pedir el archivo, sin seguir la redirección ni bajar nada:
+     * 302 se puede bajar, 401 falta o sobra el token, 403 falta aceptar la licencia.
+     */
+    @ReactMethod
+    fun probe(url: String, token: String?, promise: Promise) {
+        Thread {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                    if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+                }
+                promise.resolve(conn.responseCode)
+            } catch (e: Exception) {
+                promise.reject("E_PROBE", e.message ?: "no se pudo conectar con hugging face")
+            } finally {
+                conn?.disconnect()
+            }
+        }.start()
     }
 
     /** Si la red de ahora se cobra por uso (datos móviles). */

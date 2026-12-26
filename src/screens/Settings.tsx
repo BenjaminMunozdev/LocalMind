@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,7 @@ import {
   type SecretState,
 } from '../lib/secrets';
 import {SEARCH_API_SECRET} from '../lib/search';
+import {HF_TOKEN_SECRET, HF_TOKENS_PAGE} from '../lib/models';
 import {
   displayModelId,
   hostOf,
@@ -689,6 +691,125 @@ function SearchSection() {
   );
 }
 
+/**
+ * El token de lectura de Hugging Face, para bajar modelos que piden aceptar
+ * su licencia. Va al Keystore como las demás claves; los modelos libres se
+ * bajan sin él.
+ */
+function HfTokenSection() {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const [state, setState] = useState<SecretState | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkSecret(HF_TOKEN_SECRET).then(st => !cancelled && setState(st));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const save = useCallback(async () => {
+    const value = (draft ?? '').trim();
+    if (!value) {
+      setError('pega el token');
+      return;
+    }
+    try {
+      await saveSecret(HF_TOKEN_SECRET, value);
+      setState('ok');
+      setDraft(null);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message ?? 'no se pudo guardar el token');
+    }
+  }, [draft]);
+
+  const remove = useCallback(async () => {
+    try {
+      await deleteSecret(HF_TOKEN_SECRET);
+      setState('absent');
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message ?? 'no se pudo borrar el token');
+    }
+  }, []);
+
+  const editing = draft !== null || state === 'absent' || state === 'unreadable';
+
+  return (
+    <View style={s.card}>
+      <Pressable
+        testID="hf-token-create"
+        onPress={() => Linking.openURL(HF_TOKENS_PAGE)}
+        accessibilityRole="button"
+        style={({pressed}) => [s.row, pressed && s.pressed]}>
+        <View style={s.controlRow}>
+          <Text style={s.controlLabel}>token de lectura</Text>
+          <Text style={s.actionText}>crear token</Text>
+        </View>
+        <Text style={s.help}>
+          solo para modelos que piden aceptar su licencia. inicia sesión en hugging
+          face, crea un token de tipo «read» y pégalo aquí
+        </Text>
+      </Pressable>
+      {(state !== null || error !== null) && (
+        <View style={[s.row, s.keyBlock]}>
+          {state !== null && (
+            <View style={s.controlRowCenter}>
+              <Text style={s.keyState} testID="hf-token-state">
+                {state === 'ok'
+                  ? 'token guardado · no se vuelve a mostrar'
+                  : state === 'absent'
+                  ? 'sin token'
+                  : secretLabel(state)}
+              </Text>
+              {state === 'ok' && draft === null && (
+                <View style={s.keyActions}>
+                  <Pressable testID="hf-token-replace" onPress={() => setDraft('')} hitSlop={space.unit * 3}>
+                    <Text style={s.actionText}>reemplazar</Text>
+                  </Pressable>
+                  <Pressable testID="hf-token-remove" onPress={remove} hitSlop={space.unit * 3}>
+                    <Text style={s.actionText}>quitar</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          )}
+          {editing && state !== 'unavailable' && (
+            <View style={s.controlRowCenter}>
+              <TextInput
+                testID="hf-token-input"
+                value={draft ?? ''}
+                onChangeText={setDraft}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
+                placeholder="hf_…"
+                placeholderTextColor={theme.text.disabled}
+                selectionColor={theme.text.secondary}
+                style={s.keyInput}
+              />
+              <Pressable testID="hf-token-save" onPress={save} accessibilityRole="button" style={s.editPill}>
+                <Text style={s.editText}>guardar</Text>
+              </Pressable>
+            </View>
+          )}
+          {error !== null && (
+            <Text style={s.keyError} testID="hf-token-error">
+              {error}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 /* ─── Pantalla ─── */
 
 export default function Settings({
@@ -973,6 +1094,10 @@ export default function Settings({
 
         <Section label="BÚSQUEDA WEB">
           <SearchSection />
+        </Section>
+
+        <Section label="HUGGING FACE">
+          <HfTokenSection />
         </Section>
 
         <Section label="PROVEEDORES">

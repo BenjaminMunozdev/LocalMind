@@ -3,6 +3,7 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -15,12 +16,14 @@ import {usableTotalBytes} from '../lib/engines/loadPlan';
 import {
   baseName,
   cancelDownload,
+  checkAccess,
   checkDownloads,
   fileUrl,
   freeBytes,
   fs,
   installedPath,
   listModelFiles,
+  modelPage,
   modelFileName,
   onMeteredNetwork,
   recommendedFile,
@@ -148,11 +151,28 @@ export default function Download({onClose}: {onClose: () => void}) {
     async (model: HfModel, file: HfFile) => {
       const name = baseName(file.path);
       if (model.gated) {
-        Alert.alert(
-          name,
-          'este modelo pide aceptar su licencia con una cuenta de hugging face. por ahora la app no lo descarga.',
-        );
-        return;
+        const access = await checkAccess(model.id, file);
+        const openPage = {text: 'abrir la página', onPress: () => Linking.openURL(modelPage(model.id))};
+        if (access === 'no-token') {
+          Alert.alert(
+            name,
+            'este modelo pide aceptar su licencia con una cuenta de hugging face. guarda un token en ajustes → hugging face y acepta la licencia en la página del modelo.',
+            [{text: 'cerrar', style: 'cancel'}, openPage],
+          );
+          return;
+        }
+        if (access === 'bad-token') {
+          Alert.alert(name, 'hugging face no reconoce el token guardado. revísalo en ajustes → hugging face.');
+          return;
+        }
+        if (access === 'not-accepted') {
+          Alert.alert(
+            name,
+            'falta aceptar la licencia de este modelo con tu cuenta (o que su autor apruebe el pedido). ábrela, acepta y vuelve a tocar el archivo.',
+            [{text: 'cerrar', style: 'cancel'}, openPage],
+          );
+          return;
+        }
       }
       const target = modelFileName(name, file.size, fileUrl(model.id, file.path));
       if (await fs.exists(installedPath(target)).catch(() => false)) {
@@ -183,7 +203,7 @@ export default function Download({onClose}: {onClose: () => void}) {
         {
           text: 'descargar',
           onPress: () =>
-            startDownload(model.id, file)
+            startDownload(model.id, file, Boolean(model.gated))
               .then(() => setPoll(p => p + 1))
               .catch(err => Alert.alert(name, (err as Error).message)),
         },
@@ -262,7 +282,17 @@ export default function Download({onClose}: {onClose: () => void}) {
       return <Text style={s.fileNote}>no trae archivos que la app pueda cargar</Text>;
     }
     const best = usable !== null ? recommendedFile(state.files, usable) : null;
-    return state.files.map(f => {
+    const license = model.gated ? (
+      <Pressable
+        key="license"
+        testID={`license-${model.id}`}
+        onPress={() => Linking.openURL(modelPage(model.id))}
+        style={({pressed}) => [s.fileRow, pressed && s.pressed]}>
+        <Text style={s.fileName}>aceptar licencia en hugging face ▸</Text>
+        <Text style={s.fileMeta}>con tu cuenta</Text>
+      </Pressable>
+    ) : null;
+    return [license, ...state.files.map(f => {
       const tag =
         f.path === best
           ? 'recomendado'
@@ -283,7 +313,7 @@ export default function Download({onClose}: {onClose: () => void}) {
           </Text>
         </Pressable>
       );
-    });
+    })];
   };
 
   return (
@@ -347,7 +377,7 @@ export default function Download({onClose}: {onClose: () => void}) {
                     </Text>
                   </View>
                   <Text style={s.meta} numberOfLines={1}>
-                    {[`${count(item.downloads)} descargas`, item.gated ? 'pide cuenta' : null]
+                    {[`${count(item.downloads)} descargas`, item.gated ? 'pide licencia' : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>

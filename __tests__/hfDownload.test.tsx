@@ -2,8 +2,11 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {NativeModules, Text} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
+import {deleteSecret, saveSecret} from '../src/lib/secrets';
 import {
+  checkAccess,
   checkDownloads,
+  HF_TOKEN_SECRET,
   fileUrl,
   modelFiles,
   recommendedFile,
@@ -104,6 +107,7 @@ describe('descargas', () => {
       expect.stringContaining('/resolve/main/Qwen3.5-4B-Q4_0.gguf'),
       entry.fileName,
       'Qwen3.5-4B-Q4_0.gguf',
+      null,
     );
     expect(entry.fileName).toMatch(/^Qwen3\.5-4B-Q4_0\.[a-z0-9]+\.gguf$/);
     native.query.mockResolvedValueOnce({status: 'running', bytes: 1000, total: file.size});
@@ -143,6 +147,33 @@ describe('descargas', () => {
       note: 'el modelo pide aceptar la licencia en hugging face',
     });
     expect(loadDownloads()).toEqual([]);
+  });
+});
+
+describe('modelos con licencia', () => {
+  const file = {path: 'gemma-3-1b-it-q4_0.gguf', size: 957 * 1024 ** 2};
+  afterEach(() => deleteSecret(HF_TOKEN_SECRET));
+
+  it('sin token no pregunta a hugging face', async () => {
+    expect(await checkAccess('google/gemma', file)).toBe('no-token');
+    expect(native.probe).not.toHaveBeenCalled();
+  });
+
+  it('con token, distingue token malo y licencia sin aceptar', async () => {
+    await saveSecret(HF_TOKEN_SECRET, 'hf_prueba');
+    native.probe.mockResolvedValueOnce(302).mockResolvedValueOnce(401).mockResolvedValueOnce(403);
+    expect(await checkAccess('google/gemma', file)).toBe('ok');
+    expect(native.probe).toHaveBeenCalledWith(expect.stringContaining('/google/gemma/resolve/'), 'hf_prueba');
+    expect(await checkAccess('google/gemma', file)).toBe('bad-token');
+    expect(await checkAccess('google/gemma', file)).toBe('not-accepted');
+  });
+
+  it('el token solo viaja con los modelos con licencia', async () => {
+    await saveSecret(HF_TOKEN_SECRET, 'hf_prueba');
+    await startDownload('libre/modelo', file);
+    expect(native.enqueue.mock.calls[0][3]).toBeNull();
+    await startDownload('google/gemma', file, true);
+    expect(native.enqueue.mock.calls[1][3]).toBe('hf_prueba');
   });
 });
 

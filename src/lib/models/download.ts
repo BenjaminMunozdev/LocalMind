@@ -8,12 +8,14 @@
  */
 
 import {NativeModules} from 'react-native';
+import {readSecret} from '../secrets';
 import {loadDownloads, saveDownloads, type PendingDownload} from '../storage';
 import {fs, MODELS_DIR, modelFileName} from './files';
-import {baseName, fileUrl, type HfFile} from './hf';
+import {baseName, fileUrl, HF_TOKEN_SECRET, type HfFile} from './hf';
 
 interface NativeDownloads {
-  enqueue(url: string, fileName: string, title: string): Promise<string>;
+  enqueue(url: string, fileName: string, title: string, token: string | null): Promise<string>;
+  probe(url: string, token: string | null): Promise<number>;
   query(id: string): Promise<{status: string; bytes?: number; total?: number; reason?: number}>;
   cancel(id: string): Promise<boolean>;
   isMetered(): Promise<boolean>;
@@ -51,13 +53,50 @@ export async function freeBytes(): Promise<number | null> {
   }
 }
 
-export async function startDownload(repo: string, file: HfFile): Promise<PendingDownload> {
+/** El token guardado, o null. Se lee justo antes de usarlo (ver lib/secrets). */
+async function hfToken(): Promise<string | null> {
+  const read = await readSecret(HF_TOKEN_SECRET);
+  return read.state === 'ok' ? read.value : null;
+}
+
+export type Access = 'ok' | 'no-token' | 'bad-token' | 'not-accepted' | 'unknown';
+
+/**
+ * Si un modelo con licencia se puede bajar con el token guardado. 'unknown'
+ * (sin red, otra respuesta) deja intentar: la descarga dirá lo que pase.
+ */
+export async function checkAccess(repo: string, file: HfFile): Promise<Access> {
+  const token = await hfToken();
+  if (!token) {
+    return 'no-token';
+  }
+  if (!native) {
+    return 'unknown';
+  }
+  const code = await native.probe(fileUrl(repo, file.path), token).catch(() => 0);
+  console.info(`[descarga] acceso a ${repo} · HTTP ${code}`);
+  return code >= 200 && code < 400
+    ? 'ok'
+    : code === 401
+    ? 'bad-token'
+    : code === 403
+    ? 'not-accepted'
+    : 'unknown';
+}
+
+export async function startDownload(
+  repo: string,
+  file: HfFile,
+  gated = false,
+): Promise<PendingDownload> {
   if (!native) {
     throw new Error('las descargas no están disponibles');
   }
   const url = fileUrl(repo, file.path);
   const fileName = modelFileName(baseName(file.path), file.size, url);
-  const id = await native.enqueue(url, fileName, baseName(file.path));
+  // Solo a los modelos con licencia: el resto no necesita saber quién eres.
+  const token = gated ? await hfToken() : null;
+  const id = await native.enqueue(url, fileName, baseName(file.path), token);
   const entry: PendingDownload = {id, repo, file: file.path, fileName, size: file.size};
   saveDownloads([...loadDownloads().filter(d => d.fileName !== fileName), entry]);
   console.info(`[descarga] empieza ${repo}/${file.path} · ${(file.size / 1e9).toFixed(2)} GB`);

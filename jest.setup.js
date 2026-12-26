@@ -92,6 +92,7 @@ NativeModules.LocalMindPrint = {
 // Descargas de modelos con el gestor de Android.
 NativeModules.LocalMindDownloads = {
   enqueue: jest.fn(async () => '7'),
+  probe: jest.fn(async () => 302),
   query: jest.fn(async () => ({status: 'running', bytes: 0, total: 0, reason: 0})),
   cancel: jest.fn(async () => true),
   isMetered: jest.fn(async () => false),

@@ -7,6 +7,15 @@
  */
 
 const HF = 'https://huggingface.co';
+
+/** Id en el Keystore del token de lectura de Hugging Face (ver lib/secrets). */
+export const HF_TOKEN_SECRET = 'hf.token';
+export const HF_TOKENS_PAGE = `${HF}/settings/tokens`;
+
+/** La página del modelo, donde se acepta su licencia. */
+export function modelPage(repo: string): string {
+  return `${HF}/${repo}`;
+}
 const LIMIT = 20;
 
 export interface HfModel {

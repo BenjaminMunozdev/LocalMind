@@ -24,7 +24,7 @@ export const MAX_STATE_BYTES = 256 * 1024;
  * de conversaciones. Al descartar se lleva la cuenta para poder decirlo en la
  * pantalla en vez de perderlas en silencio.
  */
-export const MAX_SESSIONS = 20;
+export const MAX_SESSIONS = 100;
 export const MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 /** Corte del título derivado del primer turno del usuario. */
 export const MAX_TITLE_CHARS = 60;

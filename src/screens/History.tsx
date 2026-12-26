@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {memo, useCallback, useEffect, useState} from 'react';
 import {
   Alert,
   Pressable,
@@ -30,7 +30,7 @@ import {
   type,
   type Theme,
 } from '../theme';
-import {tr} from '../lib/i18n';
+import {tr, useLanguage} from '../lib/i18n';
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -64,7 +64,11 @@ function fold(text: string): string {
 const groupLabel = (group: HistoryGroup): string =>
   ({hoy: tr('historial.hoy'), semana: tr('historial.esta_semana'), antes: tr('historial.antes')}[group]);
 
-function SessionRow({
+/**
+ * Con memo: el panel siempre está montado y se redibuja con cada cambio de
+ * estado del modelo. Con 100 filas eso costaba 50 ms en el teléfono.
+ */
+const SessionRow = memo(function SessionRowInner({
   session,
   open,
   onPick,
@@ -72,10 +76,11 @@ function SessionRow({
 }: {
   session: SessionMeta;
   open: boolean;
-  onPick: () => void;
-  onOptions: () => void;
+  onPick: (session: SessionMeta) => void;
+  onOptions: (session: SessionMeta) => void;
 }) {
   const s = useStyles(makeStyles);
+  useLanguage();
   // Cuántos mensajes y con qué modelo. Si algún turno salió del dispositivo
   // se dice: basta uno remoto para que el historial entero se haya enviado,
   // así que la marca se queda aunque luego se volviera a un modelo local.
@@ -90,8 +95,8 @@ function SessionRow({
   return (
     <Pressable
       testID={`session-${session.id}`}
-      onPress={onPick}
-      onLongPress={onOptions}
+      onPress={() => onPick(session)}
+      onLongPress={() => onOptions(session)}
       accessibilityState={{selected: open}}
       style={({pressed}) => [s.row, open && s.rowOpen, pressed && s.pressed]}>
       <View style={s.rowHead}>
@@ -105,7 +110,7 @@ function SessionRow({
       </Text>
     </Pressable>
   );
-}
+});
 
 /* ─── Pantalla ─── */
 
@@ -129,7 +134,14 @@ export default function History({
   });
   const [query, setQuery] = useState('');
 
-  const {listConversations, conversationVersion} = llm;
+  // Sueltas, porque `llm` es otro objeto en cada redibujado y ellas no.
+  const {
+    listConversations,
+    conversationVersion,
+    openConversation,
+    deleteConversation,
+    setConversationFavorite,
+  } = llm;
 
   // El panel queda montado: además de al cambiar de conversación, la lista se
   // relee al asomar, para que salga la que se está escribiendo.
@@ -139,10 +151,10 @@ export default function History({
 
   const handlePick = useCallback(
     (session: SessionMeta) => {
-      llm.openConversation(session.id);
+      openConversation(session.id);
       onClose();
     },
-    [llm, onClose],
+    [openConversation, onClose],
   );
 
   const confirmDelete = useCallback(
@@ -156,14 +168,14 @@ export default function History({
             text: tr('comun.borrar'),
             style: 'destructive',
             onPress: () => {
-              llm.deleteConversation(session.id);
-              setIndex(llm.listConversations());
+              deleteConversation(session.id);
+              setIndex(listConversations());
             },
           },
         ],
       );
     },
-    [llm],
+    [deleteConversation, listConversations],
   );
 
   const exportSessions = useCallback((sessions: SessionMeta[]) => {
@@ -191,7 +203,7 @@ export default function History({
       if (!result) {
         return;
       }
-      setIndex(llm.listConversations());
+      setIndex(listConversations());
       message = [
         tr('historial.importadas', {n: result.added}),
         result.repeated > 0 && tr('historial.importar_repetidas', {n: result.repeated}),
@@ -210,7 +222,7 @@ export default function History({
       message = tr('historial.importar_no_sirve');
     }
     Alert.alert(tr('historial.importar_conversaciones'), message);
-  }, [llm]);
+  }, [listConversations]);
 
   // Mantener pulsada una fila: favorita (o quitarla), exportarla o borrarla.
   // Android admite tres botones: se cierra tocando fuera.
@@ -222,13 +234,13 @@ export default function History({
         {
           text: session.favorite ? tr('historial.quitar_de_favoritos') : tr('historial.favorito'),
           onPress: () => {
-            llm.setConversationFavorite(session.id, !session.favorite);
-            setIndex(llm.listConversations());
+            setConversationFavorite(session.id, !session.favorite);
+            setIndex(listConversations());
           },
         },
       ], {cancelable: true});
     },
-    [llm, confirmDelete, exportSessions],
+    [setConversationFavorite, listConversations, confirmDelete, exportSessions],
   );
 
   // Con la conversación abierta vacía no hay nada que archivar: solo vuelve.
@@ -325,8 +337,8 @@ export default function History({
                   key={session.id}
                   session={session}
                   open={session.id === llm.currentConversationId}
-                  onPick={() => handlePick(session)}
-                  onOptions={() => handleOptions(session)}
+                  onPick={handlePick}
+                  onOptions={handleOptions}
                 />
               ))}
             </View>

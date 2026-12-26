@@ -229,7 +229,7 @@ describe('historial · topes', () => {
 
   it('el presupuesto en bytes muerde antes que el número', () => {
     const s = bootApp();
-    // Conversaciones de ~200 KB: en 2 MB caben diez, no veinte.
+    // Conversaciones de ~200 KB: en 2 MB caben diez, no cien.
     for (let i = 0; i < 12; i++) {
       s.startNewSession();
       s.saveChatState([block(`u-${i}`, 'x'.repeat(200 * 1024))], messages);

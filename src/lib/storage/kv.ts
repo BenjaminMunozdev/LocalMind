@@ -54,6 +54,8 @@ export const KEYS = {
   memory: 'memory',
   /** Lo compartido desde otra app abre una conversación nueva. */
   shareNewChat: 'settings.shareNewChat',
+  /** El usuario permitió mandar documentos a proveedores remotos. */
+  docsRemote: 'settings.docsRemote',
 } as const;
 
 /** Claves del esquema 5, que la migración a 6 lleva a `model.active`. */

@@ -310,3 +310,30 @@ export function saveShareToNew(on: boolean): void {
     // Sin guardar, sigue en la conversación abierta.
   }
 }
+
+/* ─── Documentos con proveedores remotos ─── */
+
+/** Si el usuario ya aceptó mandar documentos a un proveedor. De fábrica no. */
+export function loadDocsRemote(): boolean {
+  const s = ready();
+  if (!s) {
+    return false;
+  }
+  try {
+    return s.getBoolean(KEYS.docsRemote) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+export function saveDocsRemote(on: boolean): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.set(KEYS.docsRemote, on);
+  } catch {
+    // Sin guardar, se vuelve a preguntar.
+  }
+}

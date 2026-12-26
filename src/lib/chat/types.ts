@@ -63,10 +63,12 @@ export interface FileRef {
   /** Bytes del archivo original. */
   size: number;
   kind: 'docx' | 'xlsx';
-  /** Caracteres del texto extraído. */
+  /** Caracteres del texto que viajan: todo, o el comienzo si no cabía. */
   chars: number;
-  /** El texto pasaba el tope y se cortó. */
+  /** Viaja recortado: pasaba el tope, o el usuario eligió solo el comienzo. */
   truncated?: boolean;
+  /** No cabía en la ventana: viaja un resumen hecho por partes. */
+  summary?: boolean;
 }
 
 export type ChatMessage =

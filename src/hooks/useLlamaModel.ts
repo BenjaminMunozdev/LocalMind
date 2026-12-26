@@ -1311,6 +1311,7 @@ export function useLlamaModel(): UseLlamaModel {
       contextTotal > 0 && (activeModel?.kind !== 'remote' || contextUsed > 0)
         ? {used: contextUsed, total: contextTotal}
         : null,
+    contextWindow: contextTotal,
     processMemory,
     refreshProcessMemory,
     listModels,

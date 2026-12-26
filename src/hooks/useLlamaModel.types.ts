@@ -163,6 +163,8 @@ export interface UseLlamaModel {
   turnSources: () => SearchSource[] | null;
   /** Ocupación del contexto, o null si no hay modelo cargado. */
   contextUsage: ContextUsage | null;
+  /** Tamaño de la ventana del modelo activo en tokens; 0 si no se sabe. */
+  contextWindow?: number;
   /** Uso de memoria del proceso, no del modelo. */
   processMemory: ProcessMemory | null;
   refreshProcessMemory: () => Promise<void>;

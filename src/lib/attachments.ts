@@ -12,7 +12,7 @@
 import {NativeModules} from 'react-native';
 import {pick, types} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import type {FileRef} from './chat/types';
+import type {ChatRequest, ChatResult, FileRef} from './chat/types';
 
 const fs = ReactNativeBlobUtil.fs;
 export const ATTACHMENTS_DIR = `${fs.dirs.DocumentDir}/attachments`;
@@ -131,4 +131,139 @@ export async function sweepAttachments(inUse: ReadonlySet<string>): Promise<numb
   } catch {
     return 0;
   }
+}
+
+/* ─── ¿Cabe en la ventana? ─── */
+
+/** Sin cuenta del motor: unos cuatro caracteres por token, como en litert. */
+export const CHARS_PER_TOKEN = 4;
+/** Lo que queda libre para el prompt, la pregunta y la respuesta. */
+export const RESERVE_TOKENS = 1024;
+
+export function tokensOf(chars: number): number {
+  return Math.ceil(chars / CHARS_PER_TOKEN);
+}
+
+/**
+ * Cuántos tokens le quedan al documento en la ventana, o null si no se sabe
+ * (un remoto sin el dato del catálogo): ahí manda el recorte del proveedor.
+ */
+export function roomFor(window: number, used: number): number | null {
+  return window > 0 ? Math.max(0, window - used - RESERVE_TOKENS) : null;
+}
+
+/**
+ * Null si el documento cabe (o no se sabe la ventana); si no, lo que dice el
+ * aviso: cuánto necesita, cuánto queda y en cuántas partes se resumiría.
+ */
+export function misfit(
+  file: FileRef,
+  window: number,
+  used: number,
+): {need: number; room: number; parts: number} | null {
+  const room = roomFor(window, used);
+  const need = tokensOf(file.chars);
+  return room === null || need <= room ? null : {need, room, parts: partsFor(file, room)};
+}
+
+/** Solo el comienzo que cabe. */
+export function headOnly(file: FileRef, tokens: number): FileRef {
+  return {...file, chars: Math.min(file.chars, tokens * CHARS_PER_TOKEN), truncated: true};
+}
+
+/** Partes de unos `maxChars`, cortando entre párrafos cuando se puede. */
+export function splitParts(text: string, maxChars: number): string[] {
+  const parts: string[] = [];
+  let rest = text.trim();
+  while (rest.length > maxChars) {
+    let cut = rest.lastIndexOf('\n\n', maxChars);
+    if (cut < maxChars / 2) {
+      cut = rest.lastIndexOf('\n', maxChars);
+    }
+    if (cut < maxChars / 2) {
+      cut = maxChars;
+    }
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) {
+    parts.push(rest);
+  }
+  return parts;
+}
+
+/** Cuántas partes saldrían, para avisar antes de empezar. */
+export function partsFor(file: FileRef, tokens: number): number {
+  return Math.max(1, Math.ceil(file.chars / partChars(tokens)));
+}
+
+/** Cada parte con su instrucción tiene que caber con holgura. */
+function partChars(tokens: number): number {
+  return Math.max(1000, Math.floor(tokens * CHARS_PER_TOKEN * 0.7));
+}
+
+export class SummaryCancelled extends Error {
+  constructor() {
+    super('resumen cancelado');
+  }
+}
+
+/**
+ * Resume el documento por partes con completions aparte, fuera de la
+ * conversación, y guarda el resumen como un adjunto nuevo. Si los resúmenes
+ * juntos tampoco caben, los vuelve a resumir. Lanza SummaryCancelled si el
+ * usuario para.
+ */
+export async function summarizeInParts(
+  file: FileRef,
+  tokens: number,
+  complete: (request: ChatRequest) => Promise<ChatResult>,
+  onProgress: (part: number, total: number) => void,
+): Promise<FileRef> {
+  let text = (await fileTexts([file.path])).get(file.path);
+  if (text === undefined) {
+    throw new Error(`no se encontró el texto de ${file.name}: vuelve a adjuntarlo`);
+  }
+  const started = Date.now();
+  let rounds = 0;
+  do {
+    const parts = splitParts(text, partChars(tokens));
+    const summaries: string[] = [];
+    for (const [i, part] of parts.entries()) {
+      onProgress(i + 1, parts.length);
+      const result = await complete({
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Resumes partes de un documento. Escribe solo el resumen, en el idioma del documento, ' +
+              'con sus datos concretos: nombres, cifras, fechas y conclusiones. No inventes nada.',
+          },
+          {
+            role: 'user',
+            content: `Parte ${i + 1} de ${parts.length} de «${file.name}». Resúmela en no más de 150 palabras:\n\n${part}`,
+          },
+        ],
+        temperature: 0.3,
+        enableThinking: false,
+      });
+      if (result.interrupted) {
+        throw new SummaryCancelled();
+      }
+      summaries.push(`Parte ${i + 1}: ${(result.content ?? '').trim()}`);
+    }
+    text = summaries.join('\n\n');
+    rounds++;
+  } while (tokensOf(text.length) > tokens && rounds < 3);
+
+  await fs.mkdir(ATTACHMENTS_DIR).catch(() => {});
+  const path = `${ATTACHMENTS_DIR}/${Date.now()}.txt`;
+  await fs.writeFile(path, text, 'utf8');
+  cache.set(path, text);
+  console.info(
+    `[adjunto] ${file.name} resumido · ${file.chars} → ${text.length} car. · ${rounds} vuelta(s) · ` +
+      `${Math.round((Date.now() - started) / 1000)} s`,
+  );
+  const short = text.length > tokens * CHARS_PER_TOKEN ? tokens * CHARS_PER_TOKEN : text.length;
+  return {...file, path, chars: short, summary: true, ...(short < text.length ? {truncated: true} : {})};
 }

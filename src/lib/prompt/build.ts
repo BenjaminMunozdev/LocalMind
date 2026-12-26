@@ -55,7 +55,8 @@ export function withFiles(
     const text = fileText?.(f.path);
     return text === undefined
       ? `[archivo adjunto: ${f.name} · no se pudo leer; dile al usuario que lo vuelva a adjuntar]`
-      : `[archivo adjunto: ${f.name}${f.truncated ? ' · recortado' : ''}]\n${text}\n[fin de ${f.name}]`;
+      : `[archivo adjunto: ${f.name}${f.summary ? ' · resumen por partes' : f.truncated ? ' · solo el comienzo' : ''}]\n` +
+          `${text.slice(0, f.chars)}\n[fin de ${f.name}]`;
   });
   return `${parts.join('\n\n')}\n\n${content}`;
 }

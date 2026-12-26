@@ -11,7 +11,18 @@ import ReactTestRenderer from 'react-test-renderer';
 import {NativeModules} from 'react-native';
 import {pick} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import {fileTexts, kindOf, MAX_FILE_BYTES, pickDocument, sizeLabel} from '../src/lib/attachments';
+import {
+  fileTexts,
+  headOnly,
+  kindOf,
+  MAX_FILE_BYTES,
+  misfit,
+  pickDocument,
+  sizeLabel,
+  splitParts,
+  summarizeInParts,
+  SummaryCancelled,
+} from '../src/lib/attachments';
 import {buildRequest, withFiles} from '../src/lib/prompt';
 import type {ChatEngine, ChatMessage, FileRef} from '../src/lib/chat/types';
 import {createTurnCoordinator, type TurnDeps} from '../src/lib/turn';
@@ -28,6 +39,16 @@ const DOC: FileRef = {
   size: 84_000,
   kind: 'docx',
   chars: 30,
+};
+
+const RESULT = {
+  content: '',
+  reasoning: '',
+  toolCalls: [],
+  interrupted: false,
+  stopReason: 'eos' as const,
+  contextTokens: 1,
+  timing: {tokensPerSecond: 1, msPerToken: 1, promptMs: 1, tokensPredicted: 1},
 };
 
 beforeEach(() => {
@@ -181,5 +202,53 @@ describe('el cuadro de texto', () => {
     await ReactTestRenderer.act(async () => clear.props.onPress());
     expect(onClearDocument).toHaveBeenCalled();
     await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('si no cabe', () => {
+  const BIG: FileRef = {...DOC, chars: 40_000};
+
+  it('cabe, no cabe, o no se sabe la ventana', () => {
+    expect(misfit(DOC, 4096, 500)).toBeNull();
+    // 40.000 car. son ~10.000 tokens; quedan 4096 - 1000 - 1024 = 2072.
+    expect(misfit(BIG, 4096, 1000)).toEqual({need: 10_000, room: 2072, parts: 7});
+    expect(misfit(BIG, 0, 0)).toBeNull();
+  });
+
+  it('solo el comienzo: viaja recortado y marcado', () => {
+    const head = headOnly(BIG, 2000);
+    expect(head).toEqual({...BIG, chars: 8000, truncated: true});
+    expect(withFiles([head], 'q', () => 'x'.repeat(40_000))).toContain('· solo el comienzo]\n' + 'x'.repeat(8000) + '\n[fin');
+  });
+
+  it('parte entre párrafos cuando puede', () => {
+    const text = ['a'.repeat(60), 'b'.repeat(60), 'c'.repeat(60)].join('\n\n');
+    expect(splitParts(text, 130)).toEqual(['a'.repeat(60) + '\n\n' + 'b'.repeat(60), 'c'.repeat(60)]);
+    expect(splitParts('z'.repeat(250), 100)).toHaveLength(3);
+  });
+
+  it('resume cada parte aparte y guarda el resumen como un adjunto nuevo', async () => {
+    fs.readFile.mockResolvedValueOnce('párrafo uno.\n\n' + 'x'.repeat(3000) + '\n\n' + 'y'.repeat(3000));
+    const own: FileRef = {...BIG, path: '/mock/documents/attachments/9.txt', chars: 6016};
+    const complete = jest.fn(async () => ({...RESULT, content: 'resumen corto'}));
+    const progress = jest.fn();
+    const out = await summarizeInParts(own, 1000, complete, progress);
+    // 1000 tokens → partes de 2800 car.: 3 partes.
+    expect(complete).toHaveBeenCalledTimes(3);
+    expect(progress).toHaveBeenLastCalledWith(3, 3);
+    expect(out.summary).toBe(true);
+    expect(out.name).toBe(own.name);
+    expect(out.path).not.toBe(own.path);
+    expect((await fileTexts([out.path])).get(out.path)).toBe(
+      'Parte 1: resumen corto\n\nParte 2: resumen corto\n\nParte 3: resumen corto',
+    );
+  });
+
+  it('parar a mitad cancela el resumen', async () => {
+    fs.readFile.mockResolvedValueOnce('w'.repeat(9000));
+    const own: FileRef = {...BIG, path: '/mock/documents/attachments/10.txt'};
+    const complete = jest.fn(async () => ({...RESULT, content: 'a medias', interrupted: true}));
+    await expect(summarizeInParts(own, 1000, complete, () => {})).rejects.toBeInstanceOf(SummaryCancelled);
+    expect(complete).toHaveBeenCalledTimes(1);
   });
 });

@@ -49,7 +49,15 @@ import {splitSegments} from '../lib/segments';
 import {splitBlocks} from '../lib/markdown/blocks';
 import Markdown from '../components/Markdown';
 import {imageUri, pickImage} from '../lib/images';
-import {pickDocument, sizeLabel} from '../lib/attachments';
+import {
+  headOnly,
+  misfit,
+  pickDocument,
+  sizeLabel,
+  summarizeInParts,
+  SummaryCancelled,
+} from '../lib/attachments';
+import {loadDocsRemote, loadProviders, saveDocsRemote} from '../lib/storage';
 import type {FileRef} from '../lib/chat/types';
 import CodeBlock from '../components/CodeBlock';
 import Composer, {type ComposerHandle} from '../components/Composer';
@@ -178,9 +186,16 @@ const IMAGE_ONLY_PROMPT = 'describe esta imagen';
 const FILE_ONLY_PROMPT = 'resume este documento';
 
 /** «informe.docx · 84 KB»: la tarjeta de un documento. */
-export function fileLabel(file: Pick<FileRef, 'name' | 'size' | 'truncated'>): string {
-  return `▤ ${file.name} · ${sizeLabel(file.size)}${file.truncated ? ' · recortado' : ''}`;
+export function fileLabel(file: Pick<FileRef, 'name' | 'size' | 'truncated' | 'summary'>): string {
+  const note = file.summary ? ' · resumido' : file.truncated ? ' · solo el comienzo' : '';
+  return `▤ ${file.name} · ${sizeLabel(file.size)}${note}`;
 }
+
+/** El mismo aviso que la memoria: lo que va a un proveedor sale del teléfono. */
+export const REMOTE_DOCS_WARNING =
+  'con un modelo remoto, el documento viaja al proveedor junto con cada mensaje de esta ' +
+  'conversación. LocalMind no controla ni se hace responsable de lo que el proveedor haga ' +
+  'con él: guardarlo, usarlo para entrenar sus modelos o compartirlo.';
 
 /** Mensaje del usuario: burbuja a la derecha, con sus imágenes encima. */
 function UserBlock({
@@ -1317,6 +1332,103 @@ export default function Conversation({
     [blocks, llm],
   );
 
+  /** Sale el turno con el documento ya decidido: el cuadro se vacía aquí. */
+  const sendDocument = useCallback(
+    (base: Block[], text: string, file: FileRef) => {
+      composerRef.current?.setText('');
+      setEditing(null);
+      startTurn(base, text, undefined, [file]);
+    },
+    [startTurn],
+  );
+
+  /** Resume por partes con completions aparte y después pregunta con el resumen. */
+  const summarizeAndSend = useCallback(
+    async (base: Block[], text: string, file: FileRef, room: number) => {
+      const progressId = nextId('sys');
+      const show = (line: string, level: 'info' | 'error' = 'info') =>
+        setBlocks(prev => [
+          ...prev.filter(b => b.id !== progressId),
+          {id: progressId, kind: 'system', text: line, level},
+        ]);
+      composerRef.current?.setText('');
+      setDoc(null);
+      streamingRef.current = true;
+      setIsStreaming(true);
+      try {
+        const summary = await summarizeInParts(
+          file,
+          room,
+          request => latestRef.current.llm.completeAside(request),
+          (part, total) => show(`resumiendo ${file.name} · parte ${part} de ${total}…`),
+        );
+        streamingRef.current = false;
+        setIsStreaming(false);
+        startTurn(base, text, undefined, [summary]);
+      } catch (err) {
+        streamingRef.current = false;
+        setIsStreaming(false);
+        // El documento y la pregunta vuelven al cuadro para intentarlo de otra forma.
+        setDoc(file);
+        composerRef.current?.setText(text === FILE_ONLY_PROMPT ? '' : text);
+        show(
+          err instanceof SummaryCancelled
+            ? `resumen de ${file.name} cancelado`
+            : `no se pudo resumir ${file.name}: ${(err as Error)?.message ?? err}`,
+          err instanceof SummaryCancelled ? 'info' : 'error',
+        );
+      }
+    },
+    [startTurn],
+  );
+
+  /**
+   * True si el documento puede salir ya. Si no, abre el aviso que toque y
+   * devuelve false: lo que elija el usuario manda el turno después.
+   */
+  const checkDocument = useCallback(
+    (file: FileRef, text: string, base: Block[], allowed = false): boolean => {
+      const provider = llm.activeProvider;
+      if (provider && !allowed && !loadDocsRemote()) {
+        Alert.alert(`¿mandar el documento a ${provider.name}?`, REMOTE_DOCS_WARNING, [
+          {text: 'cancelar', style: 'cancel'},
+          {
+            text: 'permitir',
+            onPress: () => {
+              saveDocsRemote(true);
+              if (checkDocument(file, text, base, true)) {
+                sendDocument(base, text, file);
+              }
+            },
+          },
+        ]);
+        return false;
+      }
+      const fit = misfit(file, llm.contextWindow ?? 0, llm.contextUsage?.used ?? 0);
+      if (!fit) {
+        return true;
+      }
+      const {need, room, parts} = fit;
+      const local = !provider;
+      Alert.alert(
+        'el documento no cabe',
+        `${file.name} tiene ~${formatTokens(need)} tokens y a este modelo le quedan ~${formatTokens(room)} ` +
+          `de ${formatTokens(llm.contextWindow ?? 0)}. resumirlo son ${parts} partes` +
+          (local ? ': en el teléfono puede tardar varios minutos.' : '.'),
+        [
+          loadProviders().length > 0
+            ? {text: 'cambiar de modelo', onPress: onOpenModels}
+            : {text: 'cancelar', style: 'cancel'},
+          {text: 'resumir por partes', onPress: () => summarizeAndSend(base, text, file, room)},
+          {text: 'solo el comienzo', onPress: () => sendDocument(base, text, headOnly(file, room))},
+        ],
+        {cancelable: true},
+      );
+      return false;
+    },
+    [llm.activeProvider, llm.contextWindow, llm.contextUsage, onOpenModels, sendDocument, summarizeAndSend],
+  );
+
   // Devuelve si el texto se consumió, para que el cuadro sepa si vaciarse.
   const send = useCallback(
     (raw: string): boolean => {
@@ -1357,11 +1469,16 @@ export default function Conversation({
         startTurn(rewindFrom(blocks.indexOf(target)), text, images, files);
         return true;
       }
+      // Un documento recién adjuntado: permiso si va a un remoto, y si no
+      // cabe, el usuario elige. Mientras, el texto se queda en el cuadro.
+      if (doc && !checkDocument(doc, text, blocks)) {
+        return false;
+      }
       setEditing(null);
       startTurn(blocks, text, images, files);
       return true;
     },
-    [blocks, llm, onOpenChess, attachment, doc, editing, startTurn, rewindFrom],
+    [blocks, llm, onOpenChess, attachment, doc, editing, startTurn, rewindFrom, checkDocument],
   );
 
   /** Vuelve a pedir la última respuesta, con el mismo mensaje y el modelo de ahora. */

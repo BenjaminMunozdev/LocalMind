@@ -62,11 +62,12 @@ export async function searchModels(query: string): Promise<HfModel[]> {
 
 /**
  * Lo que no es un modelo que la app cargue: el lector de imágenes, la matriz
- * de importancia, los .gguf partidos en varios archivos y las variantes de
- * .litertlm para web, NPU o chips concretos (el genérico es el de Android).
+ * de importancia, los .gguf partidos en varios archivos, los Q4_0_4_4 y
+ * parecidos (llama.cpp los quitó: ya no cargan) y las variantes de .litertlm
+ * para web, NPU o chips concretos (el genérico es el de Android).
  */
 const NOT_A_MODEL =
-  /mmproj|imatrix|-\d{5}-of-\d{5}\.gguf$|[-_](web|gpu|npu|google_tensor|qualcomm|coreai|intel|mediatek)/i;
+  /mmproj|imatrix|q4_0_\d_\d|-\d{5}-of-\d{5}\.gguf$|[-_](web|gpu|npu|google_tensor|qualcomm|coreai|intel|mediatek)/i;
 
 export function modelFiles(tree: unknown): HfFile[] {
   return (Array.isArray(tree) ? tree : [])

@@ -37,6 +37,7 @@ describe('archivos de un repo', () => {
     {type: 'file', path: 'Qwen3.5-4B-Q4_K_M.gguf', size: 2.7 * GB},
     {type: 'file', path: 'Qwen3.5-4B-Q4_0.gguf', size: 2.6 * GB},
     {type: 'file', path: 'mmproj-F16.gguf', size: 0.6 * GB},
+    {type: 'file', path: 'Qwen3.5-4B-Q4_0_4_4.gguf', size: 2.6 * GB},
     {type: 'file', path: 'BF16/q-00001-of-00002.gguf', size: 4 * GB},
     {type: 'file', path: 'gemma-4-E2B-it-web.litertlm', size: 2 * GB},
     {type: 'file', path: 'gemma-4-E2B-it_Qualcomm_QCS8275.litertlm', size: 2.7 * GB},

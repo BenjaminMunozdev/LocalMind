@@ -39,7 +39,9 @@ const SPACE_MARGIN = 0.5 * GB;
 const POLL_MS = 1000;
 
 function gb(bytes: number): string {
-  return `${(bytes / GB).toFixed(1).replace('.', ',')} GB`;
+  return bytes < GB
+    ? `${Math.round(bytes / 1024 ** 2)} MB`
+    : `${(bytes / GB).toFixed(1).replace('.', ',')} GB`;
 }
 
 function count(n: number): string {

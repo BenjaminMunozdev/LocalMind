@@ -49,6 +49,7 @@ import {
   withResultsInQuestion,
   type SearchOptions,
 } from '../search';
+import {fileRequest, withFileNote} from '../export/request';
 import {toStats, type GenerationStats} from './stats';
 
 /** Cada cuánto el registro anota la memoria libre mientras genera. */
@@ -203,12 +204,15 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     const onRemember = memory?.canSave ? deps.remember : undefined;
     /** El texto de los documentos de la conversación, leído antes de la primera completion. */
     let texts = new Map<string, string>();
-    const request = (): ChatRequest =>
-      buildRequest(deps.history.get(), {
+    const asked = fileRequest(text);
+    const request = (): ChatRequest => {
+      const built = buildRequest(deps.history.get(), {
         ...deps.requestOptions(),
         memory: memory?.prompt,
         fileText: path => texts.get(path),
       });
+      return asked ? {...built, messages: withFileNote(built.messages, text, asked)} : built;
+    };
 
     /**
      * Lo que escribe el modelo va al interceptor; el razonamiento, directo a

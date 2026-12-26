@@ -1,0 +1,70 @@
+/**
+ * Cuando el usuario pide un archivo («hazme un word con…»): qué formato pide,
+ * la instrucción que recibe el modelo y el nombre que propone el diálogo.
+ */
+
+import type {ChatMessage} from '../chat/types';
+
+export type AnswerFormat = 'docx' | 'xlsx';
+
+// «documento» solo no cuenta: se confundiría con los documentos adjuntos.
+const DOCX = /\b(word|docx)\b/i;
+const XLSX = /\b(excel|xlsx|planilla|hoja de c[aá]lculo)\b/i;
+
+/** El formato que pide el mensaje, o null. Si nombra los dos, gana Word. */
+export function fileRequest(text: string): AnswerFormat | null {
+  return DOCX.test(text) ? 'docx' : XLSX.test(text) ? 'xlsx' : null;
+}
+
+const NOTES: Record<AnswerFormat, string> = {
+  docx:
+    'La app convierte tu respuesta en un archivo Word que el usuario guarda. ' +
+    'Escribe solo el contenido del documento, empezando por un título con #, ' +
+    'y usa subtítulos, listas y tablas en markdown. No digas que no puedes crear archivos.',
+  xlsx:
+    'La app convierte las tablas de tu respuesta en una planilla Excel que el usuario guarda. ' +
+    'Pon los datos en tablas markdown, con encabezados, una tabla por hoja. ' +
+    'No digas que no puedes crear archivos.',
+};
+
+/**
+ * Añade la instrucción al mensaje de este turno, solo en lo que viaja: en el
+ * historial no queda, y los turnos siguientes no la arrastran.
+ */
+export function withFileNote(messages: ChatMessage[], text: string, format: AnswerFormat): ChatMessage[] {
+  let at = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user' && typeof m.content === 'string') {
+      if (m.content.endsWith(text)) {
+        at = i;
+        break;
+      }
+      if (at < 0) {
+        at = i;
+      }
+    }
+  }
+  if (at < 0) {
+    return messages;
+  }
+  return messages.map((m, i) =>
+    i === at ? {...m, content: `${m.content}\n\n(${NOTES[format]})`} : m,
+  );
+}
+
+/** «informe-de-ventas-2026»: el primer título del texto, o null si no tiene. */
+export function titleSlug(text: string): string | null {
+  const heading = /^#{1,6}\s+(.+)$/m.exec(text)?.[1];
+  if (!heading) {
+    return null;
+  }
+  const slug = heading
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, '');
+  return slug || null;
+}

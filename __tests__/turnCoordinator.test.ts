@@ -118,6 +118,20 @@ describe('coordinador del turno', () => {
     expect(history().at(-2)?.content).toContain('responde solo con el documento');
   });
 
+  it('si el usuario pide un word, el modelo recibe la instrucción y el historial no', async () => {
+    const seen: string[] = [];
+    const engine = fakeEngine(['# Informe']);
+    const complete = engine.complete.bind(engine);
+    engine.complete = async (req: any, onDelta) => {
+      seen.push(req.messages.at(-1).content);
+      return complete(req, onDelta);
+    };
+    const {turn, history} = setup(engine);
+    await turn.run({text: 'hazme un word de ventas', onToken: () => {}});
+    expect(seen[0]).toContain('archivo Word');
+    expect(history()[1].content).toBe('hazme un word de ventas');
+  });
+
   it('si el modelo copia la consulta de ejemplo, busca lo que preguntó el usuario', async () => {
     const engine = fakeEngine(['[BUSCAR:consulta corta]', 'listo']);
     const {deps, turn} = setup(engine);

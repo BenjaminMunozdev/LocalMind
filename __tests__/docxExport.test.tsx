@@ -12,6 +12,7 @@ import {tablesIn, toDocx} from '../src/lib/export/docx';
 import {toXlsx} from '../src/lib/export/table';
 import {crc32} from '../src/lib/export/zip';
 import {saveAnswer} from '../src/lib/export/save';
+import {fileRequest, titleSlug, withFileNote} from '../src/lib/export/request';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
 import {resetAll} from '../src/lib/storage';
@@ -140,10 +141,12 @@ describe('planilla de una respuesta', () => {
 describe('guardar la respuesta', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('docx con su nombre y su tipo', async () => {
+  it('docx con el nombre de su título y su tipo; sin título, con la fecha', async () => {
     expect(await saveAnswer(ANSWER, 'docx')).toBe('saved');
     const [path] = fs.writeFile.mock.calls[0];
-    expect(path).toMatch(/\/respuesta-.*\.docx$/);
+    expect(path).toMatch(/\/informe-de-ventas\.docx$/);
+    await saveAnswer('sin título', 'docx');
+    expect(fs.writeFile.mock.calls[1][0]).toMatch(/\/respuesta-.*\.docx$/);
     expect(saveDocuments).toHaveBeenCalledWith(
       expect.objectContaining({
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -187,6 +190,75 @@ describe('el botón de la respuesta', () => {
     expect(tree.root.findByProps({testID: 'save-answer-status'}).props.children).toBe('guardada');
 
     alert.mockRestore();
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+});
+
+describe('pedir un archivo', () => {
+  it('reconoce Word y Excel, pero no «documento» solo', () => {
+    expect(fileRequest('hazme un Word con un informe')).toBe('docx');
+    expect(fileRequest('pásalo a .docx')).toBe('docx');
+    expect(fileRequest('una planilla con los gastos')).toBe('xlsx');
+    expect(fileRequest('arma una hoja de cálculo')).toBe('xlsx');
+    expect(fileRequest('en excel o en word')).toBe('docx');
+    expect(fileRequest('resume este documento')).toBeNull();
+    expect(fileRequest('una palabra: wordle')).toBeNull();
+  });
+
+  it('la instrucción va solo en el mensaje del turno, aunque traiga el documento delante', () => {
+    const messages = [
+      {role: 'system' as const, content: 'eres útil'},
+      {role: 'user' as const, content: 'hazme un word'},
+      {role: 'assistant' as const, content: 'listo'},
+      {role: 'user' as const, content: '[archivo adjunto: a.docx]\n…\n\nhazme un word'},
+      {role: 'user' as const, content: 'resultados de la búsqueda'},
+    ];
+    const out = withFileNote(messages, 'hazme un word', 'docx');
+    expect(out[3].content).toMatch(/hazme un word\n\n\(La app convierte tu respuesta en un archivo Word/);
+    expect(out[1].content).toBe('hazme un word');
+    expect(out[4].content).toBe('resultados de la búsqueda');
+    expect(messages[3].content).not.toContain('La app');
+  });
+
+  it('el nombre sale del primer título, sin tildes ni signos', () => {
+    expect(titleSlug('# Informe de Ventas 2026: Región Ñuble\n\ntexto')).toBe('informe-de-ventas-2026-region-nuble');
+    expect(titleSlug('texto\n## **Plan** anual')).toBe('plan-anual');
+    expect(titleSlug('sin título')).toBeNull();
+    expect(titleSlug('# ¡¡¡')).toBeNull();
+  });
+});
+
+describe('la tarjeta de guardar', () => {
+  it('sale bajo la respuesta pedida como archivo; un excel sin tablas no la lleva', async () => {
+    resetAll();
+    saveChatState(
+      [
+        {id: 'u-1', kind: 'user', text: 'hazme un word con un informe'},
+        {id: 't-1', kind: 'text', text: '# Informe\n\ntexto'},
+        {id: 'u-2', kind: 'user', text: 'una planilla de gastos'},
+        {id: 't-2', kind: 'text', text: 'no tengo datos'},
+        {id: 'u-3', kind: 'user', text: 'otra planilla'},
+        {id: 't-3', kind: 'text', text: '| a |\n|---|\n| 1 |'},
+        {id: 'u-4', kind: 'user', text: 'gracias'},
+        {id: 't-4', kind: 'text', text: 'de nada'},
+      ],
+      [{role: 'user', content: 'pregunta'}],
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(<Harness />);
+    });
+    const cards = tree.root.findAll(
+      n => n.props.testID === 'export-card' && typeof n.props.onPress === 'function',
+    );
+    expect(cards.map(c => c.props.accessibilityLabel)).toEqual([
+      'guardar como documento word',
+      'guardar como planilla excel',
+    ]);
+    jest.clearAllMocks();
+    await ReactTestRenderer.act(async () => cards[0].props.onPress());
+    expect(fs.writeFile.mock.calls[0][0]).toMatch(/\/informe\.docx$/);
+    expect(tree.root.findByProps({testID: 'export-status'}).props.children).toBe('guardado');
     await ReactTestRenderer.act(() => tree.unmount());
   });
 });

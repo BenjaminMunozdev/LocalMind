@@ -7,6 +7,7 @@
 import {errorCodes, isErrorWithCode, saveDocuments} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {tablesIn, toDocx} from './docx';
+import {titleSlug} from './request';
 import {toCsv, toXlsx, type PlainTable} from './table';
 import {toBase64} from './zip';
 
@@ -46,8 +47,10 @@ export function saveTable(table: PlainTable, format: Exclude<ExportFormat, 'docx
  */
 export function saveAnswer(text: string, format: 'docx' | 'xlsx'): Promise<SaveResult> {
   const tables = format === 'xlsx' ? tablesIn(text) : [];
+  // Con título, el archivo se llama como él; sin título, por la fecha.
+  const slug = titleSlug(text);
   return saveFile(
-    exportFileName(format, new Date(), 'respuesta'),
+    slug ? `${slug}.${format}` : exportFileName(format, new Date(), 'respuesta'),
     format,
     () => (format === 'docx' ? toDocx(text) : toXlsx(tables)),
     format === 'docx' ? `${text.length} car.` : `${tables.length} tablas`,

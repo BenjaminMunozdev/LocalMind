@@ -8,6 +8,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+import {fileRequest, type AnswerFormat} from '../lib/export/request';
 import {
   Alert,
   AppState,
@@ -266,9 +267,8 @@ const SAVE_STATUS_MS = 2500;
  * planilla (.xlsx) con una hoja por tabla. La app arma el archivo desde el
  * markdown: el modelo nunca lo escribe.
  */
-function SaveAnswerAction({text}: {text: string}) {
-  const s = useStyles(makeStyles);
-  const theme = useTheme();
+/** Guarda la respuesta y deja un rato el resultado a la vista. */
+function useSaveAnswer(text: string) {
   const [status, setStatus] = useState<Exclude<SaveResult, 'cancelled'> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -277,7 +277,7 @@ function SaveAnswerAction({text}: {text: string}) {
     }
   }, []);
 
-  const save = async (format: 'docx' | 'xlsx') => {
+  const save = async (format: AnswerFormat) => {
     const result = await saveAnswer(text, format);
     if (result === 'cancelled') {
       return;
@@ -288,6 +288,44 @@ function SaveAnswerAction({text}: {text: string}) {
     }
     timer.current = setTimeout(() => setStatus(null), SAVE_STATUS_MS);
   };
+  return {status, save};
+}
+
+/**
+ * El usuario pidió un Word o un Excel: la respuesta es el contenido y esta
+ * tarjeta lo guarda. Un Excel sin tablas no tiene qué guardar: queda ⤓.
+ */
+function ExportCard({text, format}: {text: string; format: AnswerFormat}) {
+  const s = useStyles(makeStyles);
+  const {status, save} = useSaveAnswer(text);
+  const hasTables = useMemo(() => format === 'docx' || tablesIn(text).length > 0, [text, format]);
+  if (!text.trim() || !hasTables) {
+    return null;
+  }
+  const label = format === 'docx' ? '▤ guardar como documento word' : '▦ guardar como planilla excel';
+  return (
+    <View style={s.gutter}>
+      <Pressable
+        testID="export-card"
+        onPress={() => save(format)}
+        accessibilityRole="button"
+        accessibilityLabel={label.slice(2)}
+        style={s.exportCard}>
+        <Text style={s.fileCardText}>{label}</Text>
+      </Pressable>
+      {status ? (
+        <Text style={s.note} testID="export-status">
+          {status === 'saved' ? 'guardado' : 'no se pudo guardar'}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function SaveAnswerAction({text}: {text: string}) {
+  const s = useStyles(makeStyles);
+  const theme = useTheme();
+  const {status, save} = useSaveAnswer(text);
 
   const ask = () => {
     const tables = tablesIn(text).length;
@@ -337,8 +375,11 @@ function ModelBlock({
   imagesModel,
   sources,
   last,
+  asked,
 }: {
   text: string;
+  /** El usuario pidió esta respuesta como archivo. */
+  asked?: AnswerFormat | null;
   cursor?: boolean;
   partial?: boolean;
   /** Mientras escribe: la velocidad en vivo, como texto. */
@@ -427,6 +468,7 @@ function ModelBlock({
           ) : null}
         </View>
       ) : null}
+      {!cursor && asked ? <ExportCard text={text} format={asked} /> : null}
       {!cursor && stats && statsOpen ? (
         <View style={s.statsCard} testID="stats-card">
           <Text style={s.statsText}>
@@ -619,8 +661,11 @@ function loadedPill(
 const RenderBlock = memo(function RenderBlockInner({
   block,
   last,
+  asked,
 }: {
   block: Block;
+  /** El mensaje anterior del usuario pedía un archivo. */
+  asked?: AnswerFormat | null;
   /** La última respuesta: lleva «regenerar». */
   last?: boolean;
 }) {
@@ -631,6 +676,7 @@ const RenderBlock = memo(function RenderBlockInner({
       return (
         <ModelBlock
           last={last}
+          asked={asked}
           text={block.text}
           partial={block.partial}
           stats={hasStats(block.stats) ? block.stats : null}
@@ -1699,6 +1745,20 @@ export default function Conversation({
     : null;
 
 
+  // Qué respuestas se pidieron como archivo: las que siguen a un mensaje que lo pide.
+  const askedFor = useMemo(() => {
+    const map = new Map<string, AnswerFormat>();
+    let asked: AnswerFormat | null = null;
+    for (const b of blocks) {
+      if (b.kind === 'user') {
+        asked = fileRequest(b.text);
+      } else if (b.kind === 'text' && asked) {
+        map.set(b.id, asked);
+      }
+    }
+    return map;
+  }, [blocks]);
+
   const usage = llm.contextUsage;
   const contextLabel =
     usage !== null && usage.total > 0 && usage.used / usage.total > CONTEXT_WARN
@@ -1803,7 +1863,12 @@ export default function Conversation({
               showsVerticalScrollIndicator={false}>
               <TurnActionsContext.Provider value={turnActions}>
                 {blocks.map(b => (
-                  <RenderBlock key={b.id} block={b} last={b.id === lastAnswerId} />
+                  <RenderBlock
+                    key={b.id}
+                    block={b}
+                    last={b.id === lastAnswerId}
+                    asked={askedFor.get(b.id)}
+                  />
                 ))}
               </TurnActionsContext.Provider>
               {isStreaming && streamReasoning !== '' && (
@@ -2005,6 +2070,15 @@ const makeStyles = (t: Theme) =>
       paddingHorizontal: layout.fileCard.padX,
     },
     fileCardText: {...type.label, color: t.text.secondary},
+    exportCard: {
+      alignSelf: 'flex-start',
+      marginTop: layout.composer.rowGap,
+      borderRadius: t.radii.userBubble,
+      borderWidth: hairline,
+      borderColor: t.bg.userBubble,
+      paddingVertical: layout.fileCard.padY,
+      paddingHorizontal: layout.fileCard.padX,
+    },
     userImage: {
       marginBottom: layout.composer.rowGap,
       width: layout.attachment.image,

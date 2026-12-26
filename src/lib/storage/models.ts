@@ -334,3 +334,43 @@ export function saveMmproj(modelFile: string, mmprojFile: string | null): void {
     // Sin guardar: el modelo carga sin lector, que es lo de antes.
   }
 }
+
+/* ─── Descargas de Hugging Face ─── */
+
+export interface PendingDownload {
+  /** Id del gestor de descargas de Android. */
+  id: string;
+  repo: string;
+  /** Ruta del archivo en el repo. */
+  file: string;
+  /** Nombre con que queda instalado (modelFileName). */
+  fileName: string;
+  size: number;
+}
+
+export function loadDownloads(): PendingDownload[] {
+  const s = ready();
+  if (!s) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(s.getString(KEYS.modelDownloads) ?? '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter(d => typeof d?.id === 'string' && typeof d?.fileName === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDownloads(list: PendingDownload[]): void {
+  const s = ready();
+  if (!s) {
+    return;
+  }
+  try {
+    s.set(KEYS.modelDownloads, JSON.stringify(list));
+  } catch {
+    // Sin guardar: la descarga sigue en Android, pero la app no la instalará sola.
+  }
+}

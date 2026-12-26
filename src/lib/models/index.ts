@@ -9,3 +9,5 @@ export * from './files';
 export * from './footprint';
 export * from './installed';
 export * from './mmproj';
+export * from './hf';
+export * from './download';

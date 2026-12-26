@@ -46,6 +46,8 @@ export const KEYS = {
   /** Rutas de .litertlm cuya GPU falló en este equipo: van directo a CPU. */
   litertGpuFailed: 'litert.gpuFailed',
   modelMmproj: 'models.mmproj',
+  /** Descargas de Hugging Face en curso, como un JSON. */
+  modelDownloads: 'models.downloads',
   /** CPU o GPU elegido por el usuario para cada .litertlm, por ruta. */
   litertBackendChoice: 'litert.backendChoice',
   /** API de búsqueda con clave elegida en ajustes; sin valor, búsqueda sin clave. */

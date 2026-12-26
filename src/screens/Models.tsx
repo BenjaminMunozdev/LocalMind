@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
+import {checkDownloads} from '../lib/models';
 import {confirmLoad} from '../lib/confirmLoad';
 import {isGpuOnlyModel, isLiteRtModel} from '../lib/engines/litert';
 import {switchModel} from '../lib/modelSwitch';
@@ -236,11 +237,14 @@ export default function Models({
   llm,
   onClose,
   onOpenCatalog,
+  onOpenDownload,
 }: {
   llm: UseLlamaModel;
   onClose: () => void;
   /** Lista completa de modelos de un proveedor. */
   onOpenCatalog: (providerId: string) => void;
+  /** Buscar y bajar un modelo de Hugging Face. */
+  onOpenDownload: () => void;
 }) {
   const s = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -256,11 +260,15 @@ export default function Models({
   // Se vuelve a pedir la lista en cada cambio: isLoaded es estado vivo.
   useEffect(() => {
     let cancelled = false;
-    listModels().then(found => {
-      if (!cancelled) {
-        setModels(found);
-      }
-    });
+    // Una descarga que terminó con la app cerrada se instala antes de listar.
+    checkDownloads()
+      .catch(() => [])
+      .then(() => listModels())
+      .then(found => {
+        if (!cancelled) {
+          setModels(found);
+        }
+      });
     // La memoria del proceso solo dice algo con un .gguf mapeado.
     if (!remoteActive) {
       refreshProcessMemory();
@@ -547,6 +555,13 @@ export default function Models({
       </ScrollView>
 
       <View style={s.footer}>
+        <Pressable
+          testID="open-download"
+          onPress={onOpenDownload}
+          style={({pressed}) => [s.import, pressed && s.pressed]}>
+          <Text style={s.importText}>↓ descargar de hugging face</Text>
+          <Text style={s.importHint}>buscar modelos</Text>
+        </Pressable>
         <Pressable
           onPress={() => llm.pickAndLoadModel()}
           style={({pressed}) => [s.import, pressed && s.pressed]}>

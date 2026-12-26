@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
           add(SharePackage())
           add(DocumentsPackage())
           add(PrintPackage())
+          add(DownloadsPackage())
         },
     )
   }

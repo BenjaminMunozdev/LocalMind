@@ -124,7 +124,7 @@ function makeLlm(over: Partial<UseLlamaModel> = {}): UseLlamaModel {
 async function mount(llm: UseLlamaModel, onClose = () => {}) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(<Models llm={llm} onClose={onClose} onOpenCatalog={() => {}} />);
+    tree = ReactTestRenderer.create(<Models llm={llm} onClose={onClose} onOpenCatalog={() => {}} onOpenDownload={() => {}} />);
   });
   return tree;
 }
@@ -501,7 +501,7 @@ describe('Modelos', () => {
     const llm = makeLlm();
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
-      tree = ReactTestRenderer.create(<Models llm={llm} onClose={() => {}} onOpenCatalog={() => {}} />);
+      tree = ReactTestRenderer.create(<Models llm={llm} onClose={() => {}} onOpenCatalog={() => {}} onOpenDownload={() => {}} />);
     });
     expect(llm.listModels).toHaveBeenCalledTimes(1);
 
@@ -511,6 +511,7 @@ describe('Modelos', () => {
           llm={{...llm, modelsVersion: 1}}
           onClose={() => {}}
           onOpenCatalog={() => {}}
+          onOpenDownload={() => {}}
         />,
       );
     });

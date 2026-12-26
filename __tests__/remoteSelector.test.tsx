@@ -93,7 +93,7 @@ async function mountModels(llm: UseLlamaModel) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
-      <Models llm={llm} onClose={onClose} onOpenCatalog={onOpenCatalog} />,
+      <Models llm={llm} onClose={onClose} onOpenCatalog={onOpenCatalog} onOpenDownload={() => {}} />,
     );
   });
   mounted.push(tree);

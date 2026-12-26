@@ -89,6 +89,14 @@ NativeModules.LocalMindPrint = {
   printHtml: jest.fn(async () => true),
 };
 
+// Descargas de modelos con el gestor de Android.
+NativeModules.LocalMindDownloads = {
+  enqueue: jest.fn(async () => '7'),
+  query: jest.fn(async () => ({status: 'running', bytes: 0, total: 0, reason: 0})),
+  cancel: jest.fn(async () => true),
+  isMetered: jest.fn(async () => false),
+};
+
 // El texto de un .docx o .xlsx adjunto.
 NativeModules.LocalMindDocuments = {
   extractText: jest.fn(async () => ({text: '# Informe\n\nVentas de enero: 120.', truncated: false})),
@@ -170,12 +178,18 @@ jest.mock('react-native-blob-util', () => ({
   __esModule: true,
   default: {
     fs: {
-      dirs: {CacheDir: '/mock/cache', DocumentDir: '/mock/documents'},
+      dirs: {
+        CacheDir: '/mock/cache',
+        DocumentDir: '/mock/documents',
+        DownloadDir: '/mock/external/Download',
+      },
       exists: jest.fn(async () => false),
       ls: jest.fn(async () => []),
       unlink: jest.fn(async () => {}),
       mkdir: jest.fn(async () => {}),
       cp: jest.fn(async () => {}),
+      mv: jest.fn(async () => {}),
+      df: jest.fn(async () => ({internal_free: String(64 * 1024 ** 3)})),
       writeFile: jest.fn(async () => {}),
       readFile: jest.fn(async () => {
         throw new Error('no existe');

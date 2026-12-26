@@ -8,6 +8,7 @@ import {BackHandler, View, StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {useLlamaModel} from './src/hooks/useLlamaModel';
 import Catalog from './src/screens/Catalog';
+import Download from './src/screens/Download';
 import ChessScreen from './src/screens/Chess';
 import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
@@ -27,6 +28,7 @@ export type Screen =
   | 'conversation'
   | 'models'
   | 'catalog'
+  | 'download'
   | 'settings'
   | 'provider'
   | 'log'
@@ -112,6 +114,8 @@ function Shell() {
     setScreen('catalog');
   }, []);
   const leaveCatalog = useCallback(() => setScreen('models'), []);
+  // Hugging Face también sale del selector y vuelve a él.
+  const openDownload = useCallback(() => setScreen('download'), []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -134,7 +138,7 @@ function Shell() {
         leaveProvider();
         return true;
       }
-      if (screen === 'catalog') {
+      if (screen === 'catalog' || screen === 'download') {
         leaveCatalog();
         return true;
       }
@@ -177,7 +181,12 @@ function Shell() {
       </View>
       {screen === 'chess' && <ChessScreen llm={llm} onClose={goBack} />}
       {screen === 'models' && (
-        <Models llm={llm} onClose={goBack} onOpenCatalog={openCatalog} />
+        <Models
+          llm={llm}
+          onClose={goBack}
+          onOpenCatalog={openCatalog}
+          onOpenDownload={openDownload}
+        />
       )}
       {screen === 'catalog' && catalogId !== null && (
         <Catalog
@@ -188,6 +197,7 @@ function Shell() {
           onPicked={goBack}
         />
       )}
+      {screen === 'download' && <Download onClose={leaveCatalog} />}
       {screen === 'settings' && (
         <Settings
           llm={llm}

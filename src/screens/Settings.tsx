@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Linking,
   Pressable,
   ScrollView,
@@ -936,258 +937,262 @@ export default function Settings({
         </View>
       </View>
 
-      <ScrollView
-        style={s.fill}
-        contentContainerStyle={[
-          s.content,
-          {paddingBottom: insets.bottom + layout.settingsUi.bottom},
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <Section label="APARIENCIA">
-          <View style={[s.card, s.themeCard]}>
-            <ThemePicker />
-          </View>
-          {/* Las mismas para todos los temas. */}
-          <DecorationsCard onArrange={onArrangeDecor} />
-          <WallpaperCard />
-        </Section>
+      {/* Con la app a pantalla completa, Android ya no achica la ventana al
+          abrir el teclado: sin esto tapaba los campos de abajo (el token). */}
+      <KeyboardAvoidingView style={s.fill} behavior="padding">
+        <ScrollView
+          style={s.fill}
+          contentContainerStyle={[
+            s.content,
+            {paddingBottom: insets.bottom + layout.settingsUi.bottom},
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <Section label="APARIENCIA">
+            <View style={[s.card, s.themeCard]}>
+              <ThemePicker />
+            </View>
+            {/* Las mismas para todos los temas. */}
+            <DecorationsCard onArrange={onArrangeDecor} />
+            <WallpaperCard />
+          </Section>
 
-        <Section label="GENERACIÓN">
-          <View style={s.card}>
-            <TemperatureRow
-              value={settings.temperature}
-              onCommit={temperature => updateSettings({temperature})}
-              note={
-                litert
-                  ? 'con LiteRT, cambiarla rehace la conversación del motor y el siguiente mensaje vuelve a procesar el historial'
-                  : null
-              }
-            />
-            <SwitchRow
-              testID="thinking-toggle"
-              label="razonamiento"
-              help={thinkingHelp}
-              on={settings.enableThinking}
-              onToggle={() =>
-                updateSettings({enableThinking: !settings.enableThinking})
-              }
-            />
-          </View>
-        </Section>
+          <Section label="GENERACIÓN">
+            <View style={s.card}>
+              <TemperatureRow
+                value={settings.temperature}
+                onCommit={temperature => updateSettings({temperature})}
+                note={
+                  litert
+                    ? 'con LiteRT, cambiarla rehace la conversación del motor y el siguiente mensaje vuelve a procesar el historial'
+                    : null
+                }
+              />
+              <SwitchRow
+                testID="thinking-toggle"
+                label="razonamiento"
+                help={thinkingHelp}
+                on={settings.enableThinking}
+                onToggle={() =>
+                  updateSettings({enableThinking: !settings.enableThinking})
+                }
+              />
+            </View>
+          </Section>
 
-        {/*
-          Estos dos son de los motores locales (llama.rn y LiteRT-LM): con un
-          modelo remoto no hay nada a lo que aplicarlos. Se pueden tocar
-          igual, y se usan al volver a cargar un modelo local.
-        */}
-        <Section label="MOTOR LOCAL · .GGUF · .LITERTLM">
-          {llm.activeModel?.kind === 'remote' && (
-            <Text testID="local-only-note" style={s.localNote}>
-              no aplican al modelo activo, que es remoto. se usan al cargar un
-              modelo local
-            </Text>
-          )}
-          <View style={s.card}>
-            <View style={[s.row, s.ctxRow, s.rowDivider]}>
-              <View style={s.controlRowCenter}>
-                <Text style={s.controlLabel}>ventana de contexto</Text>
-                <View style={s.stepper}>
-                  <Pressable
-                    testID="ctx-down"
-                    onPress={() => stepContext(-1)}
-                    accessibilityRole="button"
-                    accessibilityLabel="reducir la ventana"
-                    style={s.stepButton}>
-                    <Text style={s.step}>−</Text>
-                  </Pressable>
-                  <Text style={s.stepValue} testID="ctx-value">
-                    {tokensLabel(contextTokens)}
-                  </Text>
-                  <Pressable
-                    testID="ctx-up"
-                    onPress={() => stepContext(1)}
-                    accessibilityRole="button"
-                    accessibilityLabel="aumentar la ventana"
-                    style={s.stepButton}>
-                    <Text style={s.step}>+</Text>
-                  </Pressable>
+          {/*
+            Estos dos son de los motores locales (llama.rn y LiteRT-LM): con un
+            modelo remoto no hay nada a lo que aplicarlos. Se pueden tocar
+            igual, y se usan al volver a cargar un modelo local.
+          */}
+          <Section label="MOTOR LOCAL · .GGUF · .LITERTLM">
+            {llm.activeModel?.kind === 'remote' && (
+              <Text testID="local-only-note" style={s.localNote}>
+                no aplican al modelo activo, que es remoto. se usan al cargar un
+                modelo local
+              </Text>
+            )}
+            <View style={s.card}>
+              <View style={[s.row, s.ctxRow, s.rowDivider]}>
+                <View style={s.controlRowCenter}>
+                  <Text style={s.controlLabel}>ventana de contexto</Text>
+                  <View style={s.stepper}>
+                    <Pressable
+                      testID="ctx-down"
+                      onPress={() => stepContext(-1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="reducir la ventana"
+                      style={s.stepButton}>
+                      <Text style={s.step}>−</Text>
+                    </Pressable>
+                    <Text style={s.stepValue} testID="ctx-value">
+                      {tokensLabel(contextTokens)}
+                    </Text>
+                    <Pressable
+                      testID="ctx-up"
+                      onPress={() => stepContext(1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="aumentar la ventana"
+                      style={s.stepButton}>
+                      <Text style={s.step}>+</Text>
+                    </Pressable>
+                  </View>
                 </View>
+                {litert ? (
+                  <Text testID="litert-ctx-note" style={s.help}>
+                    {contextTokens} tokens{isAuto ? ' · automático' : ''} · LiteRT
+                    la reserva entera al cargar y no se ajusta a la memoria libre;
+                    si se llena, la respuesta se corta y lo dice · se aplica al
+                    cargar el modelo
+                  </Text>
+                ) : (
+                  <Text style={s.help}>
+                    {isAuto ? 'hasta ' : ''}
+                    {contextTokens} tokens
+                    {isAuto ? ' · automático: baja si falta memoria libre' : ''} ·
+                    se aplica al cargar el modelo
+                  </Text>
+                )}
               </View>
-              {litert ? (
-                <Text testID="litert-ctx-note" style={s.help}>
-                  {contextTokens} tokens{isAuto ? ' · automático' : ''} · LiteRT
-                  la reserva entera al cargar y no se ajusta a la memoria libre;
-                  si se llena, la respuesta se corta y lo dice · se aplica al
-                  cargar el modelo
-                </Text>
+              <SwitchRow
+                testID="keepalive-toggle"
+                label="mantener vivo en segundo plano"
+                help={keepAliveHelp}
+                on={settings.keepAlive}
+                onToggle={() => updateSettings({keepAlive: !settings.keepAlive})}
+              />
+            </View>
+          </Section>
+
+          <Section label="SYSTEM PROMPT">
+            <View style={[s.card, s.cardPad, s.promptCard]}>
+              {editing ? (
+                <TextInput
+                  testID="prompt-input"
+                  style={s.promptInput}
+                  value={promptText}
+                  onChangeText={setDraft}
+                  maxLength={MAX_PROMPT_CHARS}
+                  multiline
+                  autoFocus
+                  selectionColor={theme.text.secondary}
+                  textAlignVertical="top"
+                />
               ) : (
-                <Text style={s.help}>
-                  {isAuto ? 'hasta ' : ''}
-                  {contextTokens} tokens
-                  {isAuto ? ' · automático: baja si falta memoria libre' : ''} ·
-                  se aplica al cargar el modelo
+                <Text style={s.prompt} numberOfLines={3}>
+                  {promptText}
                 </Text>
               )}
+              <View style={s.controlRowCenter}>
+                <Text style={s.meta}>
+                  {promptText.length} / {MAX_PROMPT_CHARS} car.
+                </Text>
+                <Pressable
+                  testID="prompt-edit"
+                  onPress={togglePrompt}
+                  accessibilityRole="button"
+                  style={s.editPill}>
+                  <Text style={s.editText}>{editing ? 'listo' : 'editar'}</Text>
+                </Pressable>
+              </View>
             </View>
-            <SwitchRow
-              testID="keepalive-toggle"
-              label="mantener vivo en segundo plano"
-              help={keepAliveHelp}
-              on={settings.keepAlive}
-              onToggle={() => updateSettings({keepAlive: !settings.keepAlive})}
-            />
-          </View>
-        </Section>
+          </Section>
 
-        <Section label="SYSTEM PROMPT">
-          <View style={[s.card, s.cardPad, s.promptCard]}>
-            {editing ? (
-              <TextInput
-                testID="prompt-input"
-                style={s.promptInput}
-                value={promptText}
-                onChangeText={setDraft}
-                maxLength={MAX_PROMPT_CHARS}
-                multiline
-                autoFocus
-                selectionColor={theme.text.secondary}
-                textAlignVertical="top"
-              />
-            ) : (
-              <Text style={s.prompt} numberOfLines={3}>
-                {promptText}
-              </Text>
-            )}
-            <View style={s.controlRowCenter}>
-              <Text style={s.meta}>
-                {promptText.length} / {MAX_PROMPT_CHARS} car.
-              </Text>
+          <Section label="MEMORIA">
+            <View style={s.card}>
               <Pressable
-                testID="prompt-edit"
-                onPress={togglePrompt}
+                testID="open-memory"
+                onPress={onOpenMemory}
                 accessibilityRole="button"
-                style={s.editPill}>
-                <Text style={s.editText}>{editing ? 'listo' : 'editar'}</Text>
+                style={({pressed}) => [s.row, pressed && s.pressed]}>
+                <View style={s.controlRow}>
+                  <Text style={s.controlLabel}>lo que los modelos saben de ti</Text>
+                  <Text style={s.actionText}>ver</Text>
+                </View>
+                <Text style={s.help}>
+                  datos que reciben en cada conversación. puedes editarlos y borrarlos
+                </Text>
               </Pressable>
             </View>
-          </View>
-        </Section>
-
-        <Section label="MEMORIA">
-          <View style={s.card}>
-            <Pressable
-              testID="open-memory"
-              onPress={onOpenMemory}
-              accessibilityRole="button"
-              style={({pressed}) => [s.row, pressed && s.pressed]}>
-              <View style={s.controlRow}>
-                <Text style={s.controlLabel}>lo que los modelos saben de ti</Text>
-                <Text style={s.actionText}>ver</Text>
-              </View>
-              <Text style={s.help}>
-                datos que reciben en cada conversación. puedes editarlos y borrarlos
-              </Text>
-            </Pressable>
-          </View>
-        </Section>
-
-        <Section label="BÚSQUEDA WEB">
-          <SearchSection />
-        </Section>
-
-        <Section label="HUGGING FACE">
-          <HfTokenSection />
-        </Section>
-
-        <Section label="PROVEEDORES">
-          <View style={s.card}>
-            {providers.map(p => (
-              <ProviderRow
-                key={p.id}
-                provider={p}
-                keyState={keyStates[p.id]}
-                onPress={() => onOpenProvider(p.id)}
-              />
-            ))}
-            {(providers.length === 0 || providers.length < MAX_PROVIDERS) && (
-              <View style={[s.cardPad, s.providerFoot]}>
-                {providers.length === 0 && (
-                  <Text style={s.providerEmpty}>
-                    ninguno todavía. cualquier API compatible con la de OpenAI:
-                    openrouter, groq, gemini o un ollama propio
-                  </Text>
-                )}
-                {providers.length < MAX_PROVIDERS && (
-                  <Pressable
-                    testID="add-provider"
-                    onPress={() => onOpenProvider(null)}
-                    accessibilityRole="button"
-                    style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
-                    <Text style={s.primaryText}>+ añadir proveedor</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </View>
-        </Section>
-
-        {providers.length > 0 && (
-          <Section label="RESPALDO">
-            <FallbackSection />
           </Section>
-        )}
 
-        <Section label="COMPARTIR">
-          <View style={s.card}>
-            <SwitchRow
-              testID="share-new-chat"
-              label="abrir en una conversación nueva"
-              help={
-                shareToNew
-                  ? 'lo que compartas desde otra app empieza una conversación nueva, escrito en el cuadro'
-                  : 'lo que compartas desde otra app queda escrito en el cuadro de la conversación abierta'
-              }
-              on={shareToNew}
-              onToggle={() => {
-                saveShareToNew(!shareToNew);
-                setShareToNew(!shareToNew);
-              }}
-            />
-          </View>
-        </Section>
+          <Section label="BÚSQUEDA WEB">
+            <SearchSection />
+          </Section>
 
-        <Section label="REGISTRO">
-          <View style={s.card}>
-            <Pressable
-              testID="open-log"
-              onPress={onOpenLog}
-              accessibilityRole="button"
-              style={({pressed}) => [s.row, pressed && s.pressed]}>
-              <View style={s.controlRow}>
-                <Text style={s.controlLabel}>lo que hizo la app</Text>
-                <Text style={s.actionText}>ver</Text>
-              </View>
-              <Text style={s.help}>
-                búsquedas, cargas de modelo, respuestas y avisos de esta sesión
-              </Text>
-            </Pressable>
-          </View>
-        </Section>
+          <Section label="HUGGING FACE">
+            <HfTokenSection />
+          </Section>
 
-        <View style={s.noteRow}>
-          <View style={s.noteIcon}>
-            <Icon name="lock" size={icon.inline} tint={theme.text.tertiary} />
+          <Section label="PROVEEDORES">
+            <View style={s.card}>
+              {providers.map(p => (
+                <ProviderRow
+                  key={p.id}
+                  provider={p}
+                  keyState={keyStates[p.id]}
+                  onPress={() => onOpenProvider(p.id)}
+                />
+              ))}
+              {(providers.length === 0 || providers.length < MAX_PROVIDERS) && (
+                <View style={[s.cardPad, s.providerFoot]}>
+                  {providers.length === 0 && (
+                    <Text style={s.providerEmpty}>
+                      ninguno todavía. cualquier API compatible con la de OpenAI:
+                      openrouter, groq, gemini o un ollama propio
+                    </Text>
+                  )}
+                  {providers.length < MAX_PROVIDERS && (
+                    <Pressable
+                      testID="add-provider"
+                      onPress={() => onOpenProvider(null)}
+                      accessibilityRole="button"
+                      style={({pressed}) => [s.primary, pressed && s.primaryPressed]}>
+                      <Text style={s.primaryText}>+ añadir proveedor</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </View>
+          </Section>
+
+          {providers.length > 0 && (
+            <Section label="RESPALDO">
+              <FallbackSection />
+            </Section>
+          )}
+
+          <Section label="COMPARTIR">
+            <View style={s.card}>
+              <SwitchRow
+                testID="share-new-chat"
+                label="abrir en una conversación nueva"
+                help={
+                  shareToNew
+                    ? 'lo que compartas desde otra app empieza una conversación nueva, escrito en el cuadro'
+                    : 'lo que compartas desde otra app queda escrito en el cuadro de la conversación abierta'
+                }
+                on={shareToNew}
+                onToggle={() => {
+                  saveShareToNew(!shareToNew);
+                  setShareToNew(!shareToNew);
+                }}
+              />
+            </View>
+          </Section>
+
+          <Section label="REGISTRO">
+            <View style={s.card}>
+              <Pressable
+                testID="open-log"
+                onPress={onOpenLog}
+                accessibilityRole="button"
+                style={({pressed}) => [s.row, pressed && s.pressed]}>
+                <View style={s.controlRow}>
+                  <Text style={s.controlLabel}>lo que hizo la app</Text>
+                  <Text style={s.actionText}>ver</Text>
+                </View>
+                <Text style={s.help}>
+                  búsquedas, cargas de modelo, respuestas y avisos de esta sesión
+                </Text>
+              </Pressable>
+            </View>
+          </Section>
+
+          <View style={s.noteRow}>
+            <View style={s.noteIcon}>
+              <Icon name="lock" size={icon.inline} tint={theme.text.tertiary} />
+            </View>
+            <Text style={s.note}>
+              Un modelo local (.gguf o .litertlm) corre en el teléfono: lo que
+              escribas no sale de él, salvo las búsquedas web que pida el modelo.
+              Con un modelo remoto, cada mensaje viaja a su proveedor junto con
+              toda la conversación. Las claves de API se guardan cifradas con el
+              Keystore; las conversaciones, en disco local y sin cifrar.
+            </Text>
           </View>
-          <Text style={s.note}>
-            Un modelo local (.gguf o .litertlm) corre en el teléfono: lo que
-            escribas no sale de él, salvo las búsquedas web que pida el modelo.
-            Con un modelo remoto, cada mensaje viaja a su proveedor junto con
-            toda la conversación. Las claves de API se guardan cifradas con el
-            Keystore; las conversaciones, en disco local y sin cifrar.
-          </Text>
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

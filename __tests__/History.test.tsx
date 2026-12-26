@@ -249,16 +249,16 @@ describe('Historial', () => {
     const row = tree.root.findByProps({testID: 'session-c-1'});
 
     expect(textOf(tree)).toContain(
-      'mantén pulsada una fila para marcarla como favorita o borrarla',
+      'mantén pulsada una fila para marcarla como favorita, exportarla o borrarla',
     );
 
     await ReactTestRenderer.act(async () => {
       row.props.onLongPress();
     });
     const [, , options] = spy.mock.calls[0] as any;
-    expect(options.map((b: any) => b.text)).toEqual(['cancelar', 'borrar', '★ favorito']);
+    expect(options.map((b: any) => b.text)).toEqual(['borrar', 'exportar', '★ favorito']);
     await ReactTestRenderer.act(async () => {
-      options[1].onPress();
+      options[0].onPress();
     });
     expect(llm.deleteConversation).not.toHaveBeenCalled();
 

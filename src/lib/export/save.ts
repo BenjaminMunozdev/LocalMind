@@ -1,5 +1,5 @@
 /**
- * Guardar una tabla o una respuesta exportada donde el usuario elija: se escribe en la
+ * Guardar una tabla, una respuesta o conversaciones exportadas donde el usuario elija: se escribe en la
  * caché, se abre el «guardar como» de Android (que copia el archivo al
  * lugar elegido) y se borra la copia de la caché.
  */
@@ -15,13 +15,14 @@ import {tr} from '../i18n';
 const fs = ReactNativeBlobUtil.fs;
 const EXPORT_DIR = `${fs.dirs.CacheDir}/exports`;
 
-export type ExportFormat = 'xlsx' | 'csv' | 'docx';
+export type ExportFormat = 'xlsx' | 'csv' | 'docx' | 'json';
 export type SaveResult = 'saved' | 'cancelled' | 'failed';
 
 const MIME: Record<ExportFormat, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  json: 'application/json',
 };
 
 /** «tabla-2026-12-20-2215.xlsx»: el nombre que propone el diálogo. */
@@ -33,7 +34,7 @@ export function exportFileName(format: ExportFormat, now: Date, prefix = tr('exp
   return `${prefix}-${stamp}.${format}`;
 }
 
-export function saveTable(table: PlainTable, format: Exclude<ExportFormat, 'docx'>): Promise<SaveResult> {
+export function saveTable(table: PlainTable, format: 'xlsx' | 'csv'): Promise<SaveResult> {
   return saveFile(
     exportFileName(format, new Date()),
     format,
@@ -58,6 +59,16 @@ export function saveAnswer(text: string, format: 'docx' | 'xlsx'): Promise<SaveR
     format,
     () => (format === 'docx' ? toDocx(text) : toXlsx(tables)),
     format === 'docx' ? `${text.length} car.` : `${tables.length} tablas`,
+  );
+}
+
+/** Conversaciones exportadas (ver chats/transfer). */
+export function saveChats(json: string, count: number): Promise<SaveResult> {
+  return saveFile(
+    exportFileName('json', new Date(), tr('exportar.conversaciones')),
+    'json',
+    () => json,
+    `${count} conversaciones`,
   );
 }
 

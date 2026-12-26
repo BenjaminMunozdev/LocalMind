@@ -11,10 +11,13 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {
+  MAX_SESSIONS,
   MAX_TOTAL_BYTES,
   type ChatIndex,
   type SessionMeta,
 } from '../lib/chats';
+import {exportChats, pickAndImportChats} from '../lib/chats/transfer';
+import {saveChats} from '../lib/export/save';
 import {historyGroup, historyWhen, relativeTime, type HistoryGroup} from '../lib/time';
 import Icon from '../components/Icon';
 import {useStyles, useTheme} from '../components/ThemeProvider';
@@ -163,12 +166,59 @@ export default function History({
     [llm],
   );
 
-  // Mantener pulsada una fila: marcarla como favorita (o quitarla) o borrarla.
+  const exportSessions = useCallback((sessions: SessionMeta[]) => {
+    const save = async () => {
+      const result = await exportChats(sessions)
+        .then(json => saveChats(json, sessions.length))
+        .catch(() => 'failed' as const);
+      if (result !== 'cancelled') {
+        Alert.alert(
+          tr('historial.exportar_conversaciones'),
+          result === 'saved' ? tr('chat.guardado') : tr('comun.no_se_pudo_guardar'),
+        );
+      }
+    };
+    Alert.alert(tr('historial.exportar_conversaciones'), tr('historial.exportar_aviso'), [
+      {text: tr('comun.cancelar'), style: 'cancel'},
+      {text: tr('historial.exportar'), onPress: save},
+    ]);
+  }, []);
+
+  const importSessions = useCallback(async () => {
+    let message: string;
+    try {
+      const result = await pickAndImportChats();
+      if (!result) {
+        return;
+      }
+      setIndex(llm.listConversations());
+      message = [
+        tr('historial.importadas', {n: result.added}),
+        result.repeated > 0 && tr('historial.importar_repetidas', {n: result.repeated}),
+        result.failed > 0 && tr('historial.importar_fallidas', {n: result.failed}),
+        result.full > 0 &&
+          tr('historial.importar_no_caben', {
+            n: result.full,
+            tope: MAX_SESSIONS,
+            max: size(MAX_TOTAL_BYTES),
+          }),
+      ]
+        .filter(Boolean)
+        .join('\n');
+    } catch (e) {
+      console.warn(`[importar] ${String(e)}`);
+      message = tr('historial.importar_no_sirve');
+    }
+    Alert.alert(tr('historial.importar_conversaciones'), message);
+  }, [llm]);
+
+  // Mantener pulsada una fila: favorita (o quitarla), exportarla o borrarla.
+  // Android admite tres botones: se cierra tocando fuera.
   const handleOptions = useCallback(
     (session: SessionMeta) => {
       Alert.alert(session.title, undefined, [
-        {text: tr('comun.cancelar'), style: 'cancel'},
         {text: tr('comun.borrar'), style: 'destructive', onPress: () => confirmDelete(session)},
+        {text: tr('historial.exportar'), onPress: () => exportSessions([session])},
         {
           text: session.favorite ? tr('historial.quitar_de_favoritos') : tr('historial.favorito'),
           onPress: () => {
@@ -176,9 +226,9 @@ export default function History({
             setIndex(llm.listConversations());
           },
         },
-      ]);
+      ], {cancelable: true});
     },
-    [llm, confirmDelete],
+    [llm, confirmDelete, exportSessions],
   );
 
   // Con la conversación abierta vacía no hay nada que archivar: solo vuelve.
@@ -284,6 +334,25 @@ export default function History({
         )}
       </ScrollView>
 
+      <View style={s.transfer}>
+        {count > 0 && (
+          <Pressable
+            testID="export-all"
+            onPress={() => exportSessions(index.sessions)}
+            accessibilityRole="button"
+            style={s.action}>
+            <Text style={s.actionText}>{tr('historial.exportar_todo')}</Text>
+          </Pressable>
+        )}
+        <Pressable
+          testID="import-chats"
+          onPress={importSessions}
+          accessibilityRole="button"
+          style={s.action}>
+          <Text style={s.actionText}>{tr('historial.importar')}</Text>
+        </Pressable>
+      </View>
+
       <Text
         style={[
           s.footer,
@@ -373,6 +442,13 @@ const makeStyles = (t: Theme) =>
     meta: {...type.label, color: t.text.tertiary},
 
     emptyText: {...type.secondary, color: t.text.tertiary, marginTop: H.groupTop},
+
+    transfer: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: H.groupTop,
+      paddingHorizontal: H.groupLabelIndent,
+    },
 
     footer: {
       ...type.label,

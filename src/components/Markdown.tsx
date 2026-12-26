@@ -12,7 +12,7 @@ import {
 import CopyAction from './CopyAction';
 import Icon from './Icon';
 import {useStyles, useTheme} from './ThemeProvider';
-import {saveTable, type ExportFormat, type SaveResult} from '../lib/export/save';
+import {saveTable, type SaveResult} from '../lib/export/save';
 import {plainTable, toTsv} from '../lib/export/table';
 import {copyText} from '../lib/clipboard';
 import type {Align, ListItem, MdBlock} from '../lib/markdown/blocks';
@@ -230,7 +230,7 @@ function TableActions({table}: {table: ReturnType<typeof plainTable>}) {
     }
   }, []);
 
-  const save = async (format: Exclude<ExportFormat, 'docx'>) => {
+  const save = async (format: 'xlsx' | 'csv') => {
     const result = await saveTable(table, format);
     if (result === 'cancelled') {
       return;

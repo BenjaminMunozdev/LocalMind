@@ -16,6 +16,8 @@ import {KEYS} from '../storage/kv';
 import {ready} from '../storage/schema';
 import {
   EMPTY_INDEX,
+  MAX_SESSIONS,
+  MAX_TOTAL_BYTES,
   enforceBudget,
   isStoredBlock,
   isStoredMessage,
@@ -242,6 +244,35 @@ export function setSessionFavorite(id: string, favorite: boolean): ChatIndex {
     return next;
   } catch {
     return loadIndex();
+  }
+}
+
+/**
+ * Suma una conversación importada, sin tocar las que hay: si ya está no se
+ * reemplaza, y si no cabe en el tope no entra.
+ */
+export function addSession(meta: SessionMeta, json: string): 'added' | 'repeated' | 'full' | 'failed' {
+  const s = ready();
+  if (!s) {
+    return 'failed';
+  }
+  try {
+    const index = readIndex(s);
+    if (index.sessions.some(m => m.id === meta.id)) {
+      return 'repeated';
+    }
+    const total = index.sessions.reduce((sum, m) => sum + m.bytes, meta.bytes);
+    if (index.sessions.length >= MAX_SESSIONS || total > MAX_TOTAL_BYTES) {
+      return 'full';
+    }
+    // La abierta y todavía vacía no está en el índice: con su mismo id, el
+    // próximo guardado pisaría la importada.
+    const id = s.getString(KEYS.chatCurrent) === meta.id ? newSessionId() : meta.id;
+    s.set(KEYS.chatSession + id, json);
+    writeIndex(s, {...index, sessions: [...index.sessions, {...meta, id}]});
+    return 'added';
+  } catch {
+    return 'failed';
   }
 }
 

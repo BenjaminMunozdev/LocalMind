@@ -20,11 +20,13 @@ const NOTES: Record<AnswerFormat, string> = {
   docx:
     'La app convierte tu respuesta en un archivo Word que el usuario guarda. ' +
     'Escribe solo el contenido del documento, empezando por un título con #, ' +
-    'y usa subtítulos, listas y tablas en markdown. No digas que no puedes crear archivos.',
+    'y usa subtítulos, listas y tablas en markdown. ' +
+    'No expliques cómo copiarlo a Word ni digas que no puedes crear archivos.',
   xlsx:
     'La app convierte las tablas de tu respuesta en una planilla Excel que el usuario guarda. ' +
     'Pon los datos en tablas markdown, con encabezados, una tabla por hoja. ' +
-    'No digas que no puedes crear archivos.',
+    'Si el usuario no dio los datos, usa cifras de ejemplo realistas, nunca marcadores como $X,XXX. ' +
+    'No expliques cómo copiarlo a Excel ni digas que no puedes crear archivos.',
 };
 
 /**

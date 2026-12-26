@@ -143,6 +143,12 @@ describe('el turno', () => {
     expect(history[1]).toEqual({role: 'user', content: 'resume https://otro.cl', files: [DOC]});
     expect(sent[1].content).toContain('ver https://ejemplo.cl');
     expect(readLink).not.toHaveBeenCalled();
+
+    // La pregunta siguiente, sin adjunto: el documento sigue y no se busca antes.
+    await createTurnCoordinator(deps).run({text: '¿cuánto cuesta el dólar hoy?', onToken: () => {}});
+    expect(deps.search).not.toHaveBeenCalled();
+    expect(sent.at(-1)?.content).toBe('¿cuánto cuesta el dólar hoy?');
+    expect(sent[1].content).toContain('ver https://ejemplo.cl');
   });
 });
 

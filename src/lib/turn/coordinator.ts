@@ -422,8 +422,9 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     try {
       /* ── Enlace del usuario: la app lo lee antes de preguntar ── */
 
-      // Con un documento, la pregunta es sobre él: ni enlaces ni búsqueda previa.
-      const attached = (images?.length ?? 0) > 0 || (files?.length ?? 0) > 0;
+      // Con un documento en la conversación, la pregunta suele ser sobre él:
+      // ni enlaces ni búsqueda previa. El modelo todavía puede pedir una.
+      const attached = (images?.length ?? 0) > 0 || filePaths.length > 0;
       const link = useBuiltInSearch && !attached ? linkIn(text) : null;
       if (link && deps.readLink) {
         const reading = linkFeedback(linkHost(link));

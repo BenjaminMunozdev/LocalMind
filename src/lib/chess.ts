@@ -19,7 +19,7 @@ import {tr} from './i18n';
 
 export type Side = 'w' | 'b';
 
-export const sideName = (side: Side): string => (side === 'w' ? 'blancas' : 'negras');
+export const sideName = (side: Side): string => tr(side === 'w' ? 'ajedrez.blancas' : 'ajedrez.negras');
 
 /* ─── Piezas ─── */
 
@@ -325,7 +325,7 @@ export function chessMessages(
   rejected: string[] = [],
   analysis: MoveAnalysis = analyzeMoves(game),
 ): ChatMessage[] {
-  const side = sideName(game.turn());
+  const side = game.turn() === 'w' ? 'blancas' : 'negras';
   const history = game.history();
   const legal = analysis.moves
     .map(m => (m.note ? `${m.san} (${m.note})` : m.san))

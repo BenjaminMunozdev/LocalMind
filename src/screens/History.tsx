@@ -305,7 +305,7 @@ export default function History({
       ? (index.dropped === 1
           ? tr('historial.1_conversacion_antigua_salio_del')
           : tr('historial.conversaciones_antiguas_salieron_del_historial', {n: index.dropped})) +
-        `${index.droppedAt ? ` · ${relativeTime(index.droppedAt)}` : ''}. `
+        `${index.droppedAt ? ` · ${relativeTime(index.droppedAt).replace(/\.$/, '')}` : ''}. `
       : '';
   const footer = [
     count === 1 ? tr('historial.1_conversacion') : tr('historial.conversaciones', {n: count}),

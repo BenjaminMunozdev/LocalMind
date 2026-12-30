@@ -15,20 +15,35 @@ Desarrollado con ayuda de Claude Code, el asistente de programación de Anthropi
 - Usa la plantilla de chat del propio modelo y muestra aparte el razonamiento de los modelos que "piensan".
 - La generación sigue con la pantalla apagada: servicio en primer plano y *wake lock*, y el turno en curso se recupera si el sistema mata el proceso. Si Android cerró la app por falta de memoria, lo detecta al volver a abrirla: no recarga el modelo sola y reabre la conversación en la que estabas.
 
+- Busca y descarga modelos de Hugging Face desde la app. La descarga sigue aunque salgas, y antes de empezar avisa si el archivo puede no caber en la memoria. Los modelos que piden aceptar una licencia usan un token de lectura del usuario, guardado cifrado.
+
 **Motor remoto**
 - Cualquier proveedor con API compatible con OpenAI. Trae atajos para OpenRouter, Groq, Gemini y Ollama (este último por HTTPS, por ejemplo vía Tailscale).
 - Respuestas en streaming (SSE sobre XHR), con lista de modelos del proveedor, búsqueda y favoritos.
 - Las claves de API se guardan cifradas con el **Android Keystore** mediante un módulo nativo en Kotlin; nunca quedan en texto plano.
+- Modelos de respaldo: si el remoto falla antes de empezar a responder, sigue el siguiente de la lista.
 - Antes de enviar a la nube una conversación que hasta ese momento solo estaba en el dispositivo, la app lo pregunta.
 
 **Conversación**
 - Búsqueda web opcional: el modelo puede pedir una búsqueda (`[BUSCAR:consulta]`), la app la intercepta en el stream y le devuelve los resultados. Las preguntas sobre datos del día se buscan antes de llamar al modelo. Usa la clave del usuario si la configuró (You.com, Brave o Tavily), y si no, el nivel gratuito de You.com o DuckDuckGo.
+- Si el mensaje trae un enlace, la app lee la página y se la pasa al modelo.
 - Las respuestas se ven con markdown: títulos, listas, tablas, enlaces, bloques de código y LaTeX básico.
 - Las tablas se copian o se descargan en `.xlsx` o `.csv`.
 - Editar un mensaje o regenerar una respuesta.
-- Historial en un panel lateral que se abre deslizando a la derecha, con buscador, favoritos y títulos automáticos.
+- Historial en un panel lateral que se abre deslizando a la derecha, con buscador, favoritos y títulos automáticos. Guarda hasta 100 conversaciones, que se pueden exportar a un archivo e importar.
+- Memoria opcional: datos del usuario que el modelo recibe en cada conversación. El modelo puede guardarlos solo, y avisa cuando lo hace. De fábrica solo la usan los modelos del teléfono; con un proveedor remoto hay que permitirlo.
+- Compartir texto desde otras apps: queda escrito en el cuadro.
 - Copiar respuestas o bloques de código, entrada de varias líneas.
 - Ajedrez escondido: `/ajedrez` abre una partida contra el modelo, que solo puede elegir jugadas legales.
+
+**Documentos**
+- Adjunta `.docx`, `.xlsx` y `.pdf` con texto (no los escaneados). Si uno no cabe en la ventana de contexto, la app ofrece resumirlo por partes.
+- Guarda una respuesta como Word, PDF o Excel. También se puede pedir en el mensaje («hazme un word con…»), en español o en inglés.
+
+**Idiomas**
+- Interfaz en 19 idiomas: español, inglés, alemán, francés, italiano, ruso, turco, japonés, coreano, chino tradicional, hindi, bengalí, tamil, urdu, indonesio, malayo, tailandés, vietnamita y tagalo. Usa el del teléfono, o el que se elija en Ajustes.
+- Las traducciones se hicieron con IA y todavía no las ha revisado un hablante nativo. Las correcciones van en `src/locales/`.
+- El modelo recibe sus instrucciones en español si la app está en español, y en inglés en los demás idiomas.
 
 **Apariencia**
 - Seis temas: café, tsubaki, sumi, sakura, nami y matcha.
@@ -60,7 +75,7 @@ Las tres apps avisan antes de cargar que el modelo puede no caber. La diferencia
 
 ## Stack
 
-React Native 0.86 · TypeScript · llama.rn · LiteRT-LM · MMKV · Kotlin (módulos nativos: LiteRT-LM, Keystore, servicio en primer plano) · Jest
+React Native 0.86 · TypeScript · llama.rn · LiteRT-LM · MMKV · Kotlin (módulos nativos: LiteRT-LM, Keystore, servicio en primer plano, documentos, descargas) · Jest
 
 ## Ejecutar
 
@@ -73,7 +88,7 @@ npm run android    # compila e instala en el dispositivo conectado
 npm test           # pruebas
 ```
 
-Para el motor local, descarga un modelo `.gguf` o `.litertlm` (por ejemplo desde Hugging Face) y elígelo en la pantalla **Modelos**. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
+Para el motor local, abre la pantalla **Modelos** y descarga uno de Hugging Face, o importa un `.gguf` o `.litertlm` que ya tengas. Para el remoto, agrega un proveedor en **Ajustes** con su URL y tu clave.
 
 ## Créditos
 

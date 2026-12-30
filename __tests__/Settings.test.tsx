@@ -418,7 +418,7 @@ describe('Ajustes', () => {
 
     it('por defecto busca sin clave, y tocar recorre you.com, brave, tavily y vuelta', async () => {
       const tree = await mount(makeLlm());
-      const value = () => tree.root.findByProps({testID: 'search-api-value'}).props.children;
+      const value = () => tree.root.findByProps({testID: 'search-api-value'}).props.children.replace('\u200b\u00a0', '');
       expect(value()).toBe('sin clave');
       expect(textOf(tree)).toContain('duckduckgo');
 

@@ -95,6 +95,10 @@ export function saveMemorySwitches(
 
 const totalChars = (items: MemoryItem[]) => items.reduce((n, i) => n + i.text.length, 0);
 
+/** «user asks to be called Ana» sí es un dato: solo se descarta preguntar por algo. */
+const NOTHING_NEW =
+  /^(?:(?:none|null|n\/a)\.?$|(?:the )?user (?:is asking|asks|asked) (?:about|what|who|when|where|why|how|if|whether)\b)/i;
+
 /** Por qué no se pudo guardar un dato, o null si se guardó. */
 export type MemoryRefusal = 'vacío' | 'repetido' | 'lleno';
 
@@ -108,8 +112,8 @@ export function addMemoryItem(
   now = Date.now(),
 ): MemoryRefusal | null {
   const clean = text.replace(/\s+/g, ' ').trim().slice(0, MAX_MEMORY_ITEM_CHARS);
-  // Sin nada que guardar, Gemma E2B a veces escribe [REMEMBER: None].
-  if (!clean || (by === 'ia' && /^(none|null|n\/a)\.?$/i.test(clean))) {
+  // Sin nada que guardar, Gemma E2B a veces escribe [REMEMBER: None] o describe la pregunta.
+  if (!clean || (by === 'ia' && NOTHING_NEW.test(clean))) {
     return 'vacío';
   }
   const memory = loadMemory();

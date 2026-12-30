@@ -133,6 +133,9 @@ function linkText(text: string): string {
   return text.replace(/\*\*|__|`|~~/g, '');
 }
 
+/** Los escapes dentro de negrita, tachado y cursiva: «**\$5**» es «$5». */
+const unescape = (text: string) => text.replace(/\\([\\`*_$~|#[\]])/g, '$1');
+
 /** Divide la prosa en tramos con su estilo. */
 export function splitInline(text: string): Span[] {
   const spans: Span[] = [];
@@ -163,11 +166,11 @@ export function splitInline(text: string): Span[] {
     } else if (bare !== undefined) {
       spans.push({kind: 'link', text: bare, url: bare});
     } else if (strong !== undefined) {
-      spans.push({kind: 'strong', text: strong});
+      spans.push({kind: 'strong', text: unescape(strong)});
     } else if (strike !== undefined) {
-      spans.push({kind: 'strike', text: strike});
+      spans.push({kind: 'strike', text: unescape(strike)});
     } else {
-      spans.push({kind: 'em', text: em});
+      spans.push({kind: 'em', text: unescape(em)});
     }
     last = at + m[0].length;
   }

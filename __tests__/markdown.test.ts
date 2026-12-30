@@ -106,6 +106,7 @@ describe('en línea', () => {
       {kind: 'strike', text: 'no'},
       plain(' *sí*'),
     ]);
+    expect(splitInline('**\\$1.9 million**')).toEqual([{kind: 'strong', text: '$1.9 million'}]);
   });
 
   it('fórmulas en línea, y el dinero no es fórmula', () => {

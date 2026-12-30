@@ -2210,7 +2210,7 @@ const makeStyles = (t: Theme) =>
       ...type.greeting,
       color: t.text.primary,
       textAlign: 'center',
-      marginTop: layout.empty.greetingGap,
+      marginTop: layout.empty.greetingGap + type.greeting.marginTop,
     },
     emptyNote: {
       ...type.secondary,

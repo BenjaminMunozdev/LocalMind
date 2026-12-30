@@ -392,7 +392,15 @@ export const chessBoard = {
  */
 export const type = {
   /** 24 / 600 / 1.3 — saludo del estado vacío. */
-  greeting: {fontFamily: fontFamily.semibold, fontSize: 24, lineHeight: 31.2},
+  greeting: {
+    fontFamily: fontFamily.semibold,
+    fontSize: 24,
+    lineHeight: 31.2,
+    // Las vocales altas del hindi y el bengalí se salen del interlineado y
+    // Android las recorta: el relleno les da sitio y el margen lo compensa.
+    paddingTop: 6,
+    marginTop: -6,
+  },
   /** 16 / 600 — nombre del modelo en la cabecera. */
   headerTitle: {fontFamily: fontFamily.semibold, fontSize: 16},
   /** 16 / 400 / 1.45 — cuadro de texto y burbuja del usuario. */

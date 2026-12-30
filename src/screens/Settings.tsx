@@ -1309,6 +1309,7 @@ const makeStyles = (t: Theme) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'baseline',
+      gap: U.rowGap,
     },
     controlRowCenter: {
       flexDirection: 'row',
@@ -1316,7 +1317,7 @@ const makeStyles = (t: Theme) =>
       alignItems: 'center',
       gap: U.rowGap,
     },
-    controlLabel: {...type.body, color: t.text.primary},
+    controlLabel: {...type.body, color: t.text.primary, flexShrink: 1},
     value: {...type.body, fontFamily: fontFamily.semibold, color: t.text.primary},
     meta: {...type.label, color: t.text.tertiary},
     help: {...type.label, lineHeight: U.helpLineHeight, color: t.text.tertiary},

@@ -663,7 +663,7 @@ function SearchSection() {
               : searchNote()[api]}
           </Text>
         </View>
-        <Text style={s.searchValue} testID="search-api-value">
+        <Text style={s.searchValue} testID="search-api-value" textBreakStrategy="simple">
           {api ? searchLabel()[api] : tr('comun.sin_clave')}
         </Text>
         <Icon name="chevronRight" size={icon.inline} tint={theme.text.tertiary} />

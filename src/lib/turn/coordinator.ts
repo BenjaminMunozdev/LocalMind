@@ -27,13 +27,13 @@ import {
   trimHistory,
 } from '../chats';
 import {readAvailableMemory} from '../deviceMemory';
-import {PROMPT_EXAMPLE_QUERY} from '../prompt/defaults';
+import {PROMPT_EXAMPLE_QUERIES} from '../prompt/defaults';
 import {ProviderError, type ProviderErrorKind} from '../openai/errors';
 import {buildRequest, type MemoryForTurn} from '../prompt';
 import {
   CommandInterceptor,
   docNoSearchFeedback,
-  DOC_NO_SEARCH_MESSAGE,
+  docNoSearchMessage,
   failedFeedback,
   freshQuery,
   linkFailedFeedback,
@@ -343,7 +343,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
             // Un modelo chico copia el ejemplo del prompt tal cual: quería
             // buscar, así que se busca lo que preguntó el usuario.
             pendingQuery =
-              query.trim().toLowerCase() === PROMPT_EXAMPLE_QUERY ? freshQuery(text) : query;
+              PROMPT_EXAMPLE_QUERIES.includes(query.trim().toLowerCase()) ? freshQuery(text) : query;
             // Aborta la generación: la completion RESUELVE con
             // `interrupted: true`, no rechaza.
             active.stop().catch(() => {});
@@ -519,7 +519,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       // E2B mezcló otra empresa del mismo nombre): responde con el documento.
       if (filePaths.length > 0) {
         onToken(docNoSearchFeedback());
-        pushMessage({role: 'user', content: DOC_NO_SEARCH_MESSAGE});
+        pushMessage({role: 'user', content: docNoSearchMessage()});
         return await answerWithResults(
           notice + interceptor.getEmittedText() + docNoSearchFeedback(),
         );

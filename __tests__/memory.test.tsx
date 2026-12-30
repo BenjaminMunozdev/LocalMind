@@ -36,6 +36,7 @@ describe('guardado', () => {
     expect(addMemoryItem('  me llamo   Ana ', 'usuario')).toBeNull();
     expect(addMemoryItem('ME LLAMO ANA', 'ia')).toBe('repetido');
     expect(addMemoryItem('   ', 'ia')).toBe('vacío');
+    expect(addMemoryItem('None', 'ia')).toBe('vacío');
     addMemoryItem('x'.repeat(500), 'ia');
     const [first, second] = loadMemory().items;
     expect(first).toMatchObject({text: 'me llamo Ana', by: 'usuario'});

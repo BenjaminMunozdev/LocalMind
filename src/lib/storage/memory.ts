@@ -108,7 +108,8 @@ export function addMemoryItem(
   now = Date.now(),
 ): MemoryRefusal | null {
   const clean = text.replace(/\s+/g, ' ').trim().slice(0, MAX_MEMORY_ITEM_CHARS);
-  if (!clean) {
+  // Sin nada que guardar, Gemma E2B a veces escribe [REMEMBER: None].
+  if (!clean || (by === 'ia' && /^(none|null|n\/a)\.?$/i.test(clean))) {
     return 'vacío';
   }
   const memory = loadMemory();

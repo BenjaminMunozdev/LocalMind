@@ -7,7 +7,7 @@
  */
 
 import type {Memory, MemoryRefusal} from '../storage';
-import {tr} from '../i18n';
+import {forModel, tr} from '../i18n';
 import {appNotice} from '../segments';
 
 /** Lo que el turno necesita: el texto y si el modelo puede guardar. */
@@ -28,6 +28,20 @@ export const REMEMBER_INSTRUCTION =
   'No guardes lo que ya está en la memoria, ni claves, contraseñas o datos de otras personas.';
 
 /**
+ * Con la respuesta entera en el ejemplo: sin ella, en japonés e hindi no
+ * guardaba nada. Pide copiar las palabras del usuario porque, resumidas, salían
+ * mitad en inglés.
+ */
+const REMEMBER_INSTRUCTION_EN =
+  'If the last message says the user\'s name, where they live, what they do or how they ' +
+  'want you to answer, or asks you to remember something, first write one line ' +
+  '[REMEMBER: fact] for each new fact, copying the user\'s own words, and then answer. ' +
+  'Example. User: "Hi, I\'m Ana and I\'m a doctor". You:\n' +
+  '[REMEMBER: I\'m Ana]\n[REMEMBER: I\'m a doctor]\nNice to meet you, Ana!\n' +
+  'If it is a question or has no new fact about the user, do not write [REMEMBER]. Never save ' +
+  'what is already in memory, nor keys, passwords or data about other people.';
+
+/**
  * La memoria para un turno, o null si no va: apagada, o un remoto sin
  * permiso. Un remoto sin permiso tampoco recibe la instrucción de guardar.
  */
@@ -38,12 +52,15 @@ export function memoryForTurn(memory: Memory, remote: boolean): MemoryForTurn | 
   const lines: string[] = [];
   if (memory.items.length > 0) {
     lines.push(
-      'Memoria (datos del usuario guardados en conversaciones anteriores; tenlos en cuenta sin repetirlos):',
+      forModel(
+        'Memoria (datos del usuario guardados en conversaciones anteriores; tenlos en cuenta sin repetirlos):',
+        'Memory (facts about the user saved in earlier conversations; keep them in mind without repeating them):',
+      ),
       ...memory.items.map(i => `- ${i.text}`),
     );
   }
   if (memory.autoSave) {
-    lines.push(REMEMBER_INSTRUCTION);
+    lines.push(forModel(REMEMBER_INSTRUCTION, REMEMBER_INSTRUCTION_EN));
   }
   return lines.length > 0 ? {prompt: lines.join('\n'), canSave: memory.autoSave} : null;
 }

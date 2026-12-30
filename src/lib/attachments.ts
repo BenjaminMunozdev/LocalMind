@@ -13,7 +13,7 @@ import {NativeModules} from 'react-native';
 import {pick, types} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import type {ChatRequest, ChatResult, FileRef} from './chat/types';
-import {decimal, tr, trNative} from './i18n';
+import {decimal, forModel, tr, trNative} from './i18n';
 
 const fs = ReactNativeBlobUtil.fs;
 export const ATTACHMENTS_DIR = `${fs.dirs.DocumentDir}/attachments`;
@@ -245,13 +245,19 @@ export async function summarizeInParts(
         messages: [
           {
             role: 'system',
-            content:
+            content: forModel(
               'Resumes partes de un documento. Escribe solo el resumen, en el idioma del documento, ' +
-              'con sus datos concretos: nombres, cifras, fechas y conclusiones. No inventes nada.',
+                'con sus datos concretos: nombres, cifras, fechas y conclusiones. No inventes nada.',
+              "You summarize parts of a document. Write only the summary, in the document's language, " +
+                'with its specific data: names, figures, dates and conclusions. Do not make anything up.',
+            ),
           },
           {
             role: 'user',
-            content: `Parte ${i + 1} de ${parts.length} de «${file.name}». Resúmela en no más de 150 palabras:\n\n${part}`,
+            content: `${forModel(
+              `Parte ${i + 1} de ${parts.length} de «${file.name}». Resúmela en no más de 150 palabras:`,
+              `Part ${i + 1} of ${parts.length} of "${file.name}". Summarize it in no more than 150 words:`,
+            )}\n\n${part}`,
           },
         ],
         temperature: 0.3,
@@ -260,7 +266,7 @@ export async function summarizeInParts(
       if (result.interrupted) {
         throw new SummaryCancelled();
       }
-      summaries.push(`Parte ${i + 1}: ${(result.content ?? '').trim()}`);
+      summaries.push(`${forModel('Parte', 'Part')} ${i + 1}: ${(result.content ?? '').trim()}`);
     }
     text = summaries.join('\n\n');
     rounds++;

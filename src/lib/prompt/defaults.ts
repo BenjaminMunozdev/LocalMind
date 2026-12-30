@@ -4,6 +4,8 @@
  * versión, le llega también a quien nunca lo editó.
  */
 
+import {forModel} from '../i18n';
+
 /** Tope del prompt del usuario, en caracteres. */
 export const MAX_PROMPT_CHARS = 2048;
 
@@ -35,8 +37,8 @@ export const MAX_PROMPT_CHARS = 2048;
  *
  * `{fecha}` lo rellena la app en cada mensaje (ver vars.ts).
  */
-/** La consulta de ejemplo de `[BUSCAR:…]` en los prompts de abajo. */
-export const PROMPT_EXAMPLE_QUERY = 'consulta corta';
+/** Las consultas de ejemplo de `[BUSCAR:…]` y `[SEARCH:…]` en los prompts de abajo. */
+export const PROMPT_EXAMPLE_QUERIES = ['consulta corta', 'short query'];
 
 export const DEFAULT_SYSTEM_PROMPT = [
   'Eres LocalMind, un asistente en el teléfono del usuario. Hoy es {fecha}.',
@@ -49,6 +51,30 @@ export const DEFAULT_SYSTEM_PROMPT = [
   '',
   'Responde en el idioma del usuario, claro y directo. Usa markdown cuando ayude: títulos, listas, tablas, negrita y enlaces. Escribe las fórmulas en LaTeX entre $, como $x^2$ o $\\text{H}_2\\text{O}$.',
 ].join('\n');
+
+/** El de fábrica para los demás idiomas: el mismo, regla por regla. */
+export const ENGLISH_SYSTEM_PROMPT = [
+  "You are LocalMind, an assistant on the user's phone. Today is {fecha}.",
+  '',
+  'You can search the internet; never say you cannot. Search if the user asks for it or if the answer depends on current data: news, prices, weather, results, or questions with "today", "latest" or "current". What you know may be outdated. Do not search to chat, write, calculate or explain general topics.',
+  'To search, write only: [SEARCH:short query]',
+  'The results arrive in a separate message; use them to answer the original question.',
+  '',
+  'If you do not know something or are not sure, say so. Do not make up data, figures, names, dates or quotes. With search results, answer with what they say.',
+  '',
+  "Always reply in the user's language, clearly and directly. Use markdown when it helps: headings, lists, tables, bold and links. Write formulas in LaTeX between $, like $x^2$ or $\\text{H}_2\\text{O}$.",
+].join('\n');
+
+/**
+ * El prompt como se usa y se muestra. En los ajustes y en el historial el de
+ * fábrica es siempre el español: aquí pasa al idioma en uso, y así cambiar de
+ * idioma vale desde el siguiente mensaje. Uno propio no se toca.
+ */
+export function promptInUse(prompt: string): string {
+  return prompt === DEFAULT_SYSTEM_PROMPT
+    ? forModel(DEFAULT_SYSTEM_PROMPT, ENGLISH_SYSTEM_PROMPT)
+    : prompt;
+}
 
 /**
  * System prompts de fábrica anteriores. Guardar cualquier ajuste guardaba

@@ -7,6 +7,8 @@
  */
 
 import type {ChatMessage, ChatRequest, FileRef} from '../chat/types';
+import {forModel} from '../i18n';
+import {promptInUse} from './defaults';
 import {fillPromptVars} from './vars';
 
 /** El mensaje de sistema, con el hueco {fecha} todavía sin rellenar. */
@@ -54,9 +56,15 @@ export function withFiles(
   const parts = files.map(f => {
     const text = fileText?.(f.path);
     return text === undefined
-      ? `[archivo adjunto: ${f.name} · no se pudo leer; dile al usuario que lo vuelva a adjuntar]`
-      : `[archivo adjunto: ${f.name}${f.summary ? ' · resumen por partes' : f.truncated ? ' · solo el comienzo' : ''}]\n` +
-          `${text.slice(0, f.chars)}\n[fin de ${f.name}]`;
+      ? forModel(
+          `[archivo adjunto: ${f.name} · no se pudo leer; dile al usuario que lo vuelva a adjuntar]`,
+          `[attached file: ${f.name} · it could not be read; tell the user to attach it again]`,
+        )
+      : forModel(
+          `[archivo adjunto: ${f.name}${f.summary ? ' · resumen por partes' : f.truncated ? ' · solo el comienzo' : ''}]\n`,
+          `[attached file: ${f.name}${f.summary ? ' · summary by parts' : f.truncated ? ' · only the beginning' : ''}]\n`,
+        ) +
+          `${text.slice(0, f.chars)}\n[${forModel('fin de', 'end of')} ${f.name}]`;
   });
   return `${parts.join('\n\n')}\n\n${content}`;
 }
@@ -82,7 +90,7 @@ export function buildRequest(
   return {
     messages: history.map((m, i) =>
       i === 0 && m.role === 'system' && typeof m.content === 'string'
-        ? {...m, content: fillPromptVars(m.content, now) + tail}
+        ? {...m, content: fillPromptVars(promptInUse(m.content), now) + tail}
         : forEngine(m, options.fileText),
     ),
     temperature: options.temperature,

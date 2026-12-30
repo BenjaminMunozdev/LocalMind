@@ -15,7 +15,7 @@
 
 import {Chess, type Move, type PieceSymbol, type Square} from 'chess.js';
 import type {ChatMessage} from './chat/types';
-import {tr} from './i18n';
+import {forModel, tr} from './i18n';
 
 export type Side = 'w' | 'b';
 
@@ -157,6 +157,15 @@ const PIECE_NAME: Record<PieceSymbol, string> = {
   q: 'la dama',
   k: 'el rey',
 };
+const PIECE_NAME_EN: Record<PieceSymbol, string> = {
+  p: 'the pawn',
+  n: 'the knight',
+  b: 'the bishop',
+  r: 'the rook',
+  q: 'the queen',
+  k: 'the king',
+};
+const pieceName = (piece: PieceSymbol) => forModel(PIECE_NAME, PIECE_NAME_EN)[piece];
 
 function other(side: Side): Side {
   return side === 'w' ? 'b' : 'w';
@@ -270,14 +279,22 @@ export function analyzeMoves(game: Chess): MoveAnalysis {
   const warnings: string[] = [];
   if (threats.length > 0) {
     warnings.push(
-      `Te amenazan con mate: ${threats.map(t => t.san).join(', ')}. ` +
-        'Solo lo evitan las jugadas marcadas «evita el mate».',
+      forModel(
+        `Te amenazan con mate: ${threats.map(t => t.san).join(', ')}. ` +
+          'Solo lo evitan las jugadas marcadas «evita el mate».',
+        `You are threatened with mate: ${threats.map(t => t.san).join(', ')}. ` +
+          'Only the moves marked "stops the mate" prevent it.',
+      ),
     );
   }
   if (before.piece && before.square) {
     warnings.push(
-      `Te pueden capturar ${PIECE_NAME[before.piece]} de ${before.square}. ` +
-        'Solo lo salvan las jugadas marcadas «salva».',
+      forModel(
+        `Te pueden capturar ${pieceName(before.piece)} de ${before.square}. ` +
+          'Solo lo salvan las jugadas marcadas «salva».',
+        `They can capture ${pieceName(before.piece)} on ${before.square}. ` +
+          'Only the moves marked "saves" save it.',
+      ),
     );
   }
 
@@ -287,28 +304,28 @@ export function analyzeMoves(game: Chess): MoveAnalysis {
     }
     const notes: string[] = [];
     if (m.captured) {
-      notes.push(`captura ${PIECE_NAME[m.captured]}`);
+      notes.push(`${forModel('captura', 'captures')} ${pieceName(m.captured)}`);
     }
     if (m.promotion) {
-      notes.push('corona');
+      notes.push(forModel('corona', 'promotes'));
     }
     if (m.san.endsWith('+')) {
-      notes.push('jaque');
+      notes.push(forModel('jaque', 'check'));
     }
     game.move({from: m.from, to: m.to, promotion: m.promotion});
     const after = exposure(game, side);
     const mateStays = threats.length > 0 && stillMates(game, threats);
     game.undo();
     if (threats.length > 0 && !mateStays) {
-      notes.push('evita el mate');
+      notes.push(forModel('evita el mate', 'stops the mate'));
     }
     // La pieza atacada, donde quede: si es la que se movió, en su destino.
     const threatened = m.from === before.square ? m.to : before.square;
     if (before.piece && after.loss < before.loss && after.square !== threatened) {
-      notes.push(`salva ${PIECE_NAME[before.piece]}`);
+      notes.push(`${forModel('salva', 'saves')} ${pieceName(before.piece)}`);
     }
     if (after.piece && after.loss > before.loss) {
-      notes.push(`pierde ${PIECE_NAME[after.piece]}`);
+      notes.push(`${forModel('pierde', 'loses')} ${pieceName(after.piece)}`);
     }
     return {san: m.san, note: notes.join(', ')};
   });
@@ -325,28 +342,34 @@ export function chessMessages(
   rejected: string[] = [],
   analysis: MoveAnalysis = analyzeMoves(game),
 ): ChatMessage[] {
-  const side = game.turn() === 'w' ? 'blancas' : 'negras';
+  const side = game.turn() === 'w' ? forModel('blancas', 'White') : forModel('negras', 'Black');
   const history = game.history();
   const legal = analysis.moves
     .map(m => (m.note ? `${m.san} (${m.note})` : m.san))
     .join(', ');
   const lines = [
-    history.length > 0 ? `Partida: ${movesText(history)}` : 'La partida empieza.',
-    `Juegas con ${side} y te toca.`,
+    history.length > 0
+      ? `${forModel('Partida', 'Game')}: ${movesText(history)}`
+      : forModel('La partida empieza.', 'The game begins.'),
+    forModel(`Juegas con ${side} y te toca.`, `You play ${side} and it is your turn.`),
     ...analysis.warnings,
-    `Jugadas legales: ${legal}`,
+    `${forModel('Jugadas legales', 'Legal moves')}: ${legal}`,
   ];
   if (rejected.length > 0) {
     lines.push(
-      `Ya respondiste ${rejected.map(r => `«${r}»`).join(', ')}, y no es una ` +
-        'jugada legal. Elige una de la lista.',
+      forModel(
+        `Ya respondiste ${rejected.map(r => `«${r}»`).join(', ')}, y no es una ` +
+          'jugada legal. Elige una de la lista.',
+        `You already answered ${rejected.map(r => `"${r}"`).join(', ')}, and it is not a ` +
+          'legal move. Choose one from the list.',
+      ),
     );
   }
-  lines.push('Tu jugada:');
+  lines.push(forModel('Tu jugada:', 'Your move:'));
   return [
     {
       role: 'system',
-      content:
+      content: forModel(
         'Eres un jugador de ajedrez. Respondes solo con tu jugada en notación ' +
         'algebraica estándar en inglés (K rey, Q dama, R torre, B alfil, ' +
         'N caballo; el peón sin letra), copiada de la lista de jugadas ' +
@@ -354,6 +377,14 @@ export function chessMessages(
         'mate, qué captura, qué pieza pierdes o salvas. Busca el mate, gana ' +
         'piezas y no regales las tuyas. Escribe solo la jugada, sin el ' +
         'paréntesis ni explicaciones.',
+        'You are a chess player. You answer only with your move in standard ' +
+        'algebraic notation (K king, Q queen, R rook, B bishop, N knight; the ' +
+        'pawn without a letter), copied from the list of legal moves. In ' +
+        'parentheses is what happens with each move: whether it mates, what ' +
+        'it captures, which piece you lose or save. Look for mate, win pieces ' +
+        'and do not give yours away. Write only the move, without the ' +
+        'parentheses or explanations.',
+      ),
     },
     {role: 'user', content: lines.join('\n')},
   ];

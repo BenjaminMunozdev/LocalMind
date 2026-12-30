@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {MAX_PROMPT_CHARS} from '../lib/prompt';
+import {MAX_PROMPT_CHARS, promptInUse} from '../lib/prompt';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   AUTO_CTX,
@@ -929,16 +929,20 @@ export default function Settings({
   /* ── System prompt ── */
 
   const editing = draft !== null;
-  const promptText = draft ?? settings.systemPrompt;
+  const promptText = draft ?? promptInUse(settings.systemPrompt);
 
   const togglePrompt = useCallback(() => {
     if (draft === null) {
-      setDraft(settings.systemPrompt);
+      setDraft(promptInUse(settings.systemPrompt));
       return;
     }
     const next = draft.trim();
     updateSettings({
-      systemPrompt: next.length > 0 ? next : DEFAULT_SETTINGS.systemPrompt,
+      // Sin cambios sigue siendo el de fábrica, y sigue al idioma de la app.
+      systemPrompt:
+        next.length > 0 && next !== promptInUse(DEFAULT_SETTINGS.systemPrompt)
+          ? next
+          : DEFAULT_SETTINGS.systemPrompt,
     });
     setDraft(null);
   }, [draft, settings.systemPrompt, updateSettings]);

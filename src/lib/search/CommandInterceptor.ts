@@ -16,6 +16,9 @@
  *     UI añada por su cuenta entran aquí, así que `[BUSCAR:…]` nunca puede
  *     acabar en el contexto del LLM.
  *
+ * En inglés son [SEARCH:…] y [REMEMBER:…] (ver `forModel`). Se entienden los
+ * cuatro siempre: el prompt propio de un usuario puede pedirlos en cualquiera.
+ *
  * Con `onRemember`, también intercepta [RECORDAR:dato]: el dato va a la
  * memoria y en su lugar la UI recibe el aviso que devuelva (no el historial).
  *
@@ -24,8 +27,8 @@
  * para que un segundo comando ni dispare otra búsqueda ni se vea.
  */
 
-const COMMAND_PREFIX = '[BUSCAR:';
-const REMEMBER_PREFIX = '[RECORDAR:';
+const SEARCH_PREFIXES = ['[BUSCAR:', '[SEARCH:'];
+const REMEMBER_PREFIXES = ['[RECORDAR:', '[REMEMBER:'];
 
 type State = 'normal' | 'matching' | 'capturing';
 
@@ -40,7 +43,7 @@ export class CommandInterceptor {
   private state: State = 'normal';
   private commandBuffer = '';
   /** El comando que se está capturando. */
-  private prefix = COMMAND_PREFIX;
+  private prefix = '';
   private normalBuffer = '';
   private emitted = '';
   private history = '';
@@ -60,7 +63,7 @@ export class CommandInterceptor {
     this.onSearchCommand = onSearchCommand;
     this.interceptCommands = options.interceptCommands ?? true;
     this.onRemember = options.onRemember;
-    this.prefixes = this.onRemember ? [COMMAND_PREFIX, REMEMBER_PREFIX] : [COMMAND_PREFIX];
+    this.prefixes = this.onRemember ? [...SEARCH_PREFIXES, ...REMEMBER_PREFIXES] : SEARCH_PREFIXES;
   }
 
   /** Alimenta un fragmento de token crudo de llama.rn. */
@@ -163,7 +166,7 @@ export class CommandInterceptor {
 
           // El comando no va ni a la UI ni al historial: se descarta entero.
           // El feedback visual lo decide quien llama, no el interceptor.
-          if (this.prefix === REMEMBER_PREFIX && this.onRemember) {
+          if (REMEMBER_PREFIXES.includes(this.prefix) && this.onRemember) {
             const notice = this.onRemember(query.trim());
             if (notice) {
               this.emitted += notice;

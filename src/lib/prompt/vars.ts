@@ -10,6 +10,8 @@
  * que buscar.
  */
 
+import {forModel} from '../i18n';
+
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = [
   'enero',
@@ -26,9 +28,29 @@ const MESES = [
   'diciembre',
 ];
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 /** "lunes 8 de diciembre de 2026", en la hora local del teléfono. */
 export function fechaLarga(now: Date): string {
-  return `${DIAS[now.getDay()]} ${now.getDate()} de ${MESES[now.getMonth()]} de ${now.getFullYear()}`;
+  const spanish = `${DIAS[now.getDay()]} ${now.getDate()} de ${MESES[now.getMonth()]} de ${now.getFullYear()}`;
+  return forModel(
+    spanish,
+    `${DAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}`,
+  );
 }
 
 /** Rellena `{fecha}`. Sin huecos, devuelve el texto tal cual. */

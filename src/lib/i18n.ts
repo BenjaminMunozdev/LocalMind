@@ -34,27 +34,27 @@ import {loadLanguage, saveLanguage} from './storage';
 export type TextKey = keyof typeof es;
 type Texts = Partial<Record<TextKey, string>>;
 
-/** Cada idioma con su nombre en su propia escritura, y sus textos. */
+/** Cada idioma con su nombre en inglés, para el modelo, y en su propia escritura, y sus textos. */
 export const LANGUAGES = {
-  es: {name: 'Español', texts: es as Texts},
-  en: {name: 'English', texts: en as Texts},
-  de: {name: 'Deutsch', texts: de as Texts},
-  fr: {name: 'Français', texts: fr as Texts},
-  it: {name: 'Italiano', texts: it as Texts},
-  ru: {name: 'Русский', texts: ru as Texts},
-  tr: {name: 'Türkçe', texts: trTexts as Texts},
-  ja: {name: '日本語', texts: ja as Texts},
-  ko: {name: '한국어', texts: ko as Texts},
-  'zh-Hant': {name: '繁體中文', texts: zhHant as Texts},
-  hi: {name: 'हिन्दी', texts: hi as Texts},
-  bn: {name: 'বাংলা', texts: bn as Texts},
-  ta: {name: 'தமிழ்', texts: ta as Texts},
-  ur: {name: 'اردو', texts: ur as Texts},
-  id: {name: 'Bahasa Indonesia', texts: id as Texts},
-  ms: {name: 'Bahasa Melayu', texts: ms as Texts},
-  th: {name: 'ไทย', texts: th as Texts},
-  vi: {name: 'Tiếng Việt', texts: vi as Texts},
-  tl: {name: 'Tagalog', texts: tl as Texts},
+  es: {english: 'Spanish', name: 'Español', texts: es as Texts},
+  en: {english: 'English', name: 'English', texts: en as Texts},
+  de: {english: 'German', name: 'Deutsch', texts: de as Texts},
+  fr: {english: 'French', name: 'Français', texts: fr as Texts},
+  it: {english: 'Italian', name: 'Italiano', texts: it as Texts},
+  ru: {english: 'Russian', name: 'Русский', texts: ru as Texts},
+  tr: {english: 'Turkish', name: 'Türkçe', texts: trTexts as Texts},
+  ja: {english: 'Japanese', name: '日本語', texts: ja as Texts},
+  ko: {english: 'Korean', name: '한국어', texts: ko as Texts},
+  'zh-Hant': {english: 'Traditional Chinese', name: '繁體中文', texts: zhHant as Texts},
+  hi: {english: 'Hindi', name: 'हिन्दी', texts: hi as Texts},
+  bn: {english: 'Bengali', name: 'বাংলা', texts: bn as Texts},
+  ta: {english: 'Tamil', name: 'தமிழ்', texts: ta as Texts},
+  ur: {english: 'Urdu', name: 'اردو', texts: ur as Texts},
+  id: {english: 'Indonesian', name: 'Bahasa Indonesia', texts: id as Texts},
+  ms: {english: 'Malay', name: 'Bahasa Melayu', texts: ms as Texts},
+  th: {english: 'Thai', name: 'ไทย', texts: th as Texts},
+  vi: {english: 'Vietnamese', name: 'Tiếng Việt', texts: vi as Texts},
+  tl: {english: 'Tagalog', name: 'Tagalog', texts: tl as Texts},
 };
 
 export type LanguageId = keyof typeof LANGUAGES;
@@ -122,6 +122,23 @@ function fill(text: string, vars?: Vars): string {
 
 export function tr(key: TextKey, vars?: Vars): string {
   return fill(LANGUAGES[language()].texts[key] ?? LANGUAGES.en.texts[key] ?? es[key], vars);
+}
+
+/**
+ * Lo que recibe el modelo: en español si la app está en español, y en inglés
+ * en los demás idiomas, que es lo que mejor siguen los modelos chicos.
+ */
+export function forModel<T>(spanish: T, english: T): T {
+  return language() === 'es' ? spanish : english;
+}
+
+/**
+ * En qué idioma contestar, por su nombre y al final de lo que lee el modelo:
+ * con resultados en inglés, Gemma 4 E2B contestaba en inglés una pregunta en
+ * hindi aunque el prompt pidiera «the user's language».
+ */
+export function replyLanguage(): string {
+  return `Reply in ${LANGUAGES[language()].english}, unless the user wrote in another language.`;
 }
 
 /**

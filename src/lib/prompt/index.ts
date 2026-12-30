@@ -5,7 +5,9 @@
 
 export {
   DEFAULT_SYSTEM_PROMPT,
+  ENGLISH_SYSTEM_PROMPT,
   MAX_PROMPT_CHARS,
+  promptInUse,
   promptToStore,
   readStoredPrompt,
 } from './defaults';

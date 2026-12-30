@@ -6,7 +6,7 @@
  * contestar de memoria como si fuera de hoy.
  */
 
-import {tr} from '../i18n';
+import {forModel, replyLanguage, tr} from '../i18n';
 import {appNotice} from '../segments';
 import {searchFailure} from './service';
 
@@ -24,9 +24,13 @@ export const searchAgainFeedback = () => appNotice(tr('busqueda.otra_busqueda'))
 export const docNoSearchFeedback = () => appNotice(tr('busqueda.no_con_documento'));
 
 /** Lo que recibe el modelo en lugar de los resultados. */
-export const DOC_NO_SEARCH_MESSAGE =
-  'No se hizo la búsqueda: responde solo con el documento adjunto. ' +
-  'Si la respuesta no está en él, dilo.';
+export const docNoSearchMessage = () =>
+  forModel(
+    'No se hizo la búsqueda: responde solo con el documento adjunto. ' +
+      'Si la respuesta no está en él, dilo.',
+    'The search was not done: answer only with the attached document. ' +
+      `If the answer is not in it, say so. ${replyLanguage()}`,
+  );
 
 /** Los resultados no cupieron en la ventana junto con la conversación. */
 export const windowFullFeedback = () => appNotice(tr('busqueda.no_cupo'));

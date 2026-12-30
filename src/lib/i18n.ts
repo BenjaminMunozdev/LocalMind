@@ -10,8 +10,25 @@
 
 import {useSyncExternalStore} from 'react';
 import {NativeModules} from 'react-native';
+import bn from '../locales/bn.json';
+import de from '../locales/de.json';
 import en from '../locales/en.json';
 import es from '../locales/es.json';
+import fr from '../locales/fr.json';
+import hi from '../locales/hi.json';
+import id from '../locales/id.json';
+import it from '../locales/it.json';
+import ja from '../locales/ja.json';
+import ko from '../locales/ko.json';
+import ms from '../locales/ms.json';
+import ru from '../locales/ru.json';
+import ta from '../locales/ta.json';
+import th from '../locales/th.json';
+import tl from '../locales/tl.json';
+import trTexts from '../locales/tr.json';
+import ur from '../locales/ur.json';
+import vi from '../locales/vi.json';
+import zhHant from '../locales/zh-Hant.json';
 import {loadLanguage, saveLanguage} from './storage';
 
 export type TextKey = keyof typeof es;
@@ -21,6 +38,23 @@ type Texts = Partial<Record<TextKey, string>>;
 export const LANGUAGES = {
   es: {name: 'Español', texts: es as Texts},
   en: {name: 'English', texts: en as Texts},
+  de: {name: 'Deutsch', texts: de as Texts},
+  fr: {name: 'Français', texts: fr as Texts},
+  it: {name: 'Italiano', texts: it as Texts},
+  ru: {name: 'Русский', texts: ru as Texts},
+  tr: {name: 'Türkçe', texts: trTexts as Texts},
+  ja: {name: '日本語', texts: ja as Texts},
+  ko: {name: '한국어', texts: ko as Texts},
+  'zh-Hant': {name: '繁體中文', texts: zhHant as Texts},
+  hi: {name: 'हिन्दी', texts: hi as Texts},
+  bn: {name: 'বাংলা', texts: bn as Texts},
+  ta: {name: 'தமிழ்', texts: ta as Texts},
+  ur: {name: 'اردو', texts: ur as Texts},
+  id: {name: 'Bahasa Indonesia', texts: id as Texts},
+  ms: {name: 'Bahasa Melayu', texts: ms as Texts},
+  th: {name: 'ไทย', texts: th as Texts},
+  vi: {name: 'Tiếng Việt', texts: vi as Texts},
+  tl: {name: 'Tagalog', texts: tl as Texts},
 };
 
 export type LanguageId = keyof typeof LANGUAGES;

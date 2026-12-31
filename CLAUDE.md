@@ -19,6 +19,8 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
 
 **`npm install` en Windows:** el postinstall de llama.rn falla. Instala con `RNLLAMA_SKIP_POSTINSTALL=1` y pon las bibliotecas nativas a mano (`android/src/main/jniLibs` y el marcador `.llama-rn.sha256` dentro de `node_modules/llama.rn`).
 
+**llama.rn va parchado y se compila desde fuente:** `patches/llama.rn.patch` hace que un MoE que no cabe en la RAM lea sus expertos del almacenamiento a medida que los usa. `scripts/patch-llama-rn.js` lo aplica al instalar y al compilar, y si ya no entra (por ejemplo, al subir la versión de llama.rn) la compilación falla: hay que rehacer el parche y volver a medir. La primera compilación tarda bastante más; `-PrnllamaVariants=rnllama,rnllama_v8_2_dotprod_i8mm` la acorta en desarrollo, pero esa APK solo rinde en teléfonos con esas instrucciones.
+
 ## Arquitectura
 
 - **`App.tsx`** navega con un estado `screen`, sin librería de navegación. Las pantallas están en `src/screens/`.

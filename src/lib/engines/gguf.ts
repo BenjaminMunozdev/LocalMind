@@ -103,6 +103,8 @@ function chooseContext(
  * prompt) y llama.rn informa gpu: true. Hace falta la lista de dispositivos
  * explícita: en llama.rn 0.12.5, `no_gpu_devices` solo filtra esa lista, y
  * sin ella llama.cpp usa todos los que hay (medido: seguía en "gpu").
+ *
+ * `lazy_experts` lo agrega patches/llama.rn.patch: no es de llama.rn.
  */
 function getInitParams(
   isLowMemory: boolean,
@@ -117,6 +119,7 @@ function getInitParams(
       n_batch: isLowMemory ? 512 : 1024,
       n_ubatch: plan.nUbatch,
       no_extra_bufts: !plan.repack,
+      lazy_experts: !!plan.fromStorage,
       n_gpu_layers: 0,
       no_gpu_devices: true,
       devices: CPU_ONLY,
@@ -128,6 +131,7 @@ function getInitParams(
       n_batch: 256,
       n_ubatch: UBATCH_LEAN,
       no_extra_bufts: true,
+      lazy_experts: !!plan.fromStorage,
       n_gpu_layers: 0,
       no_gpu_devices: true,
       devices: CPU_ONLY,

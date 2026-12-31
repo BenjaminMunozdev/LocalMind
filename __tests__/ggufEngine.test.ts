@@ -208,12 +208,13 @@ describe('carga', () => {
       return {params: (initLlama as jest.Mock).mock.calls[0][0], memory: engine.memory};
     };
     const big = await at(11.23 * GiB, 6 * GiB);
-    expect(big.params).toMatchObject({n_ctx: 8192, no_extra_bufts: true, n_ubatch: 128});
+    expect(big.params).toMatchObject({n_ctx: 8192, no_extra_bufts: true, lazy_experts: true, n_ubatch: 128});
     expect(big.memory).toMatchObject({fits: true, fromStorage: true, releasableBytes: 0});
 
     // Entero cabe solo con la ventana mínima: mejor eso que leer del almacenamiento.
     const tight = await at(11.23 * GiB, 11.8 * GiB);
     expect(tight.params.n_ctx).toBe(2048);
+    expect(tight.params.lazy_experts).toBe(false);
     expect(tight.memory.fromStorage).toBeUndefined();
   });
 

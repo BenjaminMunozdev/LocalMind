@@ -1,0 +1,140 @@
+--- a/cpp/jsi/JSIParams.cpp
++++ b/cpp/jsi/JSIParams.cpp
+@@ -382,6 +382,10 @@
+             }
+         }
+         cparams.no_extra_bufts = getPropertyAsBool(params, "no_extra_bufts", cparams.no_extra_bufts);
++        // LocalMind: a MoE bigger than the RAM reads its experts on demand
++        if (getPropertyAsBool(params, "lazy_experts", false)) {
++            cparams.lazy_mode = LLAMA_LAZY_MODE_ON;
++        }
+ 
+         if (hasProperty(params, "flash_attn")) {
+             bool fa = getPropertyAsBool(params, "flash_attn", false);
+--- a/vendor/llama.cpp/src/llama-mmap.cpp
++++ b/vendor/llama.cpp/src/llama-mmap.cpp
+@@ -711,7 +711,8 @@
+         int flags = MAP_SHARED;
+         if (numa) { prefetch = 0; }
+ #ifdef __linux__
+-        if (posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL)) {
++        // LocalMind: sequential readahead does not suit a file that is read on demand
++        if (lazy_ranges.empty() && posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL)) {
+             LLAMA_LOG_WARN("warning: posix_fadvise(.., POSIX_FADV_SEQUENTIAL) failed: %s\n",
+                     strerror(errno));
+         }
+@@ -1124,11 +1125,15 @@
+                 llama_format_win_err(GetLastError()).c_str());
+     }
+ #else
++    // LocalMind: Linux silently truncates each request to the readahead size of the device
++    constexpr size_t max_request = 128 * 1024;
+     for (const auto & range : mr) {
+-        // TODO: in a follow-up, use posix_madvise(.., POSIX_MADV_WILLNEED) to match the rest of this file
+-        if (madvise(const_cast<void *>(range.addr), range.size, MADV_WILLNEED) != 0) {
+-            LLAMA_LOG_WARN("llama_prefetch: madvise(MADV_WILLNEED) failed: %s\n", strerror(errno));
+-            return;
++        for (size_t offs = 0; offs < range.size; offs += max_request) {
++            // TODO: in a follow-up, use posix_madvise(.., POSIX_MADV_WILLNEED) to match the rest of this file
++            if (madvise((char *) const_cast<void *>(range.addr) + offs, std::min(max_request, range.size - offs), MADV_WILLNEED) != 0) {
++                LLAMA_LOG_WARN("llama_prefetch: madvise(MADV_WILLNEED) failed: %s\n", strerror(errno));
++                return;
++            }
+         }
+     }
+ #endif
+--- a/vendor/llama.cpp/src/llama-graph.cpp
++++ b/vendor/llama.cpp/src/llama-graph.cpp
+@@ -16,6 +16,7 @@
+ #include "llama-memory-hybrid.h"
+ #include "llama-memory-hybrid-iswa.h"
+ #include "llama-memory-recurrent.h"
++#include "llama-mmap.h"
+ 
+ #include <cassert>
+ #include <cmath>
+@@ -28,6 +29,32 @@
+ #include <string>
+ #include <unordered_set>
+ 
++// LocalMind: copies the selected experts (src[0]) and asks the system to read their weights (src[1..]) before they are used
++static void prefetch_experts(ggml_tensor * dst, int ith, int /*nth*/, void * /*userdata*/) {
++    if (ith != 0) {
++        return;
++    }
++
++    const ggml_tensor * ids = dst->src[0];
++    std::unordered_set<int32_t> experts;
++    for (int64_t i1 = 0; i1 < ids->ne[1]; ++i1) {
++        const auto * row = (const int32_t *) ((const char *) ids->data + i1*ids->nb[1]);
++        memcpy((char *) dst->data + i1*dst->nb[1], row, ids->ne[0]*sizeof(int32_t));
++        experts.insert(row, row + ids->ne[0]);
++    }
++
++    llama_memory_ranges mr;
++    for (int s = 1; s < GGML_MAX_SRC && dst->src[s]; ++s) {
++        const ggml_tensor * exps = dst->src[s];
++        for (const int32_t id : experts) {
++            if (id >= 0 && id < exps->ne[2]) {
++                mr.push_back({ (const char *) exps->data + id*exps->nb[2], exps->nb[2] });
++            }
++        }
++    }
++    llama_prefetch(std::move(mr));
++}
++
+ // dedup helpers
+ 
+ static ggml_tensor * build_attn_inp_kq_mask(
+@@ -2483,6 +2510,19 @@
+     }
+     cb(selected_experts, "ffn_moe_topk", il);
+ 
++    // LocalMind: the three tensors of each expert are requested together, as soon as the experts are known
++    if (model.can_prefetch.count(down_exps)) {
++        std::vector<ggml_tensor *> args = { selected_experts };
++        for (ggml_tensor * t : { gate_up_exps, up_exps, gate_exps, down_exps }) {
++            if (t) {
++                args.push_back(t);
++            }
++        }
++        selected_experts = ggml_custom_4d(ctx0, GGML_TYPE_I32, selected_experts->ne[0], selected_experts->ne[1], 1, 1,
++                args.data(), args.size(), prefetch_experts, 1, nullptr);
++        cb(selected_experts, "ffn_moe_topk_prefetch", il);
++    }
++
+     if (arch == LLM_ARCH_GROVEMOE && n_expert != hparams.n_expert) {
+         // TODO: Use scalar div instead when/if implemented
+         ggml_tensor * f_sel = ggml_cast(ctx0, selected_experts, GGML_TYPE_F32);
+--- a/vendor/llama.cpp/src/llama-model.cpp
++++ b/vendor/llama.cpp/src/llama-model.cpp
+@@ -1994,6 +1994,15 @@
+         can_prefetch.insert(per_layer_tok_embd);
+     }
+ 
++    // LocalMind: experts read on demand, see build_moe_ffn
++    for (const auto & layer : layers) {
++        for (const ggml_tensor * t : { layer.ffn_up_exps, layer.ffn_gate_exps, layer.ffn_down_exps, layer.ffn_gate_up_exps }) {
++            if (t && ml.lazy.has(t)) {
++                can_prefetch.insert(t);
++            }
++        }
++    }
++
+     // populate tensors_by_name
+     for (auto & [_, ctx_ptr] : ml.ctx_map) {
+         for (auto * cur = ggml_get_first_tensor(ctx_ptr.get()); cur != NULL; cur = ggml_get_next_tensor(ctx_ptr.get(), cur)) {
+--- a/vendor/llama.cpp/src/llama-model-loader.cpp
++++ b/vendor/llama.cpp/src/llama-model-loader.cpp
+@@ -1497,7 +1497,10 @@
+         return NULL;
+     }
+ 
+-    if (flags & TENSOR_READ_LAZY) {
++    // LocalMind: with the lazy mode forced on, the experts are read on demand too
++    const bool is_lazy_expert = lazy.mode == LLAMA_LAZY_MODE_ON && tn.str().find("_exps.weight") != std::string::npos;
++
++    if ((flags & TENSOR_READ_LAZY) || is_lazy_expert) {
+         // the decision must not depend on the load mode, or the memory-fit pass (no_alloc, no mmap)
+         is_lazy = lazy.add(tn.str(), cur, no_alloc ? nullptr : &require_weight(tn.str().c_str()));
+     }

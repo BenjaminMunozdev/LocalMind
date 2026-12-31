@@ -4,3 +4,12 @@ extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autoli
 rootProject.name = 'LocalMind'
 include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')
+
+// Sin el parche, llama.rn compila igual pero los MoE que no caben irían a 0,1 tok/s: si no entra, no se compila
+def patchLlamaRn = providers.exec {
+    commandLine('node', "$rootDir/../scripts/patch-llama-rn.js")
+    ignoreExitValue = true
+}
+if (patchLlamaRn.result.get().exitValue != 0) {
+    throw new GradleException(patchLlamaRn.standardError.asText.get())
+}

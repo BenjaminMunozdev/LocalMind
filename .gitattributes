@@ -1,0 +1,2 @@
+# Los parches se aplican sobre archivos con LF
+*.patch text eol=lf

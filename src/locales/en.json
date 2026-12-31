@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Couldn't reload the last model",
   "carga.no_se_pudo_recargar_el_modelo": "Couldn't reload the model",
   "carga.puede_no_caber_en_memoria": "may not fit in memory: it needs ~{necesita} and ~{libres} are free. it may be very slow or close; close other apps or use a smaller quantization",
+  "carga.moe_lee_del_almacenamiento": "it is larger than the phone’s memory: it will read parts from storage while it answers, so it will be slow",
   "carga.sin_detalle": "no details",
   "carga.sin_imagenes_el_lector_fallo": "no images: the reader failed: {motivo}",
   "catalogo.actualizar": "refresh",

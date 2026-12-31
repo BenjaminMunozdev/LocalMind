@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "آخری ماڈل دوبارہ لوڈ نہیں ہو سکا",
   "carga.no_se_pudo_recargar_el_modelo": "ماڈل دوبارہ لوڈ نہیں ہو سکا",
   "carga.puede_no_caber_en_memoria": "شاید میموری میں نہ سمائے: ~{necesita} درکار ہے اور ~{libres} خالی ہے۔ یہ بہت سست ہو سکتا ہے یا بند ہو سکتا ہے؛ دوسری ایپس بند کریں یا چھوٹی کوانٹائزیشن استعمال کریں",
+  "carga.moe_lee_del_almacenamiento": "یہ فون کی میموری سے بڑا ہے: جواب دیتے وقت کچھ حصے اسٹوریج سے پڑھے گا، اس لیے سست ہوگا",
   "carga.sin_detalle": "کوئی تفصیل نہیں",
   "carga.sin_imagenes_el_lector_fallo": "تصاویر دستیاب نہیں: ریڈر ناکام رہا: {motivo}",
   "catalogo.actualizar": "تازہ کریں",

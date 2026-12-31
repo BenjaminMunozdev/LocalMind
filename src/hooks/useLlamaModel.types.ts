@@ -49,6 +49,8 @@ export interface MemoryShortfall {
   availBytes: number;
   /** Cabría si el sistema cerrara las otras apps (ver usableTotalBytes). */
   fitsAfterClosing?: boolean;
+  /** Un MoE que va a leer sus expertos del almacenamiento (ver LoadPlan). */
+  fromStorage?: boolean;
 }
 
 export interface LoadOptions {

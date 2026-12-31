@@ -196,6 +196,27 @@ describe('carga', () => {
     expect(tight.engine.memory.availBytes).toBe(2 * GiB);
   });
 
+  it('un MoE que no cabe entero carga sin repack y sin la ventana mínima', async () => {
+    const experts = {total: 10.14 * GiB, perToken: 0.32 * GiB};
+    const at = async (modelBytes: number, availBytes: number) => {
+      (initLlama as jest.Mock).mockClear();
+      const engine = await loadLocalEngine(
+        '/m.gguf',
+        {lowMemory: false, contextTokens: null, modelBytes, availBytes, experts},
+        () => {},
+      );
+      return {params: (initLlama as jest.Mock).mock.calls[0][0], memory: engine.memory};
+    };
+    const big = await at(11.23 * GiB, 6 * GiB);
+    expect(big.params).toMatchObject({n_ctx: 8192, no_extra_bufts: true, n_ubatch: 128});
+    expect(big.memory).toMatchObject({fits: true, fromStorage: true, releasableBytes: 0});
+
+    // Entero cabe solo con la ventana mínima: mejor eso que leer del almacenamiento.
+    const tight = await at(11.23 * GiB, 11.8 * GiB);
+    expect(tight.params.n_ctx).toBe(2048);
+    expect(tight.memory.fromStorage).toBeUndefined();
+  });
+
   it('la ventana elegida por el usuario no la baja la memoria', async () => {
     await loadLocalEngine(
       '/m.gguf',

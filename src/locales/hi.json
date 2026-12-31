@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "पिछला मॉडल फिर से लोड नहीं हो सका",
   "carga.no_se_pudo_recargar_el_modelo": "मॉडल फिर से लोड नहीं हो सका",
   "carga.puede_no_caber_en_memoria": "शायद मेमोरी में न समाए: ~{necesita} चाहिए और ~{libres} खाली है। यह बहुत धीमा हो सकता है या बंद हो सकता है; दूसरे ऐप बंद करें या छोटा क्वांटाइज़ेशन इस्तेमाल करें",
+  "carga.moe_lee_del_almacenamiento": "यह फ़ोन की मेमोरी से बड़ा है: जवाब देते समय कुछ हिस्से स्टोरेज से पढ़ेगा, इसलिए धीमा रहेगा",
   "carga.sin_detalle": "कोई विवरण नहीं",
   "carga.sin_imagenes_el_lector_fallo": "तस्वीरें उपलब्ध नहीं: रीडर विफल रहा: {motivo}",
   "catalogo.actualizar": "रीफ़्रेश करें",

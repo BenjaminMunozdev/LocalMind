@@ -20,6 +20,41 @@ import {
 
 const GiB = 1024 ** 3;
 
+describe('un MoE más grande que la memoria', () => {
+  // q36-q2-full.gguf en el POCO F6.
+  const q36 = {
+    modelBytes: 11.23 * GiB,
+    experts: {total: 10.14 * GiB, perToken: 0.32 * GiB},
+  };
+
+  it('cuenta la parte densa y los expertos de un token', () => {
+    const plan = planLoad({...q36, availBytes: 2.5 * GiB, nCtx: 4096});
+    expect(plan).toMatchObject({fits: true, fromStorage: true, nUbatch: UBATCH_LEAN});
+    expect(plan.needBytes).toBeLessThan(2.1 * GiB);
+  });
+
+  it('nunca se reordena, aunque la parte densa quepa dos veces', () => {
+    // La densa con repack pide ~3,7 GiB: con 6 u 11 libres, parecería que sobra.
+    for (const free of [2.5, 6, 11]) {
+      const plan = planLoad({...q36, availBytes: free * GiB, nCtx: 4096});
+      expect(plan).toMatchObject({repack: false, fromStorage: true});
+    }
+  });
+
+  it('si ni la parte densa cabe, no cabe', () => {
+    const plan = planLoad({...q36, availBytes: 1.5 * GiB, nCtx: 4096});
+    expect(plan.fits).toBe(false);
+    expect(plan.fromStorage).toBeUndefined();
+  });
+
+  it('si cabe entero, va como cualquier otro', () => {
+    for (const free of [12, 30]) {
+      const memory = {modelBytes: q36.modelBytes, availBytes: free * GiB, nCtx: 4096};
+      expect(planLoad({...memory, experts: q36.experts})).toEqual(planLoad(memory));
+    }
+  });
+});
+
 describe('planLoad', () => {
   it('con holgura, repack y micro-lote grande', () => {
     const plan = planLoad({modelBytes: 2.6 * GiB, availBytes: 8 * GiB, nCtx: 4096});

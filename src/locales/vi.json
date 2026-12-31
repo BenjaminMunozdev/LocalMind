@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Không tải lại được mô hình gần nhất",
   "carga.no_se_pudo_recargar_el_modelo": "Không tải lại được mô hình",
   "carga.puede_no_caber_en_memoria": "có thể không vừa bộ nhớ: cần ~{necesita}, còn trống ~{libres}. có thể rất chậm hoặc bị đóng; hãy đóng các ứng dụng khác hoặc dùng mức lượng tử hóa nhỏ hơn",
+  "carga.moe_lee_del_almacenamiento": "lớn hơn bộ nhớ của điện thoại: sẽ đọc một phần từ bộ nhớ lưu trữ trong khi trả lời, nên sẽ chậm",
   "carga.sin_detalle": "không có chi tiết",
   "carga.sin_imagenes_el_lector_fallo": "không có hình ảnh: trình đọc gặp lỗi: {motivo}",
   "catalogo.actualizar": "làm mới",

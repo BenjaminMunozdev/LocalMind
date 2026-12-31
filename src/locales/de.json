@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Das letzte Modell konnte nicht neu geladen werden",
   "carga.no_se_pudo_recargar_el_modelo": "Das Modell konnte nicht neu geladen werden",
   "carga.puede_no_caber_en_memoria": "passt vielleicht nicht in den Speicher: braucht ~{necesita}, frei sind ~{libres}. es kann sehr langsam sein oder sich schließen; schließen Sie andere Apps oder nutzen Sie eine kleinere Quantisierung",
+  "carga.moe_lee_del_almacenamiento": "ist größer als der Speicher des Telefons: beim Antworten werden Teile aus dem Gerätespeicher gelesen, daher wird es langsam",
   "carga.sin_detalle": "keine Details",
   "carga.sin_imagenes_el_lector_fallo": "keine Bilder: der Bildleser ist ausgefallen: {motivo}",
   "catalogo.actualizar": "aktualisieren",

@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Impossible de recharger le dernier modèle",
   "carga.no_se_pudo_recargar_el_modelo": "Impossible de recharger le modèle",
   "carga.puede_no_caber_en_memoria": "risque de ne pas tenir en mémoire : nécessite ~{necesita}, et ~{libres} sont libres. il peut être très lent ou se fermer ; fermez d’autres apps ou utilisez une quantification plus petite",
+  "carga.moe_lee_del_almacenamiento": "plus grand que la mémoire du téléphone : il lira des parties depuis le stockage pendant qu’il répond, il sera donc lent",
   "carga.sin_detalle": "aucun détail",
   "carga.sin_imagenes_el_lector_fallo": "pas d’images : échec du lecteur : {motivo}",
   "catalogo.actualizar": "actualiser",

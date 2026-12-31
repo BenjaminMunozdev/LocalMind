@@ -25,9 +25,10 @@ import type {
 } from '../chat/types';
 import {
   estimateReleasableBytes,
-  estimateNeedBytes,
+  planLean,
   planLoad,
   UBATCH_LEAN,
+  type ExpertBytes,
   type LoadPlan,
 } from './loadPlan';
 import {tr} from '../i18n';
@@ -46,26 +47,37 @@ export const AUTO_CTX = 8192;
 export const AUTO_CTX_LOW = 4096;
 export const AUTO_CTX_MIN = 2048;
 
+interface MemoryInput {
+  modelBytes: number | null;
+  availBytes: number | null;
+  experts?: ExpertBytes | null;
+}
+
 /**
  * Ventana automática: la más grande, desde el techo del equipo, con la que el
  * modelo cabe en la memoria libre. Si no cabe ni con la mínima, la mínima: es
  * la que menos aprieta, y el aviso lo da quien carga. La preferencia del
  * usuario no se toca.
+ *
+ * Un MoE prefiere una ventana menor si así cabe entero: leer los expertos del
+ * almacenamiento cuesta mucho más que la ventana.
  */
 function chooseContext(
   isLowMemory: boolean,
   contextTokens: number | null,
-  memory: {modelBytes: number | null; availBytes: number | null},
+  memory: MemoryInput,
 ): {nCtx: number; plan: LoadPlan} {
   if (contextTokens != null) {
     return {nCtx: contextTokens, plan: planLoad({...memory, nCtx: contextTokens})};
   }
   const top = isLowMemory ? AUTO_CTX_LOW : AUTO_CTX;
   const ladder = [top, ...[AUTO_CTX_LOW, AUTO_CTX_MIN].filter(c => c < top)];
-  for (const nCtx of ladder) {
-    const plan = planLoad({...memory, nCtx});
-    if (plan.fits) {
-      return {nCtx, plan};
+  for (const experts of memory.experts ? [null, memory.experts] : [null]) {
+    for (const nCtx of ladder) {
+      const plan = planLoad({...memory, experts, nCtx});
+      if (plan.fits) {
+        return {nCtx, plan};
+      }
     }
   }
   const nCtx = ladder[ladder.length - 1];
@@ -95,7 +107,7 @@ function chooseContext(
 function getInitParams(
   isLowMemory: boolean,
   contextTokens: number | null,
-  memory: {modelBytes: number | null; availBytes: number | null},
+  memory: MemoryInput,
 ) {
   const {nCtx, plan} = chooseContext(isLowMemory, contextTokens, memory);
   return {
@@ -308,6 +320,8 @@ export interface LocalMemory {
   needBytes: number;
   /** Memoria libre del sistema al empezar la carga; null si no se leyó. */
   availBytes: number | null;
+  /** Un MoE que no cabe entero (ver LoadPlan.fromStorage). */
+  fromStorage?: boolean;
   /** Lo que devuelve con seguridad al soltarlo: la copia reordenada. */
   releasableBytes: number;
 }
@@ -504,6 +518,8 @@ export async function loadLocalEngine(
     safe?: boolean;
     modelBytes?: number | null;
     availBytes?: number | null;
+    /** Los expertos incluidos en `modelBytes`, si es un MoE. */
+    experts?: ExpertBytes | null;
     /** Lector de imágenes asociado, si hay. */
     mmprojPath?: string | null;
   },
@@ -515,27 +531,29 @@ export async function loadLocalEngine(
   const {plan, primary, fallback} = getInitParams(
     options.lowMemory,
     options.contextTokens,
-    {modelBytes, availBytes},
+    {modelBytes, availBytes, experts: options.experts},
   );
   /** Memoria de la carga que quedó, sea la primaria o la de reserva. */
-  const memoryOf = (nCtx: number, repack: boolean): LocalMemory => {
-    const needBytes = modelBytes ? estimateNeedBytes(modelBytes, nCtx, repack) : 0;
-    return {
-      fits: !modelBytes || availBytes == null || needBytes <= availBytes,
-      needBytes,
-      availBytes,
-      releasableBytes: estimateReleasableBytes(modelBytes, repack),
-    };
-  };
+  const memoryOf = ({fits, needBytes, fromStorage, repack}: LoadPlan): LocalMemory => ({
+    fits,
+    needBytes,
+    fromStorage,
+    availBytes,
+    releasableBytes: estimateReleasableBytes(modelBytes, repack),
+  });
+  const reserveMemory = () =>
+    memoryOf(
+      planLean({modelBytes, availBytes, experts: options.experts, nCtx: fallback.n_ctx}),
+    );
   let context: LlamaContext;
   let effectiveCtx = primary.n_ctx;
-  let memory = memoryOf(primary.n_ctx, plan.repack);
+  let memory = memoryOf(plan);
   if (options.safe) {
     context = await initLlama({model: path, ...fallback}, progress =>
       onProgress(Math.round(progress)),
     );
     effectiveCtx = fallback.n_ctx;
-    return finishLoad(context, effectiveCtx, memoryOf(fallback.n_ctx, false), mmprojPath);
+    return finishLoad(context, effectiveCtx, reserveMemory(), mmprojPath);
   }
   try {
     context = await initLlama({model: path, ...primary}, progress =>
@@ -557,7 +575,7 @@ export async function loadLocalEngine(
         onProgress(Math.round(progress)),
       );
       effectiveCtx = fallback.n_ctx;
-      memory = memoryOf(fallback.n_ctx, false);
+      memory = reserveMemory();
     } catch (retryError: any) {
       throw new Error(
         tr('motor.sin_ram_suficiente_para_este', {detalle: retryError?.message || retryError}),

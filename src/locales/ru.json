@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Не удалось снова загрузить последнюю модель",
   "carga.no_se_pudo_recargar_el_modelo": "Не удалось снова загрузить модель",
   "carga.puede_no_caber_en_memoria": "может не поместиться в память: нужно ~{necesita}, свободно ~{libres}. возможны сильное замедление или закрытие; закройте другие приложения или возьмите меньшую квантизацию",
+  "carga.moe_lee_del_almacenamiento": "больше памяти телефона: во время ответа части будут читаться из хранилища, поэтому будет медленно",
   "carga.sin_detalle": "нет подробностей",
   "carga.sin_imagenes_el_lector_fallo": "без изображений: сбой модуля: {motivo}",
   "catalogo.actualizar": "обновить",

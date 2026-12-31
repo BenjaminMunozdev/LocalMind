@@ -4,7 +4,7 @@
  */
 
 import {NativeModules} from 'react-native';
-import {residentModelBytes, rowReadBytes} from '../src/lib/models/footprint';
+import {modelFootprint, rowReadBytes} from '../src/lib/models/footprint';
 
 const tensorBytes = NativeModules.LocalMindGguf.tensorBytes as jest.Mock;
 const GB = 1e9;
@@ -33,23 +33,35 @@ describe('memoria que ocupará un modelo', () => {
   it('descuenta lo que se lee por filas, y lo recuerda', async () => {
     tensorBytes.mockResolvedValue({perLayerEmbd: 1.211 * GB, tokenEmbd: 0.357 * GB, output: 0});
     const path = '/m/Nemotron-3.5-Bolt-E4B.gguf';
-    expect(await residentModelBytes(path, 4.218 * GB)).toBeCloseTo(3.007 * GB);
-    expect(await residentModelBytes(path, 4.218 * GB)).toBeCloseTo(3.007 * GB);
+    expect((await modelFootprint(path, 4.218 * GB)).bytes).toBeCloseTo(3.007 * GB);
+    expect((await modelFootprint(path, 4.218 * GB)).bytes).toBeCloseTo(3.007 * GB);
     expect(tensorBytes).toHaveBeenCalledTimes(1);
   });
 
   it('un .litertlm no se toca', async () => {
-    expect(await residentModelBytes('/m/gemma.litertlm', 2 * GB)).toBe(2 * GB);
+    expect((await modelFootprint('/m/gemma.litertlm', 2 * GB)).bytes).toBe(2 * GB);
     expect(tensorBytes).not.toHaveBeenCalled();
   });
 
   it('si la cabecera no se puede leer, cuenta el archivo entero', async () => {
     tensorBytes.mockRejectedValue(new Error('no es un .gguf'));
-    expect(await residentModelBytes('/m/roto.gguf', 3 * GB)).toBe(3 * GB);
+    expect((await modelFootprint('/m/roto.gguf', 3 * GB)).bytes).toBe(3 * GB);
   });
 
   it('nunca descuenta más de lo que pesa el archivo', async () => {
     tensorBytes.mockResolvedValue({perLayerEmbd: 9 * GB, tokenEmbd: 0, output: 0});
-    expect(await residentModelBytes('/m/raro.gguf', 1 * GB)).toBe(0);
+    expect((await modelFootprint('/m/raro.gguf', 1 * GB)).bytes).toBe(0);
+  });
+
+  it('en un MoE da los expertos aparte, sin descontarlos', async () => {
+    // q36-q2-full.gguf, de su cabecera: 8 de 256 expertos por token.
+    const experts = 10884218880;
+    tensorBytes.mockResolvedValue({
+      perLayerEmbd: 0, tokenEmbd: 286064640, output: 1, experts, expertsPerToken: experts / 32,
+    });
+    expect(await modelFootprint('/m/q36.gguf', 12348766912)).toEqual({
+      bytes: 12348766912 - 286064640,
+      experts: {total: experts, perToken: experts / 32},
+    });
   });
 });

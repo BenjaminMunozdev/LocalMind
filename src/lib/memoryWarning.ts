@@ -12,7 +12,11 @@ const gbLabel = (bytes: number) => `${(bytes / GiB).toFixed(1)} GB`;
 export function memoryWarningText(shortfall: {
   needBytes: number;
   availBytes: number;
+  fromStorage?: boolean;
 }): string {
+  if (shortfall.fromStorage) {
+    return tr('carga.moe_lee_del_almacenamiento');
+  }
   return (
     tr('carga.puede_no_caber_en_memoria', {necesita: gbLabel(shortfall.needBytes), libres: gbLabel(shortfall.availBytes)})
   );

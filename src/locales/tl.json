@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Hindi na-load muli ang huling modelo",
   "carga.no_se_pudo_recargar_el_modelo": "Hindi na-load muli ang modelo",
   "carga.puede_no_caber_en_memoria": "baka hindi kasya sa memory: kailangan ng ~{necesita} at ~{libres} ang libre. puwede itong bumagal nang husto o magsara; isara ang ibang app o gumamit ng mas maliit na quantization",
+  "carga.moe_lee_del_almacenamiento": "mas malaki ito kaysa sa memory ng telepono: babasahin nito ang ilang bahagi mula sa storage habang sumasagot, kaya magiging mabagal ito",
   "carga.sin_detalle": "walang detalye",
   "carga.sin_imagenes_el_lector_fallo": "walang larawan: pumalya ang tagabasa: {motivo}",
   "catalogo.actualizar": "i-refresh",

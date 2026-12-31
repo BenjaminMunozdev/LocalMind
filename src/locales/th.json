@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "โหลดโมเดลล่าสุดใหม่ไม่ได้",
   "carga.no_se_pudo_recargar_el_modelo": "โหลดโมเดลใหม่ไม่ได้",
   "carga.puede_no_caber_en_memoria": "หน่วยความจำอาจไม่พอ: ต้องใช้ประมาณ {necesita} และว่างอยู่ประมาณ {libres} อาจช้ามากหรือปิดตัว ให้ปิดแอปอื่นหรือใช้ควอนไทซ์ที่เล็กกว่า",
+  "carga.moe_lee_del_almacenamiento": "มีขนาดใหญ่กว่าหน่วยความจำของโทรศัพท์ จะอ่านบางส่วนจากพื้นที่จัดเก็บขณะตอบ จึงจะช้า",
   "carga.sin_detalle": "ไม่มีรายละเอียด",
   "carga.sin_imagenes_el_lector_fallo": "ใช้รูปภาพไม่ได้: ตัวอ่านล้มเหลว: {motivo}",
   "catalogo.actualizar": "รีเฟรช",

@@ -108,7 +108,7 @@ NativeModules.LocalMindDocuments = {
 // Tamaños de tensores de un .gguf. Por defecto, un modelo sin tablas que se
 // lean por filas: la estimación de memoria cuenta el archivo entero.
 NativeModules.LocalMindGguf = {
-  tensorBytes: jest.fn(async () => ({perLayerEmbd: 0, tokenEmbd: 0, output: 0, tensors: 0})),
+  tensorBytes: jest.fn(async () => ({perLayerEmbd: 0, tokenEmbd: 0, output: 0, experts: 0, expertsPerToken: 0, tensors: 0})),
 };
 
 // LiteRT-LM. Por defecto carga en GPU y responde "hola" en dos trozos, que

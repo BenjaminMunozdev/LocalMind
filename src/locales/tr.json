@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Son model yeniden yüklenemedi",
   "carga.no_se_pudo_recargar_el_modelo": "Model yeniden yüklenemedi",
   "carga.puede_no_caber_en_memoria": "belleğe sığmayabilir: ~{necesita} gerekiyor, ~{libres} boş. çok yavaş çalışabilir veya kapanabilir; diğer uygulamaları kapatın veya daha küçük bir niceleme kullanın",
+  "carga.moe_lee_del_almacenamiento": "telefonun belleğinden büyük: yanıt verirken bazı bölümleri depolamadan okuyacak, bu yüzden yavaş olacak",
   "carga.sin_detalle": "ayrıntı yok",
   "carga.sin_imagenes_el_lector_fallo": "görsel yok: okuyucu hatası: {motivo}",
   "catalogo.actualizar": "yenile",

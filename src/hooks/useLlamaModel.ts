@@ -53,7 +53,7 @@ import {
   mmprojPathFor,
   pickMmprojFor,
   purgeLegacyModelCache,
-  residentModelBytes,
+  modelFootprint,
   type InstalledModel,
 } from '../lib/models';
 
@@ -79,6 +79,7 @@ import {
   planLiteRtLoad,
   planLoad,
   usableTotalBytes,
+  type LoadPlan,
 } from '../lib/engines/loadPlan';
 import {fallbackEnginesFor, remoteEngineFor, remoteLabel} from '../lib/engines/remote';
 import {deleteImages, sweepImages} from '../lib/images';
@@ -581,9 +582,8 @@ export function useLlamaModel(): UseLlamaModel {
       const mmprojBytes = mmprojPath ? (await fileSizeOf(mmprojPath)) ?? 0 : 0;
       // Lo que ocupará en memoria, sin las tablas que se leen por filas (ver
       // models/footprint).
-      const residentBytes =
-        fileBytes != null ? await residentModelBytes(path, fileBytes) : null;
-      const modelBytes = residentBytes != null ? residentBytes + mmprojBytes : null;
+      const footprint = fileBytes != null ? await modelFootprint(path, fileBytes) : null;
+      const modelBytes = footprint ? footprint.bytes + mmprojBytes : null;
       // CPU elegida por el usuario en el aviso de GPU (ahora o antes).
       const chosenCpu = isLiteRtModel(path) && liteRtChoosesCpu(path, options.cpu);
       let engine: LocalEngine | LiteRtEngine;
@@ -605,6 +605,7 @@ export function useLlamaModel(): UseLlamaModel {
                 safe,
                 modelBytes,
                 availBytes,
+                experts: footprint?.experts,
                 mmprojPath,
               },
               setLoadProgress,
@@ -654,9 +655,10 @@ export function useLlamaModel(): UseLlamaModel {
       // problemas (2026-12-10), y decir «puede cerrarse» justo después de
       // elegir lo estable confunde.
       const {fits, needBytes, availBytes: free} = engine.memory;
+      const fromStorage = 'fromStorage' in engine.memory && engine.memory.fromStorage;
       setMemoryWarning(
-        !fits && free != null && !(chosenCpu && !engine.gpu)
-          ? {needBytes, availBytes: free}
+        (!fits || fromStorage) && free != null && !(chosenCpu && !engine.gpu)
+          ? {needBytes, availBytes: free, ...(fromStorage && {fromStorage})}
           : null,
       );
       setLoadProgress(100);
@@ -905,22 +907,26 @@ export function useLlamaModel(): UseLlamaModel {
       const availBytes = free + released;
       // Con la ventana más chica que usaría el automático: si ni así cabe, avisa.
       const nCtx = settingsRef.current.contextTokens ?? AUTO_CTX_MIN;
+      const footprint = path ? await modelFootprint(path, sizeBytes) : null;
+      const memory = {modelBytes: footprint?.bytes ?? sizeBytes, availBytes, nCtx};
       const plan =
-        path && isLiteRtModel(path)
-          ? planLiteRtLoad({modelBytes: sizeBytes, availBytes, nCtx})
-          : planLoad({
-              modelBytes: path ? await residentModelBytes(path, sizeBytes) : sizeBytes,
-              availBytes,
-              nCtx,
-            });
+        path && isLiteRtModel(path) ? planLiteRtLoad(memory) : planLoad(memory);
       if (plan.fits) {
         return null;
       }
       const usable = info?.totalBytes ? usableTotalBytes(info.totalBytes) : 0;
+      if (plan.needBytes <= usable) {
+        return {needBytes: plan.needBytes, availBytes, fitsAfterClosing: true};
+      }
+      // Entero no cabe ni cerrando apps: un MoE puede ir sin todos sus expertos.
+      const partial: Pick<LoadPlan, 'needBytes' | 'fits' | 'fromStorage'> = footprint?.experts
+        ? planLoad({...memory, experts: footprint.experts})
+        : plan;
       return {
-        needBytes: plan.needBytes,
+        needBytes: partial.needBytes,
         availBytes,
-        fitsAfterClosing: plan.needBytes <= usable,
+        fitsAfterClosing: !partial.fits && partial.needBytes <= usable,
+        fromStorage: partial.fromStorage,
       };
     },
     [],

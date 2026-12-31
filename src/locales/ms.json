@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "Model terakhir tidak dapat dimuatkan semula",
   "carga.no_se_pudo_recargar_el_modelo": "Model tidak dapat dimuatkan semula",
   "carga.puede_no_caber_en_memoria": "mungkin tidak muat dalam memori: memerlukan ~{necesita} dan ada ~{libres} kosong. ia mungkin sangat perlahan atau tertutup; tutup aplikasi lain atau gunakan pengkuantuman yang lebih kecil",
+  "carga.moe_lee_del_almacenamiento": "lebih besar daripada memori telefon: sebahagiannya akan dibaca daripada storan semasa menjawab, jadi ia akan perlahan",
   "carga.sin_detalle": "tiada butiran",
   "carga.sin_imagenes_el_lector_fallo": "tiada imej: pembaca gagal: {motivo}",
   "catalogo.actualizar": "muat semula",

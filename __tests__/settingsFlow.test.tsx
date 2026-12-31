@@ -435,6 +435,39 @@ describe('ventana de contexto', () => {
     await ReactTestRenderer.act(() => tree.unmount());
   });
 
+  it('un MoE que no cabe avisa que leerá del almacenamiento, antes y después de cargar', async () => {
+    const GiB = 1024 ** 3;
+    const memory = NativeModules.LocalMindMemory.read as jest.Mock;
+    const stat = ReactNativeBlobUtil.fs.stat as jest.Mock;
+    const tensors = NativeModules.LocalMindGguf.tensorBytes as jest.Mock;
+    const moe = {
+      perLayerEmbd: 0, tokenEmbd: 0, output: 0, experts: 10 * GiB, expertsPerToken: GiB / 3,
+    };
+    stat.mockResolvedValue({size: 11.5 * GiB});
+    tensors.mockResolvedValueOnce(moe);
+    memory.mockResolvedValueOnce({availBytes: 3 * GiB});
+
+    const tree = await mountAndLoadModel();
+    expect(llm.memoryWarning).toMatchObject({fromStorage: true});
+
+    const check = async (availBytes: number, path: string) => {
+      tensors.mockResolvedValueOnce(moe);
+      memory.mockResolvedValueOnce({availBytes, totalBytes: 7.1 * GiB});
+      return llm.checkModelFit(11.5 * GiB, path);
+    };
+    expect(await check(3 * GiB, '/m/moe-a.gguf')).toMatchObject({
+      fromStorage: true,
+      fitsAfterClosing: false,
+    });
+    // Ni la parte densa: lo que falta es cerrar apps.
+    const short = await check(1.5 * GiB, '/m/moe-b.gguf');
+    expect(short!.fromStorage).toBeUndefined();
+    expect(short!.fitsAfterClosing).toBe(true);
+
+    stat.mockResolvedValue({size: 0});
+    await ReactTestRenderer.act(() => tree.unmount());
+  });
+
   it('carga igual lo que no cabe, pero lo avisa; con espacio, no avisa', async () => {
     const GiB = 1024 ** 3;
     const memory = NativeModules.LocalMindMemory.read as jest.Mock;

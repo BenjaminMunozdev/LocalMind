@@ -42,6 +42,13 @@ const KV_PER_TOKEN = 64 * 1024;
 /** El resto del proceso: React Native, la interfaz, la plantilla jinja. */
 const OVERHEAD = 256 * MiB;
 
+/** Bytes de los expertos enrutados de un MoE. */
+export interface ExpertBytes {
+  total: number;
+  /** Los que usa un token: los elegidos de cada capa. */
+  perToken: number;
+}
+
 export interface LoadPlan {
   /** Si se deja a llama.cpp reordenar los pesos (no_extra_bufts = !repack). */
   repack: boolean;
@@ -50,6 +57,11 @@ export interface LoadPlan {
   needBytes: number;
   /** Si la estimación entra en la memoria libre. Sin datos, true. */
   fits: boolean;
+  /**
+   * Un MoE que no cabe entero, pero sí sin tener todos los expertos en
+   * memoria: el resto se lee del almacenamiento mientras responde.
+   */
+  fromStorage?: boolean;
 }
 
 /**
@@ -164,27 +176,48 @@ export function planLiteRtLoad(input: {
   return {needBytes, fits: needBytes <= availBytes};
 }
 
-export function planLoad(input: {
+interface PlanInput {
   modelBytes: number | null;
   availBytes: number | null;
   nCtx: number;
-}): LoadPlan {
+  /** Los expertos que van dentro de `modelBytes`, si es un MoE. */
+  experts?: ExpertBytes | null;
+}
+
+export function planLoad(input: PlanInput): LoadPlan {
   const {modelBytes, availBytes, nCtx} = input;
   if (!modelBytes || modelBytes <= 0 || availBytes == null) {
-    // Sin saber cuánto pesa o cuánto hay, el modo que no duplica los pesos.
-    return {repack: false, nUbatch: UBATCH_LEAN, needBytes: 0, fits: true};
+    return planLean(input);
   }
+  // Siempre con el modelo entero: el repack copiaría también los expertos.
   const full = estimateNeedBytes(modelBytes, nCtx, true);
   if (full <= availBytes) {
     return {repack: true, nUbatch: UBATCH_FULL, needBytes: full, fits: true};
   }
-  const lean = estimateNeedBytes(modelBytes, nCtx, false);
-  return {
-    repack: false,
-    nUbatch: UBATCH_LEAN,
-    needBytes: lean,
-    fits: lean <= availBytes,
-  };
+  return planLean(input);
+}
+
+/**
+ * El plan sin repack. Un MoE que no cabe entero cuenta la parte densa más los
+ * expertos de un token: con menos, un mismo token se los quita a sí mismo.
+ * Medido en Qwen3.6-35B-A3B Q2 (11,5 GiB): son 0,32 de sus 10,14 GiB de
+ * expertos (8 de 256 por capa), y cargó con un mínimo de 2,5 GiB libres.
+ */
+export function planLean(input: PlanInput): LoadPlan {
+  const {modelBytes, availBytes, nCtx, experts} = input;
+  const lean = {repack: false, nUbatch: UBATCH_LEAN};
+  if (!modelBytes || modelBytes <= 0 || availBytes == null) {
+    // Sin saber cuánto pesa o cuánto hay, el modo que no duplica los pesos.
+    return {...lean, needBytes: 0, fits: true};
+  }
+  const needBytes = estimateNeedBytes(modelBytes, nCtx, false);
+  if (needBytes <= availBytes || !experts) {
+    return {...lean, needBytes, fits: needBytes <= availBytes};
+  }
+  const partial = needBytes - experts.total + experts.perToken;
+  return partial <= availBytes
+    ? {...lean, needBytes: partial, fits: true, fromStorage: true}
+    : {...lean, needBytes: partial, fits: false};
 }
 
 /**

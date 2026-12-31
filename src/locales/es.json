@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "No se pudo recargar el último modelo",
   "carga.no_se_pudo_recargar_el_modelo": "No se pudo recargar el modelo",
   "carga.puede_no_caber_en_memoria": "puede no caber en memoria: necesita ~{necesita} y hay ~{libres} libres. puede ir muy lento o cerrarse; cierra otras apps o usa una cuantización más chica",
+  "carga.moe_lee_del_almacenamiento": "es más grande que la memoria del teléfono: va a leer partes del almacenamiento mientras responde, así que será lento",
   "carga.sin_detalle": "sin detalle",
   "carga.sin_imagenes_el_lector_fallo": "sin imágenes: el lector falló: {motivo}",
   "catalogo.actualizar": "actualizar",

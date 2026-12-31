@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "前回のモデルを再読み込みできませんでした",
   "carga.no_se_pudo_recargar_el_modelo": "モデルを再読み込みできませんでした",
   "carga.puede_no_caber_en_memoria": "メモリに収まらない可能性があります。約{necesita}が必要で、空きは約{libres}です。非常に遅くなったり終了したりすることがあります。他のアプリを終了するか、小さい量子化を使ってください",
+  "carga.moe_lee_del_almacenamiento": "スマートフォンのメモリより大きいモデルです。回答中に一部をストレージから読み込むため、遅くなります",
   "carga.sin_detalle": "詳細なし",
   "carga.sin_imagenes_el_lector_fallo": "画像は使えません。リーダーのエラー：{motivo}",
   "catalogo.actualizar": "更新",

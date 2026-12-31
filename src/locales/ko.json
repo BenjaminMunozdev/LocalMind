@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "마지막 모델을 다시 불러오지 못했습니다",
   "carga.no_se_pudo_recargar_el_modelo": "모델을 다시 불러오지 못했습니다",
   "carga.puede_no_caber_en_memoria": "메모리에 들어가지 않을 수 있습니다. 약 {necesita}가 필요하고 여유는 약 {libres}입니다. 매우 느려지거나 종료될 수 있으니 다른 앱을 닫거나 더 작은 양자화를 사용하세요",
+  "carga.moe_lee_del_almacenamiento": "휴대전화 메모리보다 큽니다. 답변하는 동안 일부를 저장공간에서 읽으므로 느립니다",
   "carga.sin_detalle": "세부 정보 없음",
   "carga.sin_imagenes_el_lector_fallo": "이미지 사용 불가: 리더 오류: {motivo}",
   "catalogo.actualizar": "새로고침",

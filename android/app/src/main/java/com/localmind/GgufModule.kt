@@ -38,18 +38,33 @@ class GgufModule(reactContext: ReactApplicationContext) :
     /**
      * Bytes de `per_layer_token_embd`, de `token_embd` y de `output` (0 si no
      * está: entonces la salida usa `token_embd` y esa tabla se lee entera).
+     *
+     * En un MoE, también los de los expertos enrutados (`_exps`) y cuántos de
+     * esos toca un token. Los compartidos (`_shexp`) se usan siempre: no van.
      */
     @ReactMethod
     fun tensorBytes(path: String, promise: Promise) {
         worker.execute {
             try {
                 val started = System.currentTimeMillis()
-                val sizes = readTensorSizes(File(path))
+                val header = readHeader(File(path))
+                val sizes = header.sizes
+                val experts = sizes.filterKeys { "_exps." in it }.values.sum().toDouble()
                 val result = Arguments.createMap()
                 // Double: los long de varios GB no caben en un int de JS por el puente.
                 result.putDouble("perLayerEmbd", sizes.filterKeys { it.startsWith("per_layer_token_embd") }.values.sum().toDouble())
                 result.putDouble("tokenEmbd", (sizes["token_embd.weight"] ?: 0L).toDouble())
                 result.putDouble("output", (sizes["output.weight"] ?: 0L).toDouble())
+                result.putDouble("experts", experts)
+                // Sin los conteos, todos: así el modelo cuenta entero, como si no fuera MoE.
+                result.putDouble(
+                    "expertsPerToken",
+                    if (header.expertCount > 0 && header.expertUsedCount in 1..header.expertCount) {
+                        experts * header.expertUsedCount / header.expertCount
+                    } else {
+                        experts
+                    },
+                )
                 result.putInt("tensors", sizes.size)
                 Log.i(TAG, "tensores ${sizes.size} ms=${System.currentTimeMillis() - started} ${File(path).name}")
                 promise.resolve(result)
@@ -143,8 +158,14 @@ class GgufModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    /** Nombre de cada tensor y sus bytes en el archivo. */
-    private fun readTensorSizes(file: File): Map<String, Long> {
+    /** Los bytes de cada tensor por nombre, y los conteos de expertos (0 si no es MoE). */
+    private class Header(
+        val sizes: Map<String, Long>,
+        val expertCount: Long,
+        val expertUsedCount: Long,
+    )
+
+    private fun readHeader(file: File): Header {
         BufferedInputStream(FileInputStream(file), 1 shl 16).use { input ->
             val r = Reader(input)
             require(r.u32() == GGUF_MAGIC) { "no es un .gguf" }
@@ -153,11 +174,17 @@ class GgufModule(reactContext: ReactApplicationContext) :
             val tensorCount = r.u64()
             val kvCount = r.u64()
             var alignment = 32L
+            var expertCount = 0L
+            var expertUsedCount = 0L
             for (i in 0 until kvCount) {
                 val key = r.string()
                 val type = r.u32()
                 if (key == "general.alignment" && type == 4L) {
                     alignment = r.u32()
+                } else if (key.endsWith(".expert_count") && type == 4L) {
+                    expertCount = r.u32()
+                } else if (key.endsWith(".expert_used_count") && type == 4L) {
+                    expertUsedCount = r.u32()
                 } else {
                     skipValue(r, type)
                 }
@@ -179,7 +206,7 @@ class GgufModule(reactContext: ReactApplicationContext) :
                 val end = if (k + 1 < order.size) offsets[order[k + 1]] else dataBytes
                 sizes[names[i]] = end - offsets[i]
             }
-            return sizes
+            return Header(sizes, expertCount, expertUsedCount)
         }
     }
 

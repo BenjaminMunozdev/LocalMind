@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "শেষ মডেলটি আবার লোড করা যায়নি",
   "carga.no_se_pudo_recargar_el_modelo": "মডেল আবার লোড করা যায়নি",
   "carga.puede_no_caber_en_memoria": "মেমরিতে না-ও ধরতে পারে: ~{necesita} দরকার, খালি আছে ~{libres}। খুব ধীর হতে বা বন্ধ হয়ে যেতে পারে; অন্য অ্যাপ বন্ধ করুন বা ছোট কোয়ান্টাইজেশন ব্যবহার করুন",
+  "carga.moe_lee_del_almacenamiento": "এটি ফোনের মেমরির চেয়ে বড়: উত্তর দেওয়ার সময় কিছু অংশ স্টোরেজ থেকে পড়বে, তাই ধীর হবে",
   "carga.sin_detalle": "বিস্তারিত নেই",
   "carga.sin_imagenes_el_lector_fallo": "ছবি ব্যবহার করা যাবে না: রিডার ব্যর্থ হয়েছে: {motivo}",
   "catalogo.actualizar": "রিফ্রেশ করুন",

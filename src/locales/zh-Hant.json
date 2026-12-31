@@ -161,6 +161,7 @@
   "carga.no_se_pudo_recargar_el": "無法重新載入上次的模型",
   "carga.no_se_pudo_recargar_el_modelo": "無法重新載入模型",
   "carga.puede_no_caber_en_memoria": "記憶體可能放不下：需要約 {necesita}，可用約 {libres}。可能會非常慢或關閉；請關閉其他應用程式，或使用較小的量化版本",
+  "carga.moe_lee_del_almacenamiento": "比手機的記憶體還大：回答時會從儲存空間讀取部分內容，因此會很慢",
   "carga.sin_detalle": "沒有詳細資訊",
   "carga.sin_imagenes_el_lector_fallo": "無法使用圖片：讀取器發生錯誤：{motivo}",
   "catalogo.actualizar": "重新整理",

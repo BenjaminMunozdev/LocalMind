@@ -29,7 +29,7 @@ describe('un MoE más grande que la memoria', () => {
 
   it('cuenta la parte densa y los expertos de un token', () => {
     const plan = planLoad({...q36, availBytes: 2.5 * GiB, nCtx: 4096});
-    expect(plan).toMatchObject({fits: true, fromStorage: true, nUbatch: UBATCH_LEAN});
+    expect(plan).toMatchObject({fits: true, fromStorage: true, nUbatch: UBATCH_FULL});
     expect(plan.needBytes).toBeLessThan(2.1 * GiB);
   });
 

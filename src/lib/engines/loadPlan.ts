@@ -202,6 +202,11 @@ export function planLoad(input: PlanInput): LoadPlan {
  * expertos de un token: con menos, un mismo token se los quita a sí mismo.
  * Medido en Qwen3.6-35B-A3B Q2 (11,5 GiB): son 0,32 de sus 10,14 GiB de
  * expertos (8 de 256 por capa), y cargó con un mínimo de 2,5 GiB libres.
+ *
+ * Ese MoE va con el micro-lote grande: cada uno recorre casi todos los
+ * expertos, y con 128 los leía varias veces del almacenamiento. Medido con un
+ * mensaje de 396 tokens: 17 GB leídos en vez de 26, y la misma memoria propia
+ * (unos 300 MB), así que la estimación no cambia.
  */
 export function planLean(input: PlanInput): LoadPlan {
   const {modelBytes, availBytes, nCtx, experts} = input;
@@ -216,7 +221,7 @@ export function planLean(input: PlanInput): LoadPlan {
   }
   const partial = needBytes - experts.total + experts.perToken;
   return partial <= availBytes
-    ? {...lean, needBytes: partial, fits: true, fromStorage: true}
+    ? {...lean, nUbatch: UBATCH_FULL, needBytes: partial, fits: true, fromStorage: true}
     : {...lean, needBytes: partial, fits: false};
 }
 

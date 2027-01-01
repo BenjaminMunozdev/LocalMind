@@ -78,7 +78,7 @@ let mockOomOnPrimary = false;
 import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
 import {AUTO_CTX, loadLocalEngine, preparedPrefix} from '../src/lib/engines/gguf';
-import {forgetPreparedChat} from '../src/lib/engines/prepared';
+import {forgetPreparedChat, forgetPreparedModel} from '../src/lib/engines/prepared';
 import {fs} from '../src/lib/models/files';
 
 const GiB = 1024 ** 3;
@@ -553,6 +553,25 @@ describe('instrucciones leídas de antemano', () => {
     mockContext.loadSession.mockRejectedValueOnce(new Error('roto'));
     await engine.prepare(onlySystem);
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
+  });
+
+  it('cada modelo tiene su archivo: guardar uno, o borrar el modelo, no toca los demás', async () => {
+    mockPrompt = chatml;
+    const dirs: string[] = [];
+    for (const path of ['/m/a.gguf', '/m/b.gguf']) {
+      const engine = await loadLocalEngine(path, {lowMemory: false, contextTokens: null}, () => {});
+      await engine.prepare(onlySystem);
+      const [file] = mockContext.saveSession.mock.calls.at(-1) as any[];
+      dirs.push(file.slice(0, file.lastIndexOf('/')));
+    }
+    expect(dirs[0]).not.toBe(dirs[1]);
+    expect((fs.unlink as jest.Mock).mock.calls.flat()).toEqual(dirs);
+    (fs.unlink as jest.Mock).mockClear();
+    await forgetPreparedModel('/m/a.gguf');
+    expect((fs.unlink as jest.Mock).mock.calls.flat()).toEqual([
+      expect.stringMatching(/\/prepared\/chat$/),
+      dirs[0],
+    ]);
   });
 
   it('con parte fija guarda solo hasta ahí, y lee el resto', async () => {

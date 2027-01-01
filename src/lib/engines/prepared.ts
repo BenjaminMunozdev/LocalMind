@@ -8,9 +8,10 @@
  * También la última conversación: al reabrirla tras cargar el modelo se
  * releía entera (45 s con 529 tokens, el 2026-12-31).
  *
- * Hay un archivo de cada una, de 60 MB o más. Van en la caché, que no entra
- * en las copias de seguridad, porque llevan texto del usuario; si el sistema
- * la vacía, se vuelve a leer.
+ * Hay un archivo de instrucciones por modelo, para alternar sin releerlas, y
+ * uno solo de la conversación; pesan de 40 a 80 MB. Van en la caché, que no
+ * entra en las copias de seguridad, porque llevan texto del usuario; si el
+ * sistema la vacía, se vuelve a leer.
  */
 
 import ReactNativeBlobUtil from 'react-native-blob-util';
@@ -24,10 +25,19 @@ const CHAT_DIR = `${DIR}/chat`;
 /** Cuántas veces se pidió borrar: lo que se leía entonces ya no se guarda. */
 let forgets = 0;
 
-/** Borra lo guardado: cambió la memoria o se borró un modelo. Nunca lanza. */
+const dirOf = (modelPath: string) => `${DIR}/${shortHash(modelPath)}`;
+
+/** Borra lo guardado de todos los modelos: cambió la memoria. Nunca lanza. */
 export async function forgetPrepared(): Promise<void> {
   forgets++;
   await fs.unlink(DIR).catch(() => {});
+}
+
+/** Borra lo guardado de un modelo que se borró. Nunca lanza. */
+export async function forgetPreparedModel(modelPath: string): Promise<void> {
+  // La conversación puede ser la suya.
+  await forgetPreparedChat();
+  await fs.unlink(dirOf(modelPath)).catch(() => {});
 }
 
 /** Borra la conversación guardada: se borró un chat. Nunca lanza. */
@@ -96,9 +106,10 @@ async function readAndSave(
 
 /** Deja leídas las instrucciones: las recupera del archivo, o las lee y guarda. */
 export async function prepare(context: LlamaContext, modelPath: string, prefix: string): Promise<void> {
-  const path = fileFor(DIR, modelPath, prefix);
+  const dir = dirOf(modelPath);
+  const path = fileFor(dir, modelPath, prefix);
   if (!(await recover(context, path, 'recuperado'))) {
-    await readAndSave(context, DIR, path, prefix, 'leído y guardado');
+    await readAndSave(context, dir, path, prefix, 'leído y guardado');
   }
 }
 

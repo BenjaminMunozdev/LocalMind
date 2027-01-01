@@ -211,5 +211,10 @@ export interface ChatEngine {
   stop(): Promise<void>;
   /** Se resuelve cuando no queda ninguna completion en vuelo. */
   whenIdle(): Promise<void>;
+  /**
+   * Lee de antemano lo que irá delante del próximo mensaje del usuario. Un
+   * mensaje que llega entretanto espera lo que falte. Nunca lanza.
+   */
+  prepare?(request: ChatRequest): Promise<void>;
   release(): Promise<void>;
 }

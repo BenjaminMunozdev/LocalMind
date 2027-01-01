@@ -77,7 +77,7 @@ let mockOomOnPrimary = false;
 
 import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
-import {AUTO_CTX, instructionsPrefix, loadLocalEngine} from '../src/lib/engines/gguf';
+import {AUTO_CTX, loadLocalEngine, preparedPrefix} from '../src/lib/engines/gguf';
 import {fs} from '../src/lib/models/files';
 
 const GiB = 1024 ** 3;
@@ -517,19 +517,21 @@ describe('instrucciones leídas de antemano', () => {
   const PREFIX = '<|im_start|>system\nsé breve<|im_end|>\n';
   const chatml = `${PREFIX}<|im_start|>user\nLOCALMIND-MENSAJE<|im_end|>\n<|im_start|>assistant\n`;
 
+  const onlySystem = {...base, messages: base.messages.slice(0, 1)};
+
   it('corta antes del turno del usuario, y solo si la plantilla lo permite', () => {
-    expect(instructionsPrefix(chatml, 'sé breve\n')).toBe(PREFIX);
+    expect(preparedPrefix(chatml, 'sé breve\n')).toBe(PREFIX);
     // Gemma 3 mete las instrucciones dentro del turno del usuario.
     expect(
-      instructionsPrefix('<bos><start_of_turn>user\nsé breve\n\nLOCALMIND-MENSAJE', 'sé breve'),
+      preparedPrefix('<bos><start_of_turn>user\nsé breve\n\nLOCALMIND-MENSAJE', 'sé breve'),
     ).toBeNull();
-    expect(instructionsPrefix('ok', 'sé breve')).toBeNull();
+    expect(preparedPrefix('ok', 'sé breve')).toBeNull();
   });
 
   it('sin archivo las lee y las guarda con otro nombre hasta que está completo', async () => {
     mockPrompt = chatml;
     const engine = await load();
-    await engine.prepare(base);
+    await engine.prepare(onlySystem);
     expect(mockParams).toEqual([{prompt: PREFIX, n_predict: 0}]);
     const [[partial, options]] = mockContext.saveSession.mock.calls as any[];
     expect(options).toEqual({tokenSize: 7});
@@ -540,11 +542,24 @@ describe('instrucciones leídas de antemano', () => {
     mockPrompt = chatml;
     (fs.exists as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
     const engine = await load();
-    await engine.prepare(base);
+    await engine.prepare(onlySystem);
     expect(mockContext.completion).not.toHaveBeenCalled();
     mockContext.loadSession.mockRejectedValueOnce(new Error('roto'));
-    await engine.prepare(base);
+    await engine.prepare(onlySystem);
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
+  });
+
+  it('una conversación se lee entera y no toca el archivo', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    await engine.prepare({...base, messages: [...base.messages, {role: 'assistant', content: 'qué tal'}]});
+    expect(mockContext.getFormattedChat).toHaveBeenLastCalledWith(
+      [...base.messages, {role: 'assistant', content: 'qué tal'}, {role: 'user', content: 'LOCALMIND-MENSAJE'}],
+      null,
+      expect.anything(),
+    );
+    expect(mockParams).toEqual([{prompt: PREFIX, n_predict: 0}]);
+    expect(mockContext.saveSession).not.toHaveBeenCalled();
   });
 
   it('un mensaje espera a la lectura, y parado entretanto no llega al modelo', async () => {

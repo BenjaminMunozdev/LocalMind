@@ -291,10 +291,7 @@ export interface LocalEngine extends ChatEngine {
    * queda sin lector y lo dice `visionError`.
    */
   setVision(mmprojPath: string | null): Promise<boolean>;
-  /**
-   * Deja leídas las instrucciones antes del primer mensaje (ver prepared.ts).
-   * Un mensaje que llega entretanto espera lo que falte. Nunca lanza.
-   */
+  /** Con solo las instrucciones, además las guarda en disco (ver prepared.ts). */
   prepare(request: ChatRequest): Promise<void>;
 }
 
@@ -306,7 +303,7 @@ const USER_MARK = 'LOCALMIND-MENSAJE';
  * un token especial: en otro punto, los tokens podrían juntarse distinto con
  * lo que sigue. Null si la plantilla no deja un corte así.
  */
-export function instructionsPrefix(prompt: string, system: string): string | null {
+export function preparedPrefix(prompt: string, system: string): string | null {
   const user = prompt.lastIndexOf(USER_MARK);
   const prefix = user < 0 ? '' : prompt.slice(0, prompt.lastIndexOf('<', user));
   return system.trim() && prefix.includes(system.trim()) ? prefix : null;
@@ -423,18 +420,27 @@ function createLocalEngine(
     prepare(request) {
       const run = async () => {
         const system = request.messages[0];
-        if (!usingJinja || system?.role !== 'system') {
+        const hasImages = request.messages.some(m => m.role === 'user' && m.images?.length);
+        if (!usingJinja || system?.role !== 'system' || (vision && hasImages)) {
           return;
         }
         const {prompt} = await context.getFormattedChat(
-          [toLlamaMessage(system, false), {role: 'user', content: USER_MARK}],
+          [...request.messages.map(m => toLlamaMessage(m, false)), {role: 'user', content: USER_MARK}],
           null,
           {jinja: true, enable_thinking: request.enableThinking ?? false},
         );
-        const prefix = instructionsPrefix(prompt, system.content);
-        if (prefix) {
-          await prepare(context, path, prefix);
+        const prefix = preparedPrefix(prompt, system.content);
+        if (!prefix) {
+          return;
         }
+        if (request.messages.length === 1) {
+          await prepare(context, path, prefix);
+          return;
+        }
+        const {timings} = await context.completion({prompt: prefix, n_predict: 0});
+        console.info(
+          `[preparado] conversación · ${timings?.prompt_n} tok · ${((timings?.prompt_ms ?? 0) / 1000).toFixed(1)} s`,
+        );
       };
       preparing = run().catch((err: any) => {
         // Sin esto, el primer mensaje las lee como siempre.
@@ -499,10 +505,13 @@ function createLocalEngine(
         done = resolve;
       });
       stopped = false;
+      const asked = Date.now();
+      let waited = 0;
       let result: NativeCompletionResult;
       try {
         if (preparing) {
           await preparing;
+          waited = Date.now() - asked;
         }
         result = stopped
           ? ({text: '', content: '', interrupted: true} as NativeCompletionResult)
@@ -532,7 +541,8 @@ function createLocalEngine(
         timing: {
           tokensPerSecond: timings?.predicted_per_second ?? 0,
           msPerToken: timings?.predicted_per_token_ms ?? 0,
-          promptMs: timings?.prompt_ms ?? 0,
+          // El usuario también esperó la lectura anticipada que faltaba.
+          promptMs: waited + (timings?.prompt_ms ?? 0),
           tokensPredicted: result.tokens_predicted ?? 0,
           promptTokens: timings?.prompt_n,
           promptPerSecond: timings?.prompt_per_second,

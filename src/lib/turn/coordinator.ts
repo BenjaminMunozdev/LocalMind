@@ -570,6 +570,22 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       busy = false;
       running = null;
       deps.onEnd(turnEngine, 'turn');
+      if (turnEngine.prepare && deps.engine() === turnEngine) {
+        // La plantilla puede escribir la respuesta en el historial distinto de
+        // como se generó, y el turno siguiente la releía entera. Se lee ahora,
+        // recortada como lo estará con el próximo mensaje.
+        const next = trimHistory(
+          [...deps.history.get(), {role: 'user', content: ''}],
+          maxInteractions,
+        ).messages.slice(0, -1);
+        turnEngine.prepare(
+          buildRequest(next, {
+            ...deps.requestOptions(),
+            memory: deps.memory?.(turnEngine)?.prompt,
+            fileText: path => texts.get(path),
+          }),
+        );
+      }
     }
   };
 

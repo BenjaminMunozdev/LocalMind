@@ -138,3 +138,15 @@
          // the decision must not depend on the load mode, or the memory-fit pass (no_alloc, no mmap)
          is_lazy = lazy.add(tn.str(), cur, no_alloc ? nullptr : &require_weight(tn.str().c_str()));
      }
+diff --git a/cpp/rn-completion.cpp b/cpp/rn-completion.cpp
+--- a/cpp/rn-completion.cpp
++++ b/cpp/rn-completion.cpp
+@@ -1374,6 +1374,8 @@
+ 
+     if (parent_ctx->params.n_predict == 0)
+     {
++        // LocalMind: sin esto, lo leído se suma a las métricas de la siguiente completion.
++        llama_synchronize(parent_ctx->ctx);
+         has_next_token = false;
+         result.tok = llama_vocab_eos(vocab);
+         return result;

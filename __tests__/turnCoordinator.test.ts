@@ -78,6 +78,25 @@ describe('coordinador del turno', () => {
     expect(turn.busy).toBe(false);
   });
 
+  it('al terminar lee de antemano la conversación con la respuesta', async () => {
+    const engine = {...fakeEngine(['bien']), prepare: jest.fn(async () => {})};
+    const {deps, turn} = setup(engine);
+    await turn.run({text: 'hola', onToken: () => {}, turnId: 'u-1'});
+    expect(engine.prepare).toHaveBeenCalledTimes(1);
+    const [[request]] = engine.prepare.mock.calls as any[];
+    expect(request.messages).toEqual([
+      {role: 'system', content: 'eres útil'},
+      {role: 'user', content: 'hola'},
+      {role: 'assistant', content: 'bien'},
+    ]);
+    // Con otro motor ya cargado no hay nada que preparar.
+    deps.onEnd.mockImplementation(() => {
+      deps.engine = () => null as any;
+    });
+    await turn.run({text: 'otra', onToken: () => {}});
+    expect(engine.prepare).toHaveBeenCalledTimes(1);
+  });
+
   it('busca cuando el modelo lo pide y responde con los resultados', async () => {
     const engine = fakeEngine(['[BUSCAR:clima en santiago]', 'hace sol']);
     const {deps, turn, history} = setup(engine);

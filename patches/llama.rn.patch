@@ -141,7 +141,24 @@
 diff --git a/cpp/rn-completion.cpp b/cpp/rn-completion.cpp
 --- a/cpp/rn-completion.cpp
 +++ b/cpp/rn-completion.cpp
-@@ -1374,6 +1374,8 @@
+@@ -608,6 +608,16 @@
+                 // turn (a rollback-0 model would otherwise freeze at its first
+                 // snapshot). One split, only where seq_rm can't reuse in place.
+                 boundary_ckpts.push_back((llama_pos) n_common);
++            }
++            // LocalMind: también donde empieza la respuesta. Un híbrido solo vuelve a
++            // un punto guardado, y si la plantilla cambia la respuesta al pasarla al
++            // historial, sin este se releía todo lo leído en este turno.
++            if (!cold_ingest) {
++                const auto all = computeMessageBoundaries(text_tokens, /*min_gap*/ 1);
++                const llama_pos from = boundary_ckpts.empty() ? n_past : boundary_ckpts.back();
++                if (!all.empty() && all.back() - from >= state_ckpt_min_gap) {
++                    boundary_ckpts.push_back(all.back());
++                }
+             }
+         }
+         // Eviction only keeps {first} + the newest few; don't serialize (or split
+@@ -1374,6 +1384,8 @@
  
      if (parent_ctx->params.n_predict == 0)
      {

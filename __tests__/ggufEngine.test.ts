@@ -555,6 +555,17 @@ describe('instrucciones leídas de antemano', () => {
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
   });
 
+  it('con parte fija guarda solo hasta ahí, y lee el resto', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    await engine.prepare({...onlySystem, fixedSystem: 3});
+    expect(mockParams).toEqual([
+      {prompt: '<|im_start|>system\nsé ', n_predict: 0},
+      {prompt: PREFIX, n_predict: 0},
+    ]);
+    expect(mockContext.saveSession).toHaveBeenCalledTimes(1);
+  });
+
   const talk = {...base, messages: [...base.messages, {role: 'assistant' as const, content: 'qué tal'}]};
 
   it('una conversación se lee entera y se guarda aparte de las instrucciones', async () => {

@@ -70,6 +70,27 @@ export function withFiles(
 }
 
 /**
+ * El prompt con sus huecos y la memoria. La memoria va al final, pero antes
+ * del último párrafo si es el de la fecha: así todo lo anterior es igual de
+ * un día a otro. `fixed` es cuánto mide esa parte; sin ella, undefined.
+ */
+function systemContent(
+  prompt: string,
+  memory: string | null | undefined,
+  now: Date,
+): {content: string; fixed?: number} {
+  const tail = memory ? `\n\n${memory}` : '';
+  const cut = prompt.lastIndexOf('\n\n');
+  const head = prompt.slice(0, Math.max(cut, 0));
+  const last = prompt.slice(cut);
+  if (cut < 0 || !last.includes('{fecha}') || head.includes('{fecha}')) {
+    return {content: fillPromptVars(prompt, now) + tail};
+  }
+  const fixed = `${head}${tail}\n\n`;
+  return {content: fixed + fillPromptVars(last.slice(2), now), fixed: fixed.length};
+}
+
+/**
  * La petición al motor. Los huecos del prompt ({fecha}) y la memoria van solo en
  * lo que viaja: el historial guarda el texto con el hueco. La marca de turno
  * no viaja: un proveedor estricto rechazaría el campo.
@@ -85,14 +106,14 @@ export function buildRequest(
   },
   now: Date = new Date(),
 ): ChatRequest {
-  // La memoria va al final del prompt y, como {fecha}, solo en lo que viaja.
-  const tail = options.memory ? `\n\n${options.memory}` : '';
+  const head = history[0];
+  const system =
+    head?.role === 'system' ? systemContent(promptInUse(head.content), options.memory, now) : null;
   return {
     messages: history.map((m, i) =>
-      i === 0 && m.role === 'system' && typeof m.content === 'string'
-        ? {...m, content: fillPromptVars(promptInUse(m.content), now) + tail}
-        : forEngine(m, options.fileText),
+      i === 0 && system ? ({...m, content: system.content} as ChatMessage) : forEngine(m, options.fileText),
     ),
+    ...(system?.fixed ? {fixedSystem: system.fixed} : {}),
     temperature: options.temperature,
     enableThinking: options.enableThinking,
   };

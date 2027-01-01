@@ -41,6 +41,23 @@ describe('armar la petición', () => {
     expect(request.enableThinking).toBe(true);
   });
 
+  it('en el de fábrica, la fecha va detrás de la memoria y lo anterior no cambia de un día a otro', () => {
+    const at = (day: number) =>
+      buildRequest(
+        seedHistory(DEFAULT_SYSTEM_PROMPT, []),
+        {temperature: 0, enableThinking: false, memory: 'MEMORIA'},
+        new Date(2026, 11, day, 12),
+      );
+    const [one, two] = [at(8), at(9)];
+    expect(one.messages[0].content).toMatch(/\n\nMEMORIA\n\nHoy es martes 8 de diciembre de 2026\.$/);
+    const fixed = one.messages[0].content!.slice(0, one.fixedSystem);
+    expect(fixed).toMatch(/MEMORIA\n\n$/);
+    expect(two.messages[0].content!.slice(0, two.fixedSystem)).toBe(fixed);
+    // Con la fecha en otro lugar, como en un prompt propio, no hay parte fija.
+    const own = buildRequest(seedHistory('Hoy es {fecha}.\n\nSé breve.', []), {temperature: 0, enableThinking: false});
+    expect(own.fixedSystem).toBeUndefined();
+  });
+
   it('cambia el prompt de un historial sin tocar los turnos', () => {
     const history = seedHistory('viejo', [{role: 'user', content: 'hola'}]);
     replaceSystemPrompt(history, 'nuevo');

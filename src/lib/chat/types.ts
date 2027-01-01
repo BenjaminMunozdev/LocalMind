@@ -118,6 +118,11 @@ export interface ChatRequest {
   grammar?: string;
   /** Tope de tokens de salida. Solo en llama.rn; sin él, sin tope. */
   maxTokens?: number;
+  /**
+   * Cuántos caracteres del mensaje de sistema, desde el principio, no cambian
+   * de un día a otro. Lo usa llama.rn para guardarlos leídos.
+   */
+  fixedSystem?: number;
 }
 
 /**

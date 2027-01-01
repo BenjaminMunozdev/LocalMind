@@ -447,9 +447,21 @@ function createLocalEngine(
         }
         // Un chat que no está guardado empieza al menos por las instrucciones.
         const instructions = await prefixOf([system]);
-        if (instructions) {
-          await prepare(context, path, instructions);
+        if (!instructions) {
+          return;
         }
+        // Se guarda hasta la fecha, para que sirva mañana, y el resto se lee.
+        const fixed = system.content.slice(0, request.fixedSystem ?? 0);
+        const at = fixed ? instructions.indexOf(fixed) : -1;
+        if (at < 0) {
+          await prepare(context, path, instructions);
+          return;
+        }
+        await prepare(context, path, instructions.slice(0, at + fixed.length));
+        const {timings} = await context.completion({prompt: instructions, n_predict: 0});
+        console.info(
+          `[preparado] fecha · ${timings?.prompt_n} tok · ${((timings?.prompt_ms ?? 0) / 1000).toFixed(1)} s`,
+        );
       };
       // Abrir un chat puede llegar con otra lectura en curso: va después.
       const mine: Promise<void> = (preparing ? preparing.then(run) : run()).catch((err: any) => {

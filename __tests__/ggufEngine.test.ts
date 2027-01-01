@@ -216,6 +216,11 @@ describe('carga', () => {
     expect(big.params).toMatchObject({n_ctx: 8192, no_extra_bufts: true, lazy_experts: true, n_ubatch: 512});
     expect(big.memory).toMatchObject({fits: true, fromStorage: true, releasableBytes: 0});
 
+    // Sin memoria ni para la parte densa, la lectura por expertos sigue puesta.
+    const short = await at(11.23 * GiB, 1.5 * GiB);
+    expect(short.params).toMatchObject({lazy_experts: true, n_ubatch: 512});
+    expect(short.memory.fits).toBe(false);
+
     // Entero cabe solo con la ventana mínima: mejor eso que leer del almacenamiento.
     const tight = await at(11.23 * GiB, 11.8 * GiB);
     expect(tight.params.n_ctx).toBe(2048);

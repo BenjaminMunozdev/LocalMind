@@ -58,8 +58,9 @@ export interface LoadPlan {
   /** Si la estimación entra en la memoria libre. Sin datos, true. */
   fits: boolean;
   /**
-   * Un MoE que no cabe entero, pero sí sin tener todos los expertos en
-   * memoria: el resto se lee del almacenamiento mientras responde.
+   * Un MoE que no cabe entero: los expertos se leen del almacenamiento
+   * mientras responde. También con `fits` en false, que es cuando más falta
+   * hace: cargado como los demás, con 1,9 GB libres escribía a 0,1 tok/s.
    */
   fromStorage?: boolean;
 }
@@ -220,9 +221,13 @@ export function planLean(input: PlanInput): LoadPlan {
     return {...lean, needBytes, fits: needBytes <= availBytes};
   }
   const partial = needBytes - experts.total + experts.perToken;
-  return partial <= availBytes
-    ? {...lean, nUbatch: UBATCH_FULL, needBytes: partial, fits: true, fromStorage: true}
-    : {...lean, needBytes: partial, fits: false};
+  return {
+    repack: false,
+    nUbatch: UBATCH_FULL,
+    needBytes: partial,
+    fits: partial <= availBytes,
+    fromStorage: true,
+  };
 }
 
 /**

@@ -41,10 +41,9 @@ describe('un MoE más grande que la memoria', () => {
     }
   });
 
-  it('si ni la parte densa cabe, no cabe', () => {
+  it('si ni la parte densa cabe, no cabe, pero igual lee del almacenamiento', () => {
     const plan = planLoad({...q36, availBytes: 1.5 * GiB, nCtx: 4096});
-    expect(plan.fits).toBe(false);
-    expect(plan.fromStorage).toBeUndefined();
+    expect(plan).toMatchObject({fits: false, fromStorage: true, nUbatch: UBATCH_FULL});
   });
 
   it('si cabe entero, va como cualquier otro', () => {

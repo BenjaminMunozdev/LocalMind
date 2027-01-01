@@ -658,7 +658,8 @@ export function useLlamaModel(): UseLlamaModel {
       // problemas (2026-12-10), y decir «puede cerrarse» justo después de
       // elegir lo estable confunde.
       const {fits, needBytes, availBytes: free} = engine.memory;
-      const fromStorage = 'fromStorage' in engine.memory && engine.memory.fromStorage;
+      // Si ni así cabe, el aviso que importa es el de la memoria.
+      const fromStorage = fits && 'fromStorage' in engine.memory && engine.memory.fromStorage;
       setMemoryWarning(
         (!fits || fromStorage) && free != null && !(chosenCpu && !engine.gpu)
           ? {needBytes, availBytes: free, ...(fromStorage && {fromStorage})}
@@ -945,7 +946,7 @@ export function useLlamaModel(): UseLlamaModel {
         needBytes: partial.needBytes,
         availBytes,
         fitsAfterClosing: !partial.fits && partial.needBytes <= usable,
-        fromStorage: partial.fromStorage,
+        fromStorage: partial.fits ? partial.fromStorage : undefined,
       };
     },
     [],

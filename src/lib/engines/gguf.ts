@@ -184,6 +184,16 @@ export function visibleContent(text: string, streaming: boolean): string {
   return text.replace(EMPTY_THINK, '');
 }
 
+/**
+ * Con el razonamiento apagado, la respuesta se escribe tras un bloque vacío que
+ * la plantilla quita al pasarla al historial: el prompt cambiaba ahí y se
+ * releía. Esto lo deja en las plantillas que lo permiten (Qwen3.6 sí, 3.5 no).
+ */
+const thinkingFor = (request: ChatRequest) =>
+  request.enableThinking
+    ? {enable_thinking: true}
+    : {enable_thinking: false, chat_template_kwargs: {preserve_reasoning: true}};
+
 /** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
@@ -384,7 +394,7 @@ function createLocalEngine(
     ...(usingJinja
       ? {
           jinja: true,
-          enable_thinking: request.enableThinking ?? false,
+          ...thinkingFor(request),
           stop: STOP_WORDS_JINJA,
           // Solo si alguien las pide: la plantilla cambia de forma con ellas.
           ...(request.tools ? {tools: request.tools} : {}),
@@ -425,7 +435,7 @@ function createLocalEngine(
         const {prompt} = await context.getFormattedChat(
           [...messages.map(m => toLlamaMessage(m, false)), {role: 'user', content: USER_MARK}],
           null,
-          {jinja: true, enable_thinking: request.enableThinking ?? false},
+          {jinja: true, ...thinkingFor(request)},
         );
         return preparedPrefix(prompt, messages[0].content ?? '');
       };

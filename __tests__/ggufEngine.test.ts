@@ -275,6 +275,14 @@ describe('petición', () => {
     expect('parallel_tool_calls' in params).toBe(false);
   });
 
+  it('sin razonamiento, el historial conserva el bloque vacío; con él, no', async () => {
+    const engine = await load();
+    await engine.complete(base, () => {});
+    await engine.complete({...base, enableThinking: true}, () => {});
+    expect(mockParams[0].chat_template_kwargs).toEqual({preserve_reasoning: true});
+    expect('chat_template_kwargs' in mockParams[1]).toBe(false);
+  });
+
   it('con jinja, las herramientas viajan a la plantilla', async () => {
     const engine = await load();
     const tools = [

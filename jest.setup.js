@@ -74,6 +74,7 @@ NativeModules.LocalMindMemory = {
   })),
   // Por qué murió el proceso anterior: por defecto, sin registro.
   lastExit: jest.fn(async () => null),
+  temperature: jest.fn(async () => 30),
 };
 
 // Barra de navegación del color del tema.

@@ -441,6 +441,12 @@ export const proseType = {
  */
 export const scrim = {color: '#000000', maxOpacity: 0.4} as const;
 
+/**
+ * El punto de «teléfono caliente» en el cuadro de texto, igual en todos los
+ * temas. Aparte de `color`, cuyos grupos fija theme.test.ts.
+ */
+export const heatDot = '#DB8A35';
+
 /* ─── Radios ─── */
 
 export const radius = {

@@ -27,6 +27,7 @@ import {
   trimHistory,
 } from '../chats';
 import {readAvailableMemory} from '../deviceMemory';
+import {readTemperature} from '../heat';
 import {PROMPT_EXAMPLE_QUERIES} from '../prompt/defaults';
 import {ProviderError, type ProviderErrorKind} from '../openai/errors';
 import {buildRequest, type MemoryForTurn} from '../prompt';
@@ -441,11 +442,12 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
     const turnStarted = Date.now();
     const memoryLog = local
       ? setInterval(() => {
-          readAvailableMemory().then(free =>
+          Promise.all([readAvailableMemory(), readTemperature()]).then(([free, celsius]) =>
             console.info(
               `[memoria] generando ${Math.round((Date.now() - turnStarted) / 1000)} s · ` +
                 `libre ${free != null ? Math.round(free / 1024 ** 2) : '?'} MB · ` +
-                `${turnDeltas} trozos`,
+                `${turnDeltas} trozos` +
+                (celsius !== null ? ` · ${celsius.toFixed(1)} °C` : ''),
             ),
           );
         }, TURN_MEMORY_LOG_MS)

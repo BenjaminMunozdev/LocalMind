@@ -1,10 +1,12 @@
 import React, {memo, useCallback, useImperativeHandle, useRef, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Icon from './Icon';
+import type {Heat} from '../lib/heat';
 import {imageUri} from '../lib/images';
 import {useStyles, useTheme} from './ThemeProvider';
 import {
   hairline,
+  heatDot,
   icon,
   layout,
   radius,
@@ -39,6 +41,8 @@ interface Props {
   onStop: () => void;
   /** "3.2k / 8.0k", solo cuando el contexto pasa del umbral. */
   contextLabel: string | null;
+  /** La temperatura del teléfono (ver useHeat), o null. */
+  heat?: Heat | null;
   /** Margen inferior: el del diseño más el inset del sistema, si toca. */
   bottomPad: number;
   /** El modelo lee imágenes: se muestra «imagen» para adjuntar una. */
@@ -74,6 +78,7 @@ function Composer({
   onSend,
   onStop,
   contextLabel,
+  heat = null,
   bottomPad,
   canAttach = false,
   attachment = null,
@@ -213,6 +218,22 @@ function Composer({
           {contextLabel !== null && (
             <Text style={s.context}>{contextLabel}</Text>
           )}
+          {heat !== null && (
+            <View
+              testID="heat"
+              style={s.heat}
+              accessible
+              accessibilityLabel={
+                heat.hot ? tr('chat.telefono_caliente', {grados: heat.celsius}) : undefined
+              }>
+              <View style={[s.heatDot, heat.hot && s.heatDotHot]} />
+              <Text style={s.modelText} numberOfLines={1}>
+                {heat.hot
+                  ? tr('chat.puede_ir_lento', {grados: heat.celsius})
+                  : `${heat.celsius} °C`}
+              </Text>
+            </View>
+          )}
           {streaming ? (
             <Pressable
               testID="stop"
@@ -281,6 +302,14 @@ const makeStyles = (t: Theme) =>
       gap: layout.composer.controlGap,
     },
     context: {...type.label, color: t.text.tertiary},
+    heat: {flexDirection: 'row', alignItems: 'center', gap: layout.pill.gap},
+    heatDot: {
+      width: layout.pill.dot,
+      height: layout.pill.dot,
+      borderRadius: radius.pill,
+      backgroundColor: t.success,
+    },
+    heatDotHot: {backgroundColor: heatDot},
     attachmentRow: {flexDirection: 'row', alignItems: 'center', gap: layout.composer.controlGap},
     fileCard: {
       ...type.label,

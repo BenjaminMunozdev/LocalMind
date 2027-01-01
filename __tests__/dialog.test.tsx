@@ -4,6 +4,7 @@ import {Modal} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import Dialog from '../src/components/Dialog';
 import {Alert, currentDialog} from '../src/lib/dialog';
+import {nextHeat} from '../src/lib/heat';
 
 async function mount() {
   let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -71,4 +72,15 @@ it('lo que borra va al final, y un menú cancelable trae su cancelar', async () 
   expect(ids()).toEqual(['dialog-action-0', 'dialog-action-1', 'dialog-cancel']);
   await press('dialog-action-1');
   expect(erase).toHaveBeenCalledTimes(1);
+});
+
+it('la temperatura se ve siempre, y avisa desde 40 °C hasta que baja de 39', () => {
+  const warm = nextHeat(null, 39.9);
+  expect(warm).toEqual({celsius: 39, hot: false});
+  const hot = nextHeat(warm, 40);
+  expect(hot).toEqual({celsius: 40, hot: true});
+  expect(nextHeat(hot, 40.2)).toBe(hot);
+  expect(nextHeat(hot, 39)).toEqual({celsius: 39, hot: true});
+  expect(nextHeat(hot, 38.9)).toEqual({celsius: 38, hot: false});
+  expect(nextHeat(hot, null)).toBeNull();
 });

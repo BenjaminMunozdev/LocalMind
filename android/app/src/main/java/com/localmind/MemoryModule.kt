@@ -2,6 +2,9 @@ package com.localmind
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -74,6 +77,19 @@ class MemoryModule(reactContext: ReactApplicationContext) :
             result.putInt("importance", exit.importance)
             result.putDouble("timestamp", exit.timestamp.toDouble())
             promise.resolve(result)
+        } catch (e: Exception) {
+            promise.resolve(null)
+        }
+    }
+
+    /** La temperatura de la batería en °C, o null. No pide permisos. */
+    @ReactMethod
+    fun temperature(promise: Promise) {
+        try {
+            val battery =
+                reactApplicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val tenths = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+            promise.resolve(if (tenths > 0) tenths / 10.0 else null)
         } catch (e: Exception) {
             promise.resolve(null)
         }

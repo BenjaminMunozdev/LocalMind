@@ -34,6 +34,7 @@ import {gpuStrainText, memoryWarningText} from '../lib/memoryWarning';
 import {isSearchNotice} from '../lib/search';
 import {memoryDeathText} from '../lib/lifecycle';
 import {confirmLoad} from '../lib/confirmLoad';
+import {useHeat} from '../hooks/useHeat';
 import {isLiteRtModel} from '../lib/engines/litert';
 import {
   isLoadedModel,
@@ -1705,6 +1706,10 @@ export default function Conversation({
 
   /* ─── Derived ─── */
 
+  const heat = useHeat(
+    llm.activeModel?.kind === 'local' && (llm.status === 'ready' || llm.status === 'generating'),
+  );
+
   const showEmptyState =
     blocks.length === 0 && !isStreaming && llm.status !== 'loading';
 
@@ -1998,6 +2003,7 @@ export default function Conversation({
           onSend={handleSend}
           onStop={handleStop}
           contextLabel={contextLabel}
+          heat={heat}
           canAttach
           modelLabel={modelLabel(llm.modelName)}
           onOpenModels={onOpenModels}

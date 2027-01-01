@@ -42,7 +42,7 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
 - **Módulos nativos en Kotlin** (`android/app/src/main/java/com/localmind/`):
   - Keystore para las claves (`SecretStore`).
   - Servicio en primer plano (`KeepAlive`).
-  - Lecturas de memoria (`Memory`).
+  - Lecturas de memoria y temperatura (`Memory`).
   - Tamaño de los tensores de un `.gguf`, leído de la cabecera (`Gguf`).
   - LiteRT-LM (`LiteRt`).
 

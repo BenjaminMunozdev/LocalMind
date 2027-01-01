@@ -6,6 +6,7 @@
  */
 
 import {isLiteRtModel} from '../engines/litert';
+import {forgetPrepared} from '../engines/prepared';
 import {readGgufInfo} from '../ggufInfo';
 import {forgetGpuFailed, loadMmprojMap, saveMmproj} from '../storage';
 import {displayNameFromFileName, fileSizeOf, fs, MMPROJ_DIR, MODELS_DIR} from './files';
@@ -106,6 +107,7 @@ export async function deleteModelFiles(fileName: string): Promise<void> {
     // Ya no estaba.
   }
   forgetGpuFailed(path);
+  await forgetPrepared();
   const mmproj = loadMmprojMap()[fileName];
   if (mmproj) {
     saveMmproj(fileName, null);

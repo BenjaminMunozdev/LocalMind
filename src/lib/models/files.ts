@@ -8,6 +8,7 @@
 
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {isLiteRtModel, LITERT_EXTENSION} from '../engines/litert';
+import {shortHash} from '../hash';
 
 export const {fs} = ReactNativeBlobUtil;
 
@@ -41,18 +42,6 @@ export function looksLikeMmproj(fileName: string): boolean {
 
 /** Directorio de la implementación anterior, que sí vivía en caché. */
 const LEGACY_MODEL_CACHE_DIR = `${fs.dirs.CacheDir}/llm_models`;
-
-/** FNV-1a de 32 bits. Barato y suficiente para discriminar nombres. */
-function shortHash(input: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    /* eslint-disable no-bitwise -- FNV-1a se define sobre operaciones de bits */
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-    /* eslint-enable no-bitwise */
-  }
-  return h.toString(36);
-}
 
 /**
  * Nombre determinista en disco, derivado del original más un discriminante.

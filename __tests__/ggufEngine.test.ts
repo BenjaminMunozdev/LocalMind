@@ -10,6 +10,7 @@
  */
 
 let mockJinjaOk = true;
+let mockPrompt = 'ok';
 let mockResult: Record<string, unknown> = {};
 let mockTokens: Array<Record<string, unknown>> = [];
 const mockParams: any[] = [];
@@ -22,7 +23,7 @@ const mockContext = {
     if (!mockJinjaOk) {
       throw new Error('template not supported');
     }
-    return {prompt: 'ok'};
+    return {prompt: mockPrompt};
   }),
   completion: jest.fn(async (params: any, onToken: (d: any) => void) => {
     mockParams.push(params);
@@ -44,6 +45,8 @@ const mockContext = {
   }),
   stopCompletion: jest.fn(async () => {}),
   release: jest.fn(async () => {}),
+  loadSession: jest.fn(async () => ({tokens_loaded: 7, prompt: ''})),
+  saveSession: jest.fn(async () => 7),
   initMultimodal: jest.fn(async () => {
     if (mockVisionFails) {
       throw new Error('wrong projector');
@@ -74,7 +77,8 @@ let mockOomOnPrimary = false;
 
 import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
-import {AUTO_CTX, loadLocalEngine} from '../src/lib/engines/gguf';
+import {AUTO_CTX, instructionsPrefix, loadLocalEngine} from '../src/lib/engines/gguf';
+import {fs} from '../src/lib/models/files';
 
 const GiB = 1024 ** 3;
 
@@ -91,6 +95,7 @@ const base: ChatRequest = {
 
 beforeEach(() => {
   mockJinjaOk = true;
+  mockPrompt = 'ok';
   mockResult = {};
   mockTokens = [];
   mockParams.length = 0;
@@ -505,5 +510,59 @@ describe('lector de imágenes (mmproj)', () => {
     await engine.setVision(null);
     expect(engine.acceptsImages).toBe(false);
     expect(mockContext.releaseMultimodal).toHaveBeenCalled();
+  });
+});
+
+describe('instrucciones leídas de antemano', () => {
+  const PREFIX = '<|im_start|>system\nsé breve<|im_end|>\n';
+  const chatml = `${PREFIX}<|im_start|>user\nLOCALMIND-MENSAJE<|im_end|>\n<|im_start|>assistant\n`;
+
+  it('corta antes del turno del usuario, y solo si la plantilla lo permite', () => {
+    expect(instructionsPrefix(chatml, 'sé breve\n')).toBe(PREFIX);
+    // Gemma 3 mete las instrucciones dentro del turno del usuario.
+    expect(
+      instructionsPrefix('<bos><start_of_turn>user\nsé breve\n\nLOCALMIND-MENSAJE', 'sé breve'),
+    ).toBeNull();
+    expect(instructionsPrefix('ok', 'sé breve')).toBeNull();
+  });
+
+  it('sin archivo las lee y las guarda con otro nombre hasta que está completo', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    await engine.prepare(base);
+    expect(mockParams).toEqual([{prompt: PREFIX, n_predict: 0}]);
+    const [[partial, options]] = mockContext.saveSession.mock.calls as any[];
+    expect(options).toEqual({tokenSize: 7});
+    expect(fs.mv).toHaveBeenCalledWith(partial, partial.replace(/\.tmp$/, ''));
+  });
+
+  it('con archivo las recupera sin leer; si falla, las lee', async () => {
+    mockPrompt = chatml;
+    (fs.exists as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    const engine = await load();
+    await engine.prepare(base);
+    expect(mockContext.completion).not.toHaveBeenCalled();
+    mockContext.loadSession.mockRejectedValueOnce(new Error('roto'));
+    await engine.prepare(base);
+    expect(mockContext.completion).toHaveBeenCalledTimes(1);
+  });
+
+  it('un mensaje espera a la lectura, y parado entretanto no llega al modelo', async () => {
+    mockPrompt = chatml;
+    let open = () => {};
+    mockGate = new Promise<void>(resolve => {
+      open = resolve;
+    });
+    const engine = await load();
+    engine.prepare(base);
+    const reply = engine.complete(base, () => {});
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mockContext.completion).toHaveBeenCalledTimes(1);
+    await engine.stop();
+    open();
+    expect((await reply).interrupted).toBe(true);
+    expect(mockContext.completion).toHaveBeenCalledTimes(1);
+    await engine.complete(base, () => {});
+    expect(mockContext.completion).toHaveBeenCalledTimes(2);
   });
 });

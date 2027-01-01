@@ -32,6 +32,7 @@ import {
   type LoadPlan,
 } from './loadPlan';
 import {tr} from '../i18n';
+import {prepare} from './prepared';
 
 /* ─── Carga ─── */
 
@@ -290,6 +291,25 @@ export interface LocalEngine extends ChatEngine {
    * queda sin lector y lo dice `visionError`.
    */
   setVision(mmprojPath: string | null): Promise<boolean>;
+  /**
+   * Deja leídas las instrucciones antes del primer mensaje (ver prepared.ts).
+   * Un mensaje que llega entretanto espera lo que falte. Nunca lanza.
+   */
+  prepare(request: ChatRequest): Promise<void>;
+}
+
+/** Lo que va en el lugar del mensaje del usuario para hallar dónde empieza. */
+const USER_MARK = 'LOCALMIND-MENSAJE';
+
+/**
+ * El comienzo del prompt que no depende del mensaje, cortado justo antes de
+ * un token especial: en otro punto, los tokens podrían juntarse distinto con
+ * lo que sigue. Null si la plantilla no deja un corte así.
+ */
+export function instructionsPrefix(prompt: string, system: string): string | null {
+  const user = prompt.lastIndexOf(USER_MARK);
+  const prefix = user < 0 ? '' : prompt.slice(0, prompt.lastIndexOf('<', user));
+  return system.trim() && prefix.includes(system.trim()) ? prefix : null;
 }
 
 /**
@@ -332,6 +352,7 @@ export interface LocalMemory {
 
 function createLocalEngine(
   context: LlamaContext,
+  path: string,
   usingJinja: boolean,
   contextTokens: number,
   memory: LocalMemory,
@@ -347,6 +368,10 @@ function createLocalEngine(
    * contexto desaparezca debajo.
    */
   let inFlight: Promise<void> | null = null;
+  /** La lectura anticipada en curso: el contexto solo hace una cosa a la vez. */
+  let preparing: Promise<void> | null = null;
+  /** Pidieron parar mientras el mensaje esperaba a esa lectura. */
+  let stopped = false;
 
   /**
    * Con jinja manda la plantilla del propio .gguf: de ahí salen los tokens de
@@ -395,7 +420,33 @@ function createLocalEngine(
       return visionError;
     },
 
+    prepare(request) {
+      const run = async () => {
+        const system = request.messages[0];
+        if (!usingJinja || system?.role !== 'system') {
+          return;
+        }
+        const {prompt} = await context.getFormattedChat(
+          [toLlamaMessage(system, false), {role: 'user', content: USER_MARK}],
+          null,
+          {jinja: true, enable_thinking: request.enableThinking ?? false},
+        );
+        const prefix = instructionsPrefix(prompt, system.content);
+        if (prefix) {
+          await prepare(context, path, prefix);
+        }
+      };
+      preparing = run().catch((err: any) => {
+        // Sin esto, el primer mensaje las lee como siempre.
+        console.warn(`[preparado] ${err?.message ?? err}`);
+      }).then(() => {
+        preparing = null;
+      });
+      return preparing;
+    },
+
     async setVision(mmprojPath) {
+      await preparing;
       if (vision) {
         await context.releaseMultimodal().catch(() => {});
         vision = false;
@@ -447,9 +498,15 @@ function createLocalEngine(
       inFlight = new Promise<void>(resolve => {
         done = resolve;
       });
+      stopped = false;
       let result: NativeCompletionResult;
       try {
-        result = await context.completion(paramsFor(request), onToken);
+        if (preparing) {
+          await preparing;
+        }
+        result = stopped
+          ? ({text: '', content: '', interrupted: true} as NativeCompletionResult)
+          : await context.completion(paramsFor(request), onToken);
       } finally {
         done();
         inFlight = null;
@@ -490,6 +547,7 @@ function createLocalEngine(
     // TypeError dentro del callback de tokens y cerraba la app justo al
     // pedir una búsqueda. Envuelto, siempre es una promesa.
     stop: async () => {
+      stopped = true;
       await context.stopCompletion();
     },
 
@@ -557,7 +615,7 @@ export async function loadLocalEngine(
       onProgress(Math.round(progress)),
     );
     effectiveCtx = fallback.n_ctx;
-    return finishLoad(context, effectiveCtx, reserveMemory(), mmprojPath);
+    return finishLoad(context, path, effectiveCtx, reserveMemory(), mmprojPath);
   }
   try {
     context = await initLlama({model: path, ...primary}, progress =>
@@ -587,11 +645,12 @@ export async function loadLocalEngine(
     }
   }
 
-  return finishLoad(context, effectiveCtx, memory, mmprojPath);
+  return finishLoad(context, path, effectiveCtx, memory, mmprojPath);
 }
 
 async function finishLoad(
   context: LlamaContext,
+  path: string,
   effectiveCtx: number,
   memory: LocalMemory,
   mmprojPath: string | null,
@@ -614,7 +673,7 @@ async function finishLoad(
   const vision = mmprojPath
     ? await initVision(context, mmprojPath)
     : {ok: false, error: null};
-  return createLocalEngine(context, jinjaOk, effectiveCtx, memory, vision);
+  return createLocalEngine(context, path, jinjaOk, effectiveCtx, memory, vision);
 }
 
 /** El motor de llama.rn, si es el que está cargado: el único que usa mmproj. */

@@ -9,6 +9,7 @@
  * remoto pide permiso aparte (`remote`).
  */
 
+import {forgetPrepared} from '../engines/prepared';
 import {KEYS} from './kv';
 import {ready} from './schema';
 
@@ -80,6 +81,8 @@ function save(memory: Memory): void {
   }
   try {
     s.set(KEYS.memory, JSON.stringify(memory));
+    // Lleva la memoria de antes: un dato borrado no puede quedar ahí.
+    forgetPrepared();
   } catch {
     // Sin guardar, sigue la de antes.
   }

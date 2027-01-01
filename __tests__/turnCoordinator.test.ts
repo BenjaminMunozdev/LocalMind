@@ -97,6 +97,16 @@ describe('coordinador del turno', () => {
     expect(engine.prepare).toHaveBeenCalledTimes(1);
   });
 
+  it('al abrir un chat pide lo mismo que leyó al terminar', async () => {
+    const engine = {...fakeEngine(['bien']), prepare: jest.fn(async () => {})};
+    const {turn} = setup(engine);
+    await turn.run({text: 'hola', onToken: () => {}, turnId: 'u-1'});
+    await turn.opened();
+    const [[read], [opened, opening]] = engine.prepare.mock.calls as any[];
+    expect(opened).toEqual(read);
+    expect(opening).toBe(true);
+  });
+
   it('busca cuando el modelo lo pide y responde con los resultados', async () => {
     const engine = fakeEngine(['[BUSCAR:clima en santiago]', 'hace sol']);
     const {deps, turn, history} = setup(engine);

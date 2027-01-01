@@ -32,7 +32,7 @@ import {
   type LoadPlan,
 } from './loadPlan';
 import {tr} from '../i18n';
-import {prepare} from './prepared';
+import {prepare, prepareChat, recoverChat} from './prepared';
 
 /* ─── Carga ─── */
 
@@ -291,8 +291,8 @@ export interface LocalEngine extends ChatEngine {
    * queda sin lector y lo dice `visionError`.
    */
   setVision(mmprojPath: string | null): Promise<boolean>;
-  /** Con solo las instrucciones, además las guarda en disco (ver prepared.ts). */
-  prepare(request: ChatRequest): Promise<void>;
+  /** Lo que lee lo guarda en disco (ver prepared.ts). */
+  prepare(request: ChatRequest, opening?: boolean): Promise<void>;
 }
 
 /** Lo que va en el lugar del mensaje del usuario para hallar dónde empieza. */
@@ -417,38 +417,51 @@ function createLocalEngine(
       return visionError;
     },
 
-    prepare(request) {
+    prepare(request, opening = false) {
+      if (inFlight) {
+        return Promise.resolve();
+      }
+      const prefixOf = async (messages: ChatMessage[]) => {
+        const {prompt} = await context.getFormattedChat(
+          [...messages.map(m => toLlamaMessage(m, false)), {role: 'user', content: USER_MARK}],
+          null,
+          {jinja: true, enable_thinking: request.enableThinking ?? false},
+        );
+        return preparedPrefix(prompt, messages[0].content ?? '');
+      };
       const run = async () => {
         const system = request.messages[0];
         const hasImages = request.messages.some(m => m.role === 'user' && m.images?.length);
         if (!usingJinja || system?.role !== 'system' || (vision && hasImages)) {
           return;
         }
-        const {prompt} = await context.getFormattedChat(
-          [...request.messages.map(m => toLlamaMessage(m, false)), {role: 'user', content: USER_MARK}],
-          null,
-          {jinja: true, enable_thinking: request.enableThinking ?? false},
-        );
-        const prefix = preparedPrefix(prompt, system.content);
-        if (!prefix) {
-          return;
+        if (request.messages.length > 1) {
+          const chat = await prefixOf(request.messages);
+          if (chat && !opening) {
+            await prepareChat(context, path, chat);
+            return;
+          }
+          if (!opening || (chat && (await recoverChat(context, path, chat)))) {
+            return;
+          }
         }
-        if (request.messages.length === 1) {
-          await prepare(context, path, prefix);
-          return;
+        // Un chat que no está guardado empieza al menos por las instrucciones.
+        const instructions = await prefixOf([system]);
+        if (instructions) {
+          await prepare(context, path, instructions);
         }
-        const {timings} = await context.completion({prompt: prefix, n_predict: 0});
-        console.info(
-          `[preparado] conversación · ${timings?.prompt_n} tok · ${((timings?.prompt_ms ?? 0) / 1000).toFixed(1)} s`,
-        );
       };
-      preparing = run().catch((err: any) => {
+      // Abrir un chat puede llegar con otra lectura en curso: va después.
+      const mine: Promise<void> = (preparing ? preparing.then(run) : run()).catch((err: any) => {
         // Sin esto, el primer mensaje las lee como siempre.
         console.warn(`[preparado] ${err?.message ?? err}`);
       }).then(() => {
-        preparing = null;
+        if (preparing === mine) {
+          preparing = null;
+        }
       });
-      return preparing;
+      preparing = mine;
+      return mine;
     },
 
     async setVision(mmprojPath) {

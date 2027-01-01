@@ -91,15 +91,13 @@ import {
   type SearchSource,
 } from '../lib/search';
 import {
-  buildRequest,
   DEFAULT_SYSTEM_PROMPT,
   memoryForTurn,
   rememberNotice,
   replaceSystemPrompt,
   seedHistory,
-  systemMessage,
 } from '../lib/prompt';
-import {forgetPrepared} from '../lib/engines/prepared';
+import {forgetPreparedChat} from '../lib/engines/prepared';
 import {
   generatingText,
   aliveText,
@@ -679,24 +677,11 @@ export function useLlamaModel(): UseLlamaModel {
       if (settingsRef.current.keepAlive) {
         startKeepAlive(aliveText(name));
       }
-      if (engine.runtime === 'llama') {
-        // Las instrucciones se leen ahora, mientras el usuario escribe, tal
-        // como irán en su mensaje.
-        const instructions = () =>
-          buildRequest([systemMessage(settingsRef.current.systemPrompt)], {
-            ...settingsRef.current,
-            memory: memoryForTurn(loadMemory(), false)?.prompt,
-          });
-        const sent = instructions();
-        engine.prepare(sent).then(() => {
-          // La memoria cambió mientras se leían: lo guardado lleva la de antes.
-          if (instructions().messages[0].content !== sent.messages[0].content) {
-            forgetPrepared();
-          }
-        });
-      }
+      // Las instrucciones, o el chat abierto, se leen o recuperan ahora,
+      // mientras el usuario escribe.
+      turn.opened();
     },
-    [refreshProcessMemory, setActiveModel],
+    [refreshProcessMemory, setActiveModel, turn],
   );
 
   /**
@@ -721,7 +706,8 @@ export function useLlamaModel(): UseLlamaModel {
     leftDeviceRef.current = left;
     setConversationLeftDevice(left);
     setConversationVersion(v => v + 1);
-  }, []);
+    turn.opened();
+  }, [turn]);
 
   // ── On-boot: RAM, limpieza de copias huérfanas y restauración del modelo ──
   useEffect(() => {
@@ -1245,6 +1231,7 @@ export function useLlamaModel(): UseLlamaModel {
       // Las imágenes y los documentos adjuntos son copias propias: se van con la conversación.
       const images = imagesOf(loadSession(id)?.blocks ?? []);
       deleteSession(id);
+      forgetPreparedChat();
       deleteImages(images);
       deleteAttachments(images);
       if (wasOpen) {

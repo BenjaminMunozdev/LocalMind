@@ -78,6 +78,7 @@ let mockOomOnPrimary = false;
 import {initLlama} from 'llama.rn';
 import type {ChatDelta, ChatRequest} from '../src/lib/chat/types';
 import {AUTO_CTX, loadLocalEngine, preparedPrefix} from '../src/lib/engines/gguf';
+import {forgetPreparedChat} from '../src/lib/engines/prepared';
 import {fs} from '../src/lib/models/files';
 
 const GiB = 1024 ** 3;
@@ -554,16 +555,49 @@ describe('instrucciones leídas de antemano', () => {
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
   });
 
-  it('una conversación se lee entera y no toca el archivo', async () => {
+  const talk = {...base, messages: [...base.messages, {role: 'assistant' as const, content: 'qué tal'}]};
+
+  it('una conversación se lee entera y se guarda aparte de las instrucciones', async () => {
     mockPrompt = chatml;
     const engine = await load();
-    await engine.prepare({...base, messages: [...base.messages, {role: 'assistant', content: 'qué tal'}]});
+    await engine.prepare(talk);
     expect(mockContext.getFormattedChat).toHaveBeenLastCalledWith(
       [...base.messages, {role: 'assistant', content: 'qué tal'}, {role: 'user', content: 'LOCALMIND-MENSAJE'}],
       null,
       expect.anything(),
     );
     expect(mockParams).toEqual([{prompt: PREFIX, n_predict: 0}]);
+    expect(mockContext.saveSession).toHaveBeenCalledTimes(1);
+    expect((mockContext.saveSession.mock.calls as any[])[0][0]).toContain('/prepared/chat/');
+    expect(fs.unlink).not.toHaveBeenCalledWith(expect.stringMatching(/prepared$/));
+  });
+
+  it('al abrir un chat lo recupera sin leerlo; si no está guardado, van las instrucciones', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    (fs.exists as jest.Mock).mockResolvedValueOnce(true);
+    await engine.prepare(talk, true);
+    expect((mockContext.loadSession.mock.calls as any[])[0][0]).toContain('/prepared/chat/');
+    expect(mockContext.getFormattedChat).toHaveBeenCalledTimes(2); // la sonda y el chat
+
+    (fs.exists as jest.Mock).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await engine.prepare(talk, true);
+    expect((mockContext.loadSession.mock.calls as any[])[1][0]).not.toContain('/chat/');
+    expect(mockContext.completion).not.toHaveBeenCalled();
+  });
+
+  it('un chat borrado mientras se leía no queda guardado', async () => {
+    mockPrompt = chatml;
+    let open = () => {};
+    mockGate = new Promise<void>(resolve => {
+      open = resolve;
+    });
+    const engine = await load();
+    const reading = engine.prepare(talk);
+    await new Promise(resolve => setImmediate(resolve));
+    await forgetPreparedChat();
+    open();
+    await reading;
     expect(mockContext.saveSession).not.toHaveBeenCalled();
   });
 

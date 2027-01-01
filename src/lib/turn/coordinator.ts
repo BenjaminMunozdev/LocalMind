@@ -137,6 +137,8 @@ export interface TurnCoordinator {
   aside(request: ChatRequest): Promise<ChatResult>;
   /** Pide parar la completion en curso; el turno termina con lo escrito. */
   stop(): Promise<void>;
+  /** Se cargó el modelo o se abrió un chat: recupera lo que ya se había leído. */
+  opened(): Promise<void>;
   readonly busy: boolean;
   /** Se soltó el motor: lo que hubiera en curso ya no cuenta. */
   forceIdle(): void;
@@ -146,6 +148,25 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
   let busy = false;
   /** El motor que responde ahora: el del turno, o uno de respaldo. */
   let running: ChatEngine | null = null;
+
+  const textsOf = async (messages: ChatMessage[]): Promise<Map<string, string>> => {
+    const paths = messages.flatMap(m => (m.role === 'user' ? m.files?.map(f => f.path) ?? [] : []));
+    return paths.length > 0 && deps.fileTexts ? deps.fileTexts(paths) : new Map();
+  };
+
+  /** La conversación como irá en el próximo mensaje, recortada igual y sin él. */
+  const requestAhead = (engine: ChatEngine, texts: Map<string, string>): ChatRequest =>
+    buildRequest(
+      trimHistory(
+        [...deps.history.get(), {role: 'user', content: ''}],
+        getMaxInteractions(deps.lowMemory()),
+      ).messages.slice(0, -1),
+      {
+        ...deps.requestOptions(),
+        memory: deps.memory?.(engine)?.prompt,
+        fileText: path => texts.get(path),
+      },
+    );
 
   const run = async ({
     text,
@@ -572,19 +593,8 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       deps.onEnd(turnEngine, 'turn');
       if (turnEngine.prepare && deps.engine() === turnEngine) {
         // La plantilla puede escribir la respuesta en el historial distinto de
-        // como se generó, y el turno siguiente la releía entera. Se lee ahora,
-        // recortada como lo estará con el próximo mensaje.
-        const next = trimHistory(
-          [...deps.history.get(), {role: 'user', content: ''}],
-          maxInteractions,
-        ).messages.slice(0, -1);
-        turnEngine.prepare(
-          buildRequest(next, {
-            ...deps.requestOptions(),
-            memory: deps.memory?.(turnEngine)?.prompt,
-            fileText: path => texts.get(path),
-          }),
-        );
+        // como se generó, y el turno siguiente la releía entera. Se lee ahora.
+        turnEngine.prepare(requestAhead(turnEngine, texts));
       }
     }
   };
@@ -614,6 +624,16 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       const engine = running ?? deps.engine();
       if (engine && busy) {
         await engine.stop();
+      }
+    },
+    async opened() {
+      const engine = deps.engine();
+      if (!engine?.prepare || busy) {
+        return;
+      }
+      const texts = await textsOf(deps.history.get());
+      if (!busy && deps.engine() === engine) {
+        await engine.prepare(requestAhead(engine, texts), true);
       }
     },
     get busy() {

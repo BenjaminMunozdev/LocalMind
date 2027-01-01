@@ -214,7 +214,10 @@ export interface ChatEngine {
   /**
    * Lee de antemano lo que irá delante del próximo mensaje del usuario. Un
    * mensaje que llega entretanto espera lo que falte. Nunca lanza.
+   *
+   * Con `opening` (se abrió un chat) la conversación solo se recupera si está
+   * guardada: leer una vieja entera, sin saber si va a seguir, calienta.
    */
-  prepare?(request: ChatRequest): Promise<void>;
+  prepare?(request: ChatRequest, opening?: boolean): Promise<void>;
   release(): Promise<void>;
 }

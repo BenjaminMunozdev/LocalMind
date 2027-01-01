@@ -4,7 +4,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import Conversation from '../src/screens/Conversation';
 import {useLlamaModel} from '../src/hooks/useLlamaModel';
 import {resetAll} from '../src/lib/storage';

@@ -14,7 +14,7 @@
  * La usan el selector de modelos y el aviso de cierre por memoria.
  */
 
-import {Alert} from 'react-native';
+import {Alert} from './dialog';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {isGpuOnlyModel, isLiteRtModel} from './engines/litert';
 import {closeAppsText, gpuStrainText, memoryWarningText} from './memoryWarning';

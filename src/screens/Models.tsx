@@ -1,12 +1,12 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {InstalledModel, UseLlamaModel} from '../hooks/useLlamaModel';
 import {checkDownloads} from '../lib/models';

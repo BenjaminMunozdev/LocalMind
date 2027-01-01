@@ -14,6 +14,7 @@ import Conversation from './src/screens/Conversation';
 import History from './src/screens/History';
 import Log from './src/screens/Log';
 import Memory from './src/screens/Memory';
+import Dialog from './src/components/Dialog';
 import SideDrawer from './src/components/SideDrawer';
 import Models from './src/screens/Models';
 import Provider from './src/screens/Provider';
@@ -231,6 +232,7 @@ function App() {
       <ThemeProvider>
         <AppearanceProvider>
           <Shell />
+          <Dialog />
         </AppearanceProvider>
       </ThemeProvider>
     </SafeAreaProvider>

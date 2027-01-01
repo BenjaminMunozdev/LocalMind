@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Linking,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {readMemoryInfo} from '../lib/deviceMemory';
 import {usableTotalBytes} from '../lib/engines/loadPlan';

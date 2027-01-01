@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
-  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import CopyAction from './CopyAction';
 import Icon from './Icon';
 import {useStyles, useTheme} from './ThemeProvider';

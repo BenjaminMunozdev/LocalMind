@@ -7,7 +7,7 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {saveDocuments} from '@react-native-documents/picker';

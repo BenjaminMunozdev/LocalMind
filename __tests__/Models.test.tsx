@@ -6,7 +6,8 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert, Text} from 'react-native';
+import {Text} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import Models from '../src/screens/Models';
 import {
   DEFAULT_SETTINGS,

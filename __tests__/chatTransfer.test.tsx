@@ -1,6 +1,6 @@
 /** Exportar e importar conversaciones: ida y vuelta, topes y archivos ajenos. */
 import React from 'react';
-import {Alert} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import ReactTestRenderer from 'react-test-renderer';
 import {pick, saveDocuments} from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';

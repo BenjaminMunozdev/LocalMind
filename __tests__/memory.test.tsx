@@ -7,7 +7,7 @@
 
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import Memory from '../src/screens/Memory';
 import {
   addMemoryItem,

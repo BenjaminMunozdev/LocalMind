@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import {Alert, NativeModules} from 'react-native';
+import {NativeModules} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import ReactTestRenderer from 'react-test-renderer';
 
 jest.mock('../src/lib/openai/client', () => {

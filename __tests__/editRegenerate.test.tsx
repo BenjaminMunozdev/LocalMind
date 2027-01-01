@@ -11,7 +11,8 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert, TextInput} from 'react-native';
+import {TextInput} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 
 let mockCall = 0;
 const mockContext = {

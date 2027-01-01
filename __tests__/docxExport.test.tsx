@@ -5,7 +5,8 @@
 
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Alert, NativeModules} from 'react-native';
+import {NativeModules} from 'react-native';
+import {Alert} from '../src/lib/dialog';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {saveDocuments} from '@react-native-documents/picker';
 import {tablesIn, toDocx} from '../src/lib/export/docx';

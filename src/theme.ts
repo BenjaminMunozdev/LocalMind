@@ -710,6 +710,16 @@ export const layout = {
     selected: 2,
     nameTop: 6,
   },
+  /** Avisos y preguntas (components/Dialog), con la forma de `composer`. */
+  dialog: {
+    padTop: 18,
+    title: {fontSize: 17, lineHeight: 23},
+    messageTop: 6,
+    message: {fontSize: 15, lineHeight: 22},
+    menuTop: 8,
+    pairTop: 14,
+    pillPadX: 18,
+  },
   /** Píldora de «contenido nuevo abajo». No especificada. */
   jump: {padX: 14, bottom: 12, gap: 6},
   stream: {

@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ProviderError} from '../lib/openai/errors';
 import {

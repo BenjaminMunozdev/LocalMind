@@ -1,6 +1,5 @@
 import React, {memo, useCallback, useEffect, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {
@@ -251,7 +251,6 @@ export default function History({
   }, [listConversations]);
 
   // Mantener pulsada una fila: favorita (o quitarla), exportarla o borrarla.
-  // Android admite tres botones: se cierra tocando fuera.
   const handleOptions = useCallback(
     (session: SessionMeta) => {
       Alert.alert(session.title, undefined, [

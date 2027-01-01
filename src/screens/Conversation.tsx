@@ -11,7 +11,6 @@ import React, {
 import {printAnswer} from '../lib/export/html';
 import {fileRequest, type AnswerFormat} from '../lib/export/request';
 import {
-  Alert,
   AppState,
   View,
   Text,
@@ -23,6 +22,7 @@ import {
   Image,
   Pressable,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
@@ -344,7 +344,6 @@ function SaveAnswerAction({text}: {text: string}) {
         : tables > 1
         ? tr('chat.documento_o_pdf_el_texto_con', {n: tables})
         : tr('chat.como_documento_de_word_o'),
-      // Android admite tres botones: cancelar es tocar fuera.
       [
         ...(tables > 0 ? [{text: tr('chat.planilla_xlsx'), onPress: () => save('xlsx')}] : []),
         {text: 'pdf', onPress: () => save('pdf')},

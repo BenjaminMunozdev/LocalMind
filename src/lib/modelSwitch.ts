@@ -10,7 +10,7 @@
  * eso no se decide por el usuario.
  */
 
-import {Alert} from 'react-native';
+import {Alert} from './dialog';
 import type {UseLlamaModel} from '../hooks/useLlamaModel';
 import {tr} from './i18n';
 

@@ -1,6 +1,5 @@
 import React, {useCallback, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {Alert} from '../lib/dialog';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Toggle from '../components/Toggle';
 import {useStyles, useTheme} from '../components/ThemeProvider';

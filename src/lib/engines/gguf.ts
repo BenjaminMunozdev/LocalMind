@@ -194,6 +194,9 @@ const thinkingFor = (request: ChatRequest) =>
     ? {enable_thinking: true}
     : {enable_thinking: false, chat_template_kwargs: {preserve_reasoning: true}};
 
+/** Un chat sin guardar se lee si sigue abierto tras esto: pasar por él no calienta. */
+const READ_OPENED_MS = 3000;
+
 /** Ruta heredada, sin plantilla del modelo: aquí sí hacen falta todas. */
 const STOP_WORDS = [
   '</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>',
@@ -377,8 +380,20 @@ function createLocalEngine(
   let inFlight: Promise<void> | null = null;
   /** La lectura anticipada en curso: el contexto solo hace una cosa a la vez. */
   let preparing: Promise<void> | null = null;
+  /** La lectura pendiente de un chat recién abierto. */
+  let openedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** El id del chat que se está leyendo. */
+  let readingChat: string | null = null;
+  const cancelOpened = () => {
+    if (openedTimer) {
+      clearTimeout(openedTimer);
+      openedTimer = null;
+    }
+  };
   /** Pidieron parar mientras el mensaje esperaba a esa lectura. */
   let stopped = false;
+  /** Suelta al mensaje que espera; la lectura sigue, que al próximo le sirve. */
+  let stopWaiting: (() => void) | null = null;
 
   /**
    * Con jinja manda la plantilla del propio .gguf: de ahí salen los tokens de
@@ -431,6 +446,11 @@ function createLocalEngine(
       if (inFlight) {
         return Promise.resolve();
       }
+      cancelOpened();
+      if (readingChat !== null && readingChat !== (request.chat ?? '')) {
+        // Se abrió otro chat: lo que se leía ya no hace falta.
+        context.stopCompletion();
+      }
       const prefixOf = async (messages: ChatMessage[]) => {
         const {prompt} = await context.getFormattedChat(
           [...messages.map(m => toLlamaMessage(m, false)), {role: 'user', content: USER_MARK}],
@@ -438,6 +458,34 @@ function createLocalEngine(
           {jinja: true, ...thinkingFor(request)},
         );
         return preparedPrefix(prompt, messages[0].content ?? '');
+      };
+      // Encadenada: abrir un chat puede llegar con otra lectura en curso.
+      const queue = (job: () => Promise<void>) => {
+        const mine: Promise<void> = (preparing ? preparing.then(job) : job()).catch((err: any) => {
+          // Sin esto, el primer mensaje las lee como siempre.
+          console.warn(`[preparado] ${err?.message ?? err}`);
+        }).then(() => {
+          if (preparing === mine) {
+            preparing = null;
+          }
+        });
+        preparing = mine;
+        return mine;
+      };
+      const readChat = async (chat: string) => {
+        readingChat = request.chat ?? '';
+        try {
+          await prepareChat(context, path, readingChat, chat);
+        } finally {
+          readingChat = null;
+        }
+      };
+      const readOpened = (chat: string) => {
+        cancelOpened();
+        openedTimer = setTimeout(() => {
+          openedTimer = null;
+          queue(() => readChat(chat));
+        }, READ_OPENED_MS);
       };
       const run = async () => {
         const system = request.messages[0];
@@ -448,11 +496,14 @@ function createLocalEngine(
         if (request.messages.length > 1) {
           const chat = await prefixOf(request.messages);
           if (chat && !opening) {
-            await prepareChat(context, path, chat);
+            await readChat(chat);
             return;
           }
-          if (!opening || (chat && (await recoverChat(context, path, chat)))) {
+          if (!opening || (chat && (await recoverChat(context, path, request.chat ?? '', chat)))) {
             return;
+          }
+          if (chat && !inFlight) {
+            readOpened(chat);
           }
         }
         // Un chat que no está guardado empieza al menos por las instrucciones.
@@ -473,17 +524,7 @@ function createLocalEngine(
           `[preparado] fecha · ${timings?.prompt_n} tok · ${((timings?.prompt_ms ?? 0) / 1000).toFixed(1)} s`,
         );
       };
-      // Abrir un chat puede llegar con otra lectura en curso: va después.
-      const mine: Promise<void> = (preparing ? preparing.then(run) : run()).catch((err: any) => {
-        // Sin esto, el primer mensaje las lee como siempre.
-        console.warn(`[preparado] ${err?.message ?? err}`);
-      }).then(() => {
-        if (preparing === mine) {
-          preparing = null;
-        }
-      });
-      preparing = mine;
-      return mine;
+      return queue(run);
     },
 
     async setVision(mmprojPath) {
@@ -540,12 +581,17 @@ function createLocalEngine(
         done = resolve;
       });
       stopped = false;
+      cancelOpened();
       const asked = Date.now();
       let waited = 0;
       let result: NativeCompletionResult;
       try {
         if (preparing) {
-          await preparing;
+          const stop = new Promise<void>(resolve => {
+            stopWaiting = resolve;
+          });
+          await Promise.race([preparing, stop]);
+          stopWaiting = null;
           waited = Date.now() - asked;
         }
         result = stopped
@@ -593,12 +639,23 @@ function createLocalEngine(
     // pedir una búsqueda. Envuelto, siempre es una promesa.
     stop: async () => {
       stopped = true;
+      if (stopWaiting) {
+        stopWaiting();
+        return;
+      }
       await context.stopCompletion();
     },
 
     whenIdle: () => inFlight ?? Promise.resolve(),
 
-    release: () => context.release(),
+    release: async () => {
+      cancelOpened();
+      if (preparing) {
+        await context.stopCompletion();
+        await preparing;
+      }
+      await context.release();
+    },
   };
 }
 

@@ -5,11 +5,11 @@
  * chat tras cargar el modelo las leía enteras: con un MoE de 11,5 GB eran
  * 25 s, y recuperadas del archivo, 3 (medido el 2026-12-31 con 256 tokens).
  *
- * También la última conversación: al reabrirla tras cargar el modelo se
- * releía entera (45 s con 529 tokens, el 2026-12-31).
+ * También las últimas conversaciones: al reabrir una se releía entera (170 s
+ * con 1244 tokens y el teléfono caliente, el 2027-01-01).
  *
  * Hay un archivo de instrucciones por modelo, para alternar sin releerlas, y
- * uno solo de la conversación; pesan de 40 a 80 MB. Van en la caché, que no
+ * uno por conversación; pesan de 40 a 80 MB. Van en la caché, que no
  * entra en las copias de seguridad, porque llevan texto del usuario; si el
  * sistema la vacía, se vuelve a leer.
  */
@@ -21,6 +21,8 @@ import {shortHash} from '../hash';
 const {fs} = ReactNativeBlobUtil;
 const DIR = `${fs.dirs.CacheDir}/prepared`;
 const CHAT_DIR = `${DIR}/chat`;
+/** Cuántas conversaciones quedan guardadas: unos 400 MB con las más pesadas. */
+const MAX_CHATS = 5;
 
 /** Cuántas veces se pidió borrar: lo que se leía entonces ya no se guarda. */
 let forgets = 0;
@@ -35,15 +37,16 @@ export async function forgetPrepared(): Promise<void> {
 
 /** Borra lo guardado de un modelo que se borró. Nunca lanza. */
 export async function forgetPreparedModel(modelPath: string): Promise<void> {
-  // La conversación puede ser la suya.
-  await forgetPreparedChat();
+  // Las conversaciones pueden ser suyas.
+  forgets++;
+  await fs.unlink(CHAT_DIR).catch(() => {});
   await fs.unlink(dirOf(modelPath)).catch(() => {});
 }
 
-/** Borra la conversación guardada: se borró un chat. Nunca lanza. */
-export async function forgetPreparedChat(): Promise<void> {
+/** Borra lo guardado de un chat que se borró. Nunca lanza. */
+export async function forgetPreparedChat(chat: string): Promise<void> {
   forgets++;
-  await fs.unlink(CHAT_DIR).catch(() => {});
+  await fs.unlink(chatDir(chat)).catch(() => {});
 }
 
 const fileFor = (dir: string, modelPath: string, prefix: string) =>
@@ -81,16 +84,16 @@ async function readAndSave(
   path: string,
   prefix: string,
   what: string,
-): Promise<void> {
+): Promise<boolean> {
   const started = Date.now();
   const before = forgets;
   const result = await context.completion({prompt: prefix, n_predict: 0});
   if (result.interrupted) {
-    return;
+    return false;
   }
   log(what, result.timings?.prompt_n, started);
   if (before !== forgets) {
-    return;
+    return false;
   }
   await fs.unlink(dir).catch(() => {});
   await fs.mkdir(dir);
@@ -101,7 +104,9 @@ async function readAndSave(
   await fs.mv(partial, path);
   if (before !== forgets) {
     await fs.unlink(dir).catch(() => {});
+    return false;
   }
+  return true;
 }
 
 /** Deja leídas las instrucciones: las recupera del archivo, o las lee y guarda. */
@@ -113,12 +118,30 @@ export async function prepare(context: LlamaContext, modelPath: string, prefix: 
   }
 }
 
-/** Lee la conversación tras una respuesta y la guarda. */
-export function prepareChat(context: LlamaContext, modelPath: string, prefix: string): Promise<void> {
-  return readAndSave(context, CHAT_DIR, fileFor(CHAT_DIR, modelPath, prefix), prefix, 'conversación');
+const chatDir = (chat: string) => `${CHAT_DIR}/${shortHash(chat)}`;
+
+/** Lee la conversación y la guarda en lugar de como estaba antes. */
+export async function prepareChat(
+  context: LlamaContext,
+  modelPath: string,
+  chat: string,
+  prefix: string,
+): Promise<void> {
+  const dir = chatDir(chat);
+  if (!(await readAndSave(context, dir, fileFor(dir, modelPath, prefix), prefix, 'conversación'))) {
+    return;
+  }
+  const saved = await fs.lstat(CHAT_DIR);
+  saved.sort((a, b) => Number(b.lastModified) - Number(a.lastModified));
+  await Promise.all(saved.slice(MAX_CHATS).map(d => fs.unlink(d.path).catch(() => {})));
 }
 
-/** Recupera la conversación si es la guardada. No la lee. */
-export function recoverChat(context: LlamaContext, modelPath: string, prefix: string): Promise<boolean> {
-  return recover(context, fileFor(CHAT_DIR, modelPath, prefix), 'conversación recuperada');
+/** Recupera la conversación si está guardada. No la lee. */
+export function recoverChat(
+  context: LlamaContext,
+  modelPath: string,
+  chat: string,
+  prefix: string,
+): Promise<boolean> {
+  return recover(context, fileFor(chatDir(chat), modelPath, prefix), 'conversación recuperada');
 }

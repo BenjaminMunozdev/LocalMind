@@ -36,7 +36,7 @@ Las tres primeras se corren a mano antes de cada push; cada commit las deja en v
   - `litert.ts`: LiteRT-LM, con la elección de CPU o GPU de cada archivo.
   - `remote.ts`: OpenAI-compatible.
   - `loadPlan.ts`: decide la ventana de contexto según la RAM.
-  - `prepared.ts`: las instrucciones y la última conversación ya leídas por un `.gguf`, guardadas en la caché para no releerlas en cada carga.
+  - `prepared.ts`: las instrucciones y las últimas conversaciones ya leídas por un `.gguf`, guardadas en la caché para no releerlas en cada carga.
 
   El motor se elige por la extensión del archivo.
 - **Módulos nativos en Kotlin** (`android/app/src/main/java/com/localmind/`):

@@ -624,6 +624,74 @@ describe('instrucciones leídas de antemano', () => {
     expect(mockContext.completion).not.toHaveBeenCalled();
   });
 
+  it('un chat sin guardar se lee si sigue abierto, y abrir otro lo detiene', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    jest.useFakeTimers();
+    try {
+      await engine.prepare(talk, true); // lee las instrucciones
+      await jest.advanceTimersByTimeAsync(1000);
+      await engine.prepare(talk, true); // otro chat: vuelve a contar
+      await jest.advanceTimersByTimeAsync(2500);
+      expect(mockContext.saveSession.mock.calls.flat().join()).not.toContain('/chat/');
+      let open = () => {};
+      mockGate = new Promise<void>(resolve => {
+        open = resolve;
+      });
+      await jest.advanceTimersByTimeAsync(600);
+      expect(mockContext.stopCompletion).not.toHaveBeenCalled();
+      // Detener un mensaje en ese mismo chat vuelve a prepararlo: no lo corta.
+      engine.prepare(talk);
+      expect(mockContext.stopCompletion).not.toHaveBeenCalled();
+      const next = engine.prepare({...talk, chat: 'otro'}, true);
+      expect(mockContext.stopCompletion).toHaveBeenCalledTimes(1);
+      mockResult = {interrupted: true};
+      open();
+      mockGate = null;
+      await next;
+      expect(mockContext.saveSession.mock.calls.flat().join()).not.toContain('/chat/');
+      await engine.release();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('guarda las últimas conversaciones, y borrar un chat no toca las demás', async () => {
+    mockPrompt = chatml;
+    const engine = await load();
+    const dirOf = async (chat: string) => {
+      await engine.prepare({...talk, chat});
+      const [file] = mockContext.saveSession.mock.calls.at(-1) as any[];
+      return file.slice(0, file.lastIndexOf('/'));
+    };
+    const a = await dirOf('a');
+    expect(await dirOf('b')).not.toBe(a);
+    const saved = Array.from({length: 7}, (_, i) => ({path: `/c/${i}`, lastModified: String(i)}));
+    (fs.lstat as jest.Mock).mockResolvedValueOnce(saved);
+    (fs.unlink as jest.Mock).mockClear();
+    expect(await dirOf('a')).toBe(a);
+    expect((fs.unlink as jest.Mock).mock.calls.flat()).toEqual([a, '/c/1', '/c/0']);
+    (fs.unlink as jest.Mock).mockClear();
+    await forgetPreparedChat('a');
+    expect((fs.unlink as jest.Mock).mock.calls.flat()).toEqual([a]);
+  });
+
+  it('abrir otro chat corta también la lectura que sigue a una respuesta', async () => {
+    mockPrompt = chatml;
+    let open = () => {};
+    mockGate = new Promise<void>(resolve => {
+      open = resolve;
+    });
+    const engine = await load();
+    const reading = engine.prepare({...talk, chat: 'a'});
+    await new Promise(resolve => setImmediate(resolve));
+    const next = engine.prepare({...talk, chat: 'b'}, true);
+    expect(mockContext.stopCompletion).toHaveBeenCalledTimes(1);
+    open();
+    await Promise.all([reading, next]);
+    await engine.release();
+  });
+
   it('un chat borrado mientras se leía no queda guardado', async () => {
     mockPrompt = chatml;
     let open = () => {};
@@ -633,7 +701,7 @@ describe('instrucciones leídas de antemano', () => {
     const engine = await load();
     const reading = engine.prepare(talk);
     await new Promise(resolve => setImmediate(resolve));
-    await forgetPreparedChat();
+    await forgetPreparedChat('a');
     open();
     await reading;
     expect(mockContext.saveSession).not.toHaveBeenCalled();
@@ -651,9 +719,11 @@ describe('instrucciones leídas de antemano', () => {
     await new Promise(resolve => setImmediate(resolve));
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
     await engine.stop();
-    open();
+    // No espera a que termine la lectura, ni la corta.
     expect((await reply).interrupted).toBe(true);
+    expect(mockContext.stopCompletion).not.toHaveBeenCalled();
     expect(mockContext.completion).toHaveBeenCalledTimes(1);
+    open();
     await engine.complete(base, () => {});
     expect(mockContext.completion).toHaveBeenCalledTimes(2);
   });

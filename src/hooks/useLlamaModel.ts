@@ -388,6 +388,7 @@ export function useLlamaModel(): UseLlamaModel {
           messagesRef.current = messages;
         },
       },
+      chatId: currentSessionId,
       lowMemory: () => lowMemoryRef.current,
       requestOptions: () => settingsRef.current,
       search: (query, options) => ejecutarBusqueda(query, options, keepSources),
@@ -1231,7 +1232,7 @@ export function useLlamaModel(): UseLlamaModel {
       // Las imágenes y los documentos adjuntos son copias propias: se van con la conversación.
       const images = imagesOf(loadSession(id)?.blocks ?? []);
       deleteSession(id);
-      forgetPreparedChat();
+      forgetPreparedChat(id);
       deleteImages(images);
       deleteAttachments(images);
       if (wasOpen) {

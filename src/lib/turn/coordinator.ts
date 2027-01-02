@@ -85,6 +85,8 @@ export interface TurnDeps {
   engine(): ChatEngine | null;
   /** El historial en memoria: el system prompt en la posición 0 y los turnos. */
   history: {get(): ChatMessage[]; set(messages: ChatMessage[]): void};
+  /** El id de la conversación abierta. */
+  chatId?(): string;
   /** Equipo con poca RAM: menos turnos en la ventana de un modelo local. */
   lowMemory(): boolean;
   requestOptions(): {temperature: number; enableThinking: boolean};
@@ -156,8 +158,8 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
   };
 
   /** La conversación como irá en el próximo mensaje, recortada igual y sin él. */
-  const requestAhead = (engine: ChatEngine, texts: Map<string, string>): ChatRequest =>
-    buildRequest(
+  const requestAhead = (engine: ChatEngine, texts: Map<string, string>): ChatRequest => ({
+    ...buildRequest(
       trimHistory(
         [...deps.history.get(), {role: 'user', content: ''}],
         getMaxInteractions(deps.lowMemory()),
@@ -167,7 +169,9 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
         memory: deps.memory?.(engine)?.prompt,
         fileText: path => texts.get(path),
       },
-    );
+    ),
+    chat: deps.chatId?.(),
+  });
 
   const run = async ({
     text,

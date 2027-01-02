@@ -123,6 +123,8 @@ export interface ChatRequest {
    * de un día a otro. Lo usa llama.rn para guardarlos leídos.
    */
   fixedSystem?: number;
+  /** El id de la conversación, para guardarla leída. Solo en `prepare`. */
+  chat?: string;
 }
 
 /**
@@ -220,8 +222,8 @@ export interface ChatEngine {
    * Lee de antemano lo que irá delante del próximo mensaje del usuario. Un
    * mensaje que llega entretanto espera lo que falte. Nunca lanza.
    *
-   * Con `opening` (se abrió un chat) la conversación solo se recupera si está
-   * guardada: leer una vieja entera, sin saber si va a seguir, calienta.
+   * Con `opening` (se abrió un chat) la conversación se recupera si está
+   * guardada; si no, se lee cuando lleva unos segundos abierta.
    */
   prepare?(request: ChatRequest, opening?: boolean): Promise<void>;
   release(): Promise<void>;

@@ -199,6 +199,7 @@ jest.mock('react-native-blob-util', () => ({
         throw new Error('no existe');
       }),
       stat: jest.fn(async () => ({size: 0})),
+      lstat: jest.fn(async () => []),
     },
   },
 }));

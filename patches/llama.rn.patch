@@ -141,7 +141,29 @@
 diff --git a/cpp/rn-completion.cpp b/cpp/rn-completion.cpp
 --- a/cpp/rn-completion.cpp
 +++ b/cpp/rn-completion.cpp
-@@ -608,6 +608,16 @@
+@@ -478,6 +478,21 @@
+ 
+         // Text-only path - use modified tokenization for encoder-decoder models
+         text_tokens = ::common_tokenize(parent_ctx->ctx, parent_ctx->params.prompt, add_bos || is_enc_dec, true);
++        // LocalMind: una respuesta guardada como texto puede partirse en otros tokens
++        // que los generados. Si el texto sigue igual, valen los que ya están leídos.
++        if (!is_enc_dec && find_common_prefix_length(embd, text_tokens) < embd.size()) {
++            const std::string &prompt = parent_ctx->params.prompt;
++            const size_t from = add_bos && !embd.empty() && embd[0] == llama_vocab_bos(vocab) ? 1 : 0;
++            std::string cached;
++            for (size_t i = from; i < embd.size() && embd[i] >= 0 && cached.size() <= prompt.size(); i++) {
++                cached += common_token_to_piece(parent_ctx->ctx, embd[i], true);
++            }
++            if (cached.size() < prompt.size() && prompt.compare(0, cached.size(), cached) == 0) {
++                const auto rest = ::common_tokenize(parent_ctx->ctx, prompt.substr(cached.size()), false, true);
++                text_tokens = embd;
++                text_tokens.insert(text_tokens.end(), rest.begin(), rest.end());
++            }
++        }
+         num_prompt_tokens = text_tokens.size();
+ 
+         // LOG tokens
+@@ -608,6 +623,16 @@
                  // turn (a rollback-0 model would otherwise freeze at its first
                  // snapshot). One split, only where seq_rm can't reuse in place.
                  boundary_ckpts.push_back((llama_pos) n_common);
@@ -158,7 +180,36 @@ diff --git a/cpp/rn-completion.cpp b/cpp/rn-completion.cpp
              }
          }
          // Eviction only keeps {first} + the newest few; don't serialize (or split
-@@ -1374,6 +1384,8 @@
+@@ -1317,7 +1342,27 @@
+                 return result;
+             }
+         } else {
+-            if (llama_decode(parent_ctx->ctx, llama_batch_get_one(&embd[n_past], n_eval)))
++            // LocalMind: una lectura anticipada se corta al instante si ya no hace falta,
++            // sin esperar al lote. Lo que quedó a medias no sirve: se empieza de cero.
++            const bool reading_ahead = parent_ctx->params.n_predict == 0;
++            if (reading_ahead) {
++                llama_set_abort_callback(parent_ctx->ctx, [](void *data) {
++                    return static_cast<llama_rn_context_completion *>(data)->is_interrupted;
++                }, this);
++            }
++            const int decoded = llama_decode(parent_ctx->ctx, llama_batch_get_one(&embd[n_past], n_eval));
++            if (reading_ahead) {
++                llama_set_abort_callback(parent_ctx->ctx, nullptr, nullptr);
++            }
++            if (reading_ahead && decoded != 0 && is_interrupted) {
++                llama_memory_clear(llama_get_memory(parent_ctx->ctx), false);
++                clearStateCheckpoints();
++                embd.clear();
++                n_past = 0;
++                has_next_token = false;
++                return result;
++            }
++            if (decoded)
+             {
+                 LOG_ERROR("failed to eval, n_eval: %d, n_past: %d, n_threads: %d, embd: %s",
+                     n_eval,
+@@ -1374,6 +1419,8 @@
  
      if (parent_ctx->params.n_predict == 0)
      {

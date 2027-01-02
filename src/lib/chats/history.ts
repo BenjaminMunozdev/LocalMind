@@ -42,10 +42,14 @@ export function sizeOf(message: ChatMessage): number {
  * Ventana deslizante. Devuelve también cuántos mensajes se quedaron fuera:
  * el modelo perdía en silencio el código que acababa de escribir, y eso hay
  * que poder decirlo en la UI.
+ *
+ * Con `inBlocks` salen de a media ventana. Un modelo local relee toda la
+ * conversación cuando cambia su comienzo: de a uno, pasaba en cada mensaje.
  */
 export function trimHistory(
   messages: ChatMessage[],
   maxInteractions: number,
+  inBlocks = false,
 ): {messages: ChatMessage[]; dropped: number} {
   const systemMsg = messages[0];
   const conversationMsgs = messages.slice(1);
@@ -55,11 +59,10 @@ export function trimHistory(
     return {messages, dropped: 0};
   }
 
-  const trimmed = conversationMsgs.slice(-maxMessages);
-  return {
-    messages: [systemMsg, ...trimmed],
-    dropped: conversationMsgs.length - trimmed.length,
-  };
+  const excess = conversationMsgs.length - maxMessages;
+  // Media ventana en mensajes: tantos como intercambios caben.
+  const dropped = inBlocks ? Math.ceil(excess / maxInteractions) * maxInteractions : excess;
+  return {messages: [systemMsg, ...conversationMsgs.slice(dropped)], dropped};
 }
 
 /**

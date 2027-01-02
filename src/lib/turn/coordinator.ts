@@ -163,6 +163,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       trimHistory(
         [...deps.history.get(), {role: 'user', content: ''}],
         getMaxInteractions(deps.lowMemory()),
+        true,
       ).messages.slice(0, -1),
       {
         ...deps.requestOptions(),
@@ -213,6 +214,7 @@ export function createTurnCoordinator(deps: TurnDeps): TurnCoordinator {
       const trimmed = trimHistory(
         [...deps.history.get(), tagged],
         maxInteractions,
+        local,
       );
       deps.history.set(trimmed.messages);
       if (trimmed.dropped > 0) {

@@ -25,6 +25,20 @@ describe('ventana de mensajes', () => {
     expect(dropped).toBe(6);
   });
 
+  it('en bloques, el comienzo no cambia en varios turnos seguidos', () => {
+    let history = [SYSTEM, ...turns(8)];
+    const starts: unknown[] = [];
+    for (let i = 0; i < 5; i++) {
+      for (const message of turns(1)) {
+        history = trimHistory([...history, message], 8, true).messages;
+      }
+      starts.push(history.length);
+    }
+    // Al noveno salen cuatro intercambios, y hasta llenarse no sale ninguno más.
+    expect(starts).toEqual([11, 13, 15, 17, 11]);
+    expect(history[1].role).toBe('user');
+  });
+
   it('con poca RAM caben menos turnos', () => {
     expect(getMaxInteractions(true)).toBeLessThan(getMaxInteractions(false));
   });
